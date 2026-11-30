@@ -54,3 +54,13 @@
       c.appendChild(a); box.appendChild(c);
     });
 })();
+
+// Scale the sideways iPhone frames (devices.css draws them at 868 × 428 px) to their box.
+(function () {
+  var boxes = document.querySelectorAll('.phone-land');
+  if (!boxes.length) return;
+  function fit() { boxes.forEach(function (b) { b.style.setProperty('--s', (b.clientWidth / 868).toFixed(4)); }); }
+  fit();
+  if (window.ResizeObserver) { var ro = new ResizeObserver(fit); boxes.forEach(function (b) { ro.observe(b); }); }
+  else window.addEventListener('resize', fit);
+})();
