@@ -37,7 +37,7 @@ stores and quality-of-life features on top.
 
 <p align="center">
   <img src="docs/screenshots/ets2-title.jpg" alt="Euro Truck Simulator 2 running at 60 FPS on an iPhone with MetalFX" width="49%">
-  <img src="docs/screenshots/ets2-gameplay.jpg" alt="Euro Truck Simulator 2 in-cab driving at 58 FPS on iPhone in EmuPC" width="49%">
+  <img src="docs/screenshots/ets2-drive.jpg" alt="Euro Truck Simulator 2 in the cab at 60 FPS on iPhone 16 Pro Max in EmuPC 2.0" width="49%">
 </p>
 <p align="center">
   <img src="docs/screenshots/quake2.jpg" alt="Quake II PC game running at 72 FPS on an iPhone 16 Pro Max in EmuPC" width="49%">
@@ -45,7 +45,7 @@ stores and quality-of-life features on top.
 </p>
 <p align="center">
   <img src="docs/screenshots/mecha-chameleon.jpg" alt="Steam game Mecha Chameleon running on iPhone with EmuPC" width="49%">
-  <img src="docs/screenshots/launching.jpg" alt="EmuPC starting a GOG game on iPhone" width="49%">
+  <img src="docs/screenshots/launching.jpg" alt="EmuPC starting Euro Truck Simulator 2 from Steam on iPhone" width="49%">
 </p>
 <p align="center">
   <img src="docs/screenshots/repo-launch.jpg" alt="Launching R.E.P.O. from Steam inside EmuPC" width="70%">
