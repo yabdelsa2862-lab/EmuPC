@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How it works · EmuPC</title>
+<meta name="description" content="How EmuPC runs Windows PC games on iPhone and iPad: FEX-Emu, Wine, DXMT and JIT, explained simply.">
+<meta property="og:title" content="How it works · EmuPC">
+<meta property="og:description" content="How EmuPC runs Windows PC games on iPhone and iPad: FEX-Emu, Wine, DXMT and JIT, explained simply.">
+<meta property="og:image" content="https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg">
+<meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/how-it-works.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">EmuPC</a>
+    <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="how-it-works.html" aria-current="page">How it works</a>
+      <a href="whats-new.html">What's new</a>
+      <a href="setup.html">Setup</a>
+      <a href="faq.html">FAQ</a>
+      <a class="pill" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="page-hero">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h1>A Windows PC, rebuilt inside one app.</h1>
+    <p class="lead">PC games are made for Intel chips, Windows and DirectX. An iPhone has an Apple chip, iOS and Metal. EmuPC bridges each of those gaps while the game runs.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Four layers, one game.</h2>
+    <p class="sub">Every frame of a game passes through these steps. You don't have to set any of them up; EmuPC picks the right options for each game.</p>
+    <div class="pipe">
+      <div class="card"><div class="n">STEP 1</div><h3>Your game</h3><p>The same Windows game files you'd play on a PC, downloaded from your store inside EmuPC.</p><span class="tech">.exe</span></div>
+      <div class="card"><div class="n">STEP 2</div><h3>The chip</h3><p>The game's Intel/AMD instructions are translated to Apple-chip instructions as it runs.</p><span class="tech">FEX-Emu + JIT</span></div>
+      <div class="card"><div class="n">STEP 3</div><h3>Windows</h3><p>When the game asks Windows for files, windows, sound or input, a Windows-compatible layer answers.</p><span class="tech">Wine</span></div>
+      <div class="card"><div class="n">STEP 4</div><h3>Graphics</h3><p>DirectX 9, 11 and 12 drawing becomes Metal, which the iPhone's GPU understands.</p><span class="tech">DXMT + Madeira D3D12</span></div>
+    </div>
+    <div class="callout"><span class="e">⚡</span><p><b>Why EmuPC needs JIT.</b> Step 2 writes new code while the game runs. iOS only allows that with JIT, which is off unless a helper turns it on. EmuPC's first-run setup walks you through it.</p></div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>What decides how well a game runs.</h2>
+    <p class="sub">EmuPC is experimental. Many games start, and some play really well. These are the things that make the difference.</p>
+    <div class="grid g3">
+      <div class="card"><div class="ic">🧠</div><h3>Memory</h3><p>The biggest one. iOS closes apps that use too much, so devices with more memory run bigger games. GetMoreRam raises EmuPC's limit, and Auto-fit makes a game lighter after a close.</p></div>
+      <div class="card"><div class="ic">🎨</div><h3>Graphics API</h3><p>DirectX 11 games are usually the most reliable. DirectX 9 and 12 work in many games too. OpenGL and Vulkan games are less likely to run.</p></div>
+      <div class="card"><div class="ic">🛡️</div><h3>Anti-cheat and DRM</h3><p>Online modes protected by anti-cheat like Easy Anti-Cheat can't connect. Some store DRM also blocks games.</p></div>
+      <div class="card"><div class="ic">🌡️</div><h3>Heat</h3><p>Phones slow down when they get hot. Long sessions of heavy games run better with a cooler or at a lower resolution.</p></div>
+      <div class="card"><div class="ic">🖥️</div><h3>Resolution and FPS</h3><p>720p at 60 FPS is a good start. Lower it for heavy games; Why is it slow? suggests the right change.</p></div>
+      <div class="card"><div class="ic">⏳</div><h3>The first few minutes</h3><p>The first run of a game builds its shaders, so it can stutter. It gets smoother the longer you play.</p></div>
+    </div>
+    <div class="callout"><span class="e">🔎</span><p><b>Not sure if a game will run?</b> The store in EmuPC shows an estimate for each game, and <a href="whats-new.html#setups">Setups from other players</a> shows settings that worked on devices like yours.</p></div>
+  </div>
+</section>
+<div class="wrap"><div class="next"><a href="index.html"><small>← Back</small><b>Home</b></a><a class="right" href="whats-new.html"><small>Next →</small><b>What's new in 2.0</b></a></div></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts or itch.io.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a></div>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

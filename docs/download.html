@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Download · EmuPC</title>
+<meta name="description" content="Download the latest official EmuPC IPA, with its SHA-256 checksum.">
+<meta property="og:title" content="Download · EmuPC">
+<meta property="og:description" content="Download the latest official EmuPC IPA, with its SHA-256 checksum.">
+<meta property="og:image" content="https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg">
+<meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/download.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">EmuPC</a>
+    <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="whats-new.html">What's new</a>
+      <a href="setup.html">Setup</a>
+      <a href="faq.html">FAQ</a>
+      <a class="pill" href="download.html" aria-current="page">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="page-hero">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="eyebrow">Download</p>
+    <h1>Get EmuPC 2.0.</h1>
+    <p class="lead">The newest version shows up here automatically, straight from GitHub. It's free.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <div class="dl">
+      <div id="releases"><div class="card rel"><p class="muted">Loading the latest release…</p></div></div>
+      <div class="card">
+        <h3>🛡️ Is my download real?</h3>
+        <p class="small">Official builds come only from <a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">yabdelsa2862-lab/EmuPC</a>. Copies anywhere else may be changed. Compare the file's SHA-256 with the one on this page:</p>
+        <p class="small" style="margin-top:12px"><b>Mac</b> (Terminal)</p>
+        <pre class="cmd">shasum -a 256 ~/Downloads/EmuPC-*.ipa</pre>
+        <p class="small"><b>Windows</b> (PowerShell)</p>
+        <pre class="cmd">Get-FileHash $HOME\Downloads\EmuPC-*.ipa</pre>
+        <p class="small muted">If the two match, it's the exact file from the official release.</p>
+      </div>
+    </div>
+    <div class="callout"><span class="e">🧭</span><p><b>First time?</b> After downloading, follow the <a href="setup.html">setup guide</a> to sideload EmuPC and turn on JIT. Older versions are on <a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">GitHub releases</a>.</p></div>
+  </div>
+</section>
+<div class="wrap"><div class="next"><a href="setup.html"><small>← Back</small><b>Setup</b></a><a class="right" href="faq.html"><small>Next →</small><b>FAQ</b></a></div></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts or itch.io.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a></div>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

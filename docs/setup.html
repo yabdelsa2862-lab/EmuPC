@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Setup · EmuPC</title>
+<meta name="description" content="How to install EmuPC on iPhone or iPad: sideload the IPA, add memory permissions, turn on JIT and play.">
+<meta property="og:title" content="Setup · EmuPC">
+<meta property="og:description" content="How to install EmuPC on iPhone or iPad: sideload the IPA, add memory permissions, turn on JIT and play.">
+<meta property="og:image" content="https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg">
+<meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/setup.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">EmuPC</a>
+    <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="whats-new.html">What's new</a>
+      <a href="setup.html" aria-current="page">Setup</a>
+      <a href="faq.html">FAQ</a>
+      <a class="pill" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="page-hero">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="eyebrow">Setup</p>
+    <h1>Up and running in five steps.</h1>
+    <p class="lead">The first time takes a few minutes. After that, it's open and play.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>What you need</h2>
+    <p class="sub">No jailbreak, no paid account.</p>
+    <div class="need">
+      <div><b>📱 An iPhone or iPad</b><span>Tested on iPhone 16 Pro Max (8 GB) and iPad Air 4 (4 GB). More memory runs bigger games.</span></div>
+      <div><b>🍎 iOS 27</b><span>Tested on iOS and iPadOS 27.</span></div>
+      <div><b>🔑 A free Apple ID</b><span>For sideloading with SideStore, AltStore or Sideloadly.</span></div>
+      <div><b>🎮 Games you own</b><span>On Steam, GOG, Epic, EA or itch.io. A controller is recommended.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>The five steps</h2>
+    <p class="sub">Do them in order. Each one only happens once.</p>
+    <ol class="steps">
+      <li><b>Download the IPA</b><p>Get it from the <a href="download.html">Download</a> page. Only download EmuPC from this site or its GitHub releases.</p></li>
+      <li><b>Sideload it</b><p>Install the IPA with SideStore, AltStore or Sideloadly and your Apple ID.</p><span class="tip">With a free Apple ID, apps stay signed for 7 days. Refresh EmuPC before then; EmuPC reminds you.</span></li>
+      <li><b>Give it more memory</b><p>Use GetMoreRam to add the increased memory limit and extended virtual addressing to EmuPC's App ID. The Memory+ badge in Settings turns green when they're on.</p><span class="tip">Optional for small games, needed for big ones.</span></li>
+      <li><b>Turn on JIT</b><p>Use EmuPC's built-in helper or StikDebug. EmuPC's first-run setup walks you through it. More detail in the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/docs/JIT.md">JIT guide</a>.</p><span class="tip">Turn JIT on again each time you open EmuPC; the Enable JIT button does it.</span></li>
+      <li><b>Sign in and play</b><p>Sign in to your stores, download a game you own and press Play.</p><span class="tip">If a game struggles, open the in-game menu and tap Why is it slow?</span></li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Tips for a good first game</h2>
+    <div class="grid g3">
+      <div class="card"><div class="ic">🎯</div><h3>Start light</h3><p>Pick an older or smaller game first, like a DirectX 9 or 11 indie game, to check your setup works.</p></div>
+      <div class="card"><div class="ic">🎮</div><h3>Use a controller</h3><p>Most games feel best with one. Without one, try Set up touch controls in the in-game menu.</p></div>
+      <div class="card"><div class="ic">🔌</div><h3>Stay cool and charged</h3><p>Heavy games run longer and smoother when the phone isn't hot and Low Power Mode is off.</p></div>
+    </div>
+  </div>
+</section>
+<div class="wrap"><div class="next"><a href="whats-new.html"><small>← Back</small><b>What's new in 2.0</b></a><a class="right" href="download.html"><small>Next →</small><b>Download</b></a></div></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts or itch.io.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a></div>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+(function () {
+  var REPO = 'yabdelsa2862-lab/EmuPC';
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // Phone menu
+  var btn = document.querySelector('.menu'), nav = document.querySelector('.nav nav');
+  if (btn && nav) btn.addEventListener('click', function () {
+    var open = nav.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  // The latest release: direct IPA links and the Download page card
+  var box = document.getElementById('releases');
+  var direct = document.querySelectorAll('[data-latest-ipa]');
+  if (!box && !direct.length) return;
+  function mb(n) { return (n / 1048576).toFixed(0) + ' MB'; }
+  function card(r, ipa) {
+    var c = el('div', 'card rel');
+    var top = el('div', 'top'); top.appendChild(el('span', 'tag', 'Latest version')); c.appendChild(top);
+    c.appendChild(el('h3', null, r.name || r.tag_name));
+    var date = new Date(r.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    c.appendChild(el('p', 'meta', 'Released ' + date + (ipa ? ' · ' + ipa.name + ' · ' + mb(ipa.size) : '')));
+    if (ipa && ipa.digest) {
+      var digest = ipa.digest.replace(/^sha256:/, '');
+      var h = el('div', 'hash');
+      h.appendChild(el('code', null, 'SHA-256 ' + digest));
+      var b = el('button', null, 'Copy');
+      b.addEventListener('click', function () {
+        try { navigator.clipboard.writeText(digest); b.textContent = 'Copied'; } catch (e) {}
+        setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+      });
+      h.appendChild(b); c.appendChild(h);
+    }
+    var row = el('div', 'row');
+    if (ipa) { var d = el('a', 'btn primary', 'Download IPA'); d.href = ipa.browser_download_url; row.appendChild(d); }
+    var n = el('a', 'btn ghost', 'Full release notes'); n.href = r.html_url; row.appendChild(n);
+    c.appendChild(row);
+    return c;
+  }
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { 'Accept': 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (rel) {
+      var ipa = (rel.assets || []).find(function (a) { return /\.ipa$/i.test(a.name); });
+      if (ipa) direct.forEach(function (a) { a.href = ipa.browser_download_url; });
+      if (box) { box.textContent = ''; box.appendChild(card(rel, ipa)); }
+    })
+    .catch(function () {
+      if (!box) return;
+      box.textContent = '';
+      var c = el('div', 'card rel');
+      c.appendChild(el('h3', null, 'Get the latest release'));
+      c.appendChild(el('p', 'meta', 'The release couldn’t load here. Every version, with its SHA-256, is on GitHub.'));
+      var a = el('a', 'btn primary', 'Open GitHub releases'); a.href = 'https://github.com/' + REPO + '/releases/latest';
+      c.appendChild(a); box.appendChild(c);
+    });
+})();
