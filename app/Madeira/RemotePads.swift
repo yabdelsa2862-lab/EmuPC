@@ -45,10 +45,17 @@ final class RemotePadServer: ObservableObject, @unchecked Sendable {
     private var pressLog = 0
     /// The slot each phone (by its page's device id) last had, on `queue`.
     private var lastSlot: [String: Int] = [:]
+    /// Keys pages (RemoteKeys.swift) by connection, with the keys each holds.
+    private var keyboards: [ObjectIdentifier: Set<Int32>] = [:]
 
     var joinURL: URL? {
         guard let address, running else { return nil }
         return URL(string: "http://\(address):\(Self.httpPort)/?t=\(token)")
+    }
+    /// The second-screen page: a trackpad and hotkeys (RemoteKeys.swift).
+    var keysURL: URL? {
+        guard let address, running else { return nil }
+        return URL(string: "http://\(address):\(Self.httpPort)/keys?t=\(token)")
     }
 
     /// At launch: resume the switch's last state.
@@ -122,8 +129,9 @@ final class RemotePadServer: ObservableObject, @unchecked Sendable {
             guard let self else { connection.cancel(); return }
             let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
             let firstLine = request.split(separator: "\r\n").first ?? ""
-            let ok = firstLine.hasPrefix("GET / ") || firstLine.hasPrefix("GET /?")
-            let body = ok ? Self.page(socketPort: Self.socketPort) : "Not found"
+            let keysPage = firstLine.hasPrefix("GET /keys")
+            let ok = keysPage || firstLine.hasPrefix("GET / ") || firstLine.hasPrefix("GET /?")
+            let body = !ok ? "Not found" : keysPage ? Self.keysPage(socketPort: Self.socketPort) : Self.page(socketPort: Self.socketPort)
             let head = "HTTP/1.1 \(ok ? "200 OK" : "404 Not Found")\r\nContent-Type: \(ok ? "text/html; charset=utf-8" : "text/plain")\r\n"
                 + "Cache-Control: no-store\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
@@ -154,7 +162,11 @@ final class RemotePadServer: ObservableObject, @unchecked Sendable {
             if opcode == .close { drop(connection); return }
             if let data, var session = sessions[key] {
                 session.last = Date()
-                if session.player == nil {
+                if var held = keyboards[key] {
+                    sessions[key] = session
+                    Self.handleKeys(String(data: data, encoding: .utf8) ?? "", held: &held)
+                    keyboards[key] = held
+                } else if session.player == nil {
                     // The first message is "token|name|device id" (the id the page keeps
                     // in localStorage, so a phone that reconnects gets its slot back).
                     let text = String(data: data, encoding: .utf8) ?? ""
@@ -164,6 +176,14 @@ final class RemotePadServer: ObservableObject, @unchecked Sendable {
                         send("denied", to: connection)
                         LogStore.shared.log("[remote-pad] refused a phone with the wrong code")
                         drop(connection); return
+                    }
+                    // A keys page takes no controller slot.
+                    if text.hasSuffix("|keys") {
+                        keyboards[key] = []
+                        sessions[key] = session
+                        send("keys", to: connection)
+                        LogStore.shared.log("[remote-keys] a touchpad joined")
+                        receive(on: connection); return
                     }
                     guard let slot = GamepadInput.shared.claimRemoteSlot(preferred: lastSlot[device]) else {
                         send("full", to: connection)
@@ -204,6 +224,10 @@ final class RemotePadServer: ObservableObject, @unchecked Sendable {
         let key = ObjectIdentifier(connection)
         guard let session = sessions.removeValue(forKey: key) else { return }
         connection.cancel()
+        if let held = keyboards.removeValue(forKey: key) {
+            Self.releaseKeys(held)
+            LogStore.shared.log("[remote-keys] a touchpad left")
+        }
         if let player = session.player {
             GamepadInput.shared.releaseRemoteSlot(player.slot)
             LogStore.shared.log("[remote-pad] player \(player.slot + 1) left")
@@ -293,6 +317,22 @@ struct RemotePadSettingsSection: View {
                     }
                     LabeledContent("Address", value: url.absoluteString)
                         .textSelection(.enabled)
+                }
+                // EmuPC second screen: the trackpad and hotkeys page (RemoteKeys.swift).
+                if let keys = server.keysURL {
+                    DisclosureGroup("Touchpad and keys") {
+                        HStack {
+                            Spacer()
+                            if let image = RemotePadServer.qrImage(keys.absoluteString) {
+                                Image(uiImage: image).interpolation(.none).resizable()
+                                    .frame(width: 160, height: 160)
+                                    .accessibilityLabel("QR code to use a phone as a touchpad and keys")
+                            }
+                            Spacer()
+                        }
+                        Text("Another phone becomes a trackpad with hotkeys (Esc, Tab, number keys, F5…), next to your controller or touch controls.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if let problem = server.problem {
                     Label(problem, systemImage: "wifi.exclamationmark").foregroundStyle(.orange)

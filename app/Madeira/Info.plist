@@ -73,6 +73,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>EmuPC saves your instant replay clips to Photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>EmuPC passes your microphone to games that use it, for voice chat with your friends. It is only used while a game is listening.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

@@ -41,6 +41,10 @@ struct SessionReport: Identifiable {
     let id = UUID()
     var record: SessionRecord
     var cause: Cause
+    /// The Auto-fit step applied for this report (AutoFit.swift), or nil.
+    var autoFit: AutoFit.Step? = nil
+    /// The game has a step left that "Make it lighter" would apply.
+    var canFit = false
 
     var title: String {
         switch cause {
@@ -55,7 +59,12 @@ struct SessionReport: Identifiable {
         let peak = "It used up to \(String(format: "%.1f", Double(record.peakMB) / 1024)) GB after \(minutes) min."
         switch cause {
         case .memory:
-            return "\(peak) iOS closes an app that goes over its memory limit. Use less memory for this game: a lower resolution, 30 FPS, and memory swap."
+            if let autoFit {
+                return "\(peak) iOS closes an app that goes over its memory limit, so Auto-fit made this game lighter: \(autoFit.summary). Play it again; if it still closes, Auto-fit goes one step further."
+            }
+            return canFit
+                ? "\(peak) iOS closes an app that goes over its memory limit. EmuPC can make this game lighter, one step at a time: smaller textures, then a lower resolution, then 30 FPS."
+                : "\(peak) iOS closes an app that goes over its memory limit, and EmuPC has already made this game as light as it can. The diagnostic log has the details."
         case .background:
             return "\(peak) iOS can close a game while EmuPC is in the background. Keep EmuPC open while playing."
         case .crash:
@@ -81,6 +90,8 @@ final class SessionDoctor: ObservableObject {
     @Published var cooling = false
 
     private var record: SessionRecord?
+    /// When the running game started (SlowCheck.swift), or nil.
+    var sessionStarted: Date? { record?.started }
     private var timer: Timer?
     private var warned = false
     private var lastWrite = Date.distantPast
@@ -144,6 +155,7 @@ final class SessionDoctor: ObservableObject {
     func end() {
         cooling = false
         timer?.invalidate(); timer = nil
+        if let record { AutoFit.sessionEnded(record.id, minutes: Int(Date().timeIntervalSince(record.started) / 60)) }
         if let record { LogStore.shared.log("[doctor] ended \(record.title) peak=\(record.peakMB)MB min-available=\(record.minAvailableMB == Int.max ? -1 : record.minAvailableMB)MB") }
         record = nil; lowMemory = false
         try? FileManager.default.removeItem(at: Self.url)
@@ -203,28 +215,24 @@ final class SessionDoctor: ObservableObject {
             cause = .crash
         }
         LogStore.shared.log("[doctor] last session \(record.title) ended with the app: cause=\(cause) peak=\(record.peakMB)MB min-available=\(record.minAvailableMB)MB background=\(record.background ? 1 : 0)")
-        report = SessionReport(record: record, cause: cause)
+        var report = SessionReport(record: record, cause: cause)
+        if cause == .memory, let entry = LibraryModel.shared.entries.first(where: { $0.id == record.id }) {
+            if AutoFit.on { report.autoFit = AutoFit.applyNext(to: record.id) }
+            else { report.canFit = AutoFit.nextStep(entry) != nil }
+        }
+        self.report = report
     }
 
     // MARK: Fixes
 
-    /// Lower resolution, 30 FPS and memory swap for the reported game.
-    func applyMemoryFixes(_ report: SessionReport) {
-        let model = LibraryModel.shared
-        guard var entry = model.entries.first(where: { $0.id == report.record.id }) else { return }
-        // The largest of this screen's shapes with fewer pixels than now.
-        let current = entry.resolution.split(separator: "x").compactMap { Int($0) }
-        if current.count == 2, let own = ResolutionChoices.groups().first?.choices,
-           let smaller = own.filter({ $0.w * $0.h < current[0] * current[1] }).max(by: { $0.w * $0.h < $1.w * $1.h }) {
-            entry.resolution = smaller.value
-        }
-        entry.fpsMode = 3
-        var lines = (entry.config ?? "").components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if !lines.contains(where: { $0.hasPrefix("swap-mb") }) { lines.append("swap-mb = 4096") }
-        if !lines.contains(where: { $0.hasPrefix("env.MADEIRA_SWAP_COVERAGE") }) { lines.append("env.MADEIRA_SWAP_COVERAGE = broad") }
-        entry.config = lines.joined(separator: "\n")
-        model.save(entry)
-        LogStore.shared.log("[doctor] memory fixes for \(entry.title): resolution=\(entry.resolution) fps=30 swap")
+    /// The next Auto-fit step for the reported game (Auto-fit off in Settings).
+    func makeLighter(_ report: SessionReport) {
+        AutoFit.applyNext(to: report.record.id)
+        self.report = nil
+    }
+
+    func undoAutoFit(_ report: SessionReport) {
+        AutoFit.undo(report.record.id)
         self.report = nil
     }
 
@@ -248,8 +256,10 @@ struct SessionDoctorAlert: ViewModifier {
             set: { if !$0 { doctor.report = nil } })) {
             if let report = doctor.report {
                 switch report.cause {
-                case .memory:
-                    Button("Use less memory") { doctor.applyMemoryFixes(report) }
+                case .memory where report.autoFit != nil:
+                    Button("Undo", role: .destructive) { doctor.undoAutoFit(report) }
+                case .memory where report.canFit:
+                    Button("Make it lighter") { doctor.makeLighter(report) }
                 case .crash where report.record.fastCPU:
                     Button("Turn off Fast CPU mode") { doctor.turnOffFastCPU(report) }
                 default:
@@ -480,11 +490,23 @@ final class InGameGuide: ObservableObject {
                 let i = fpsModes.firstIndex(of: model.fpsMode) ?? 2
                 model.setFPS(fpsModes[(i + (d < 0 ? fpsModes.count - 1 : 1)) % fpsModes.count])
             },
+            Item(title: "Why is it slow?", value: nil, symbol: "stethoscope") { _ in SlowCheck.shared.open() },
+            Item(title: "Save last 30 seconds", value: InstantReplay.on ? nil : "Off", symbol: "film.stack") { _ in
+                model.menu = false
+                MainActor.assumeIsolated { InstantReplay.shared.save() }
+            },
             Item(title: "Performance overlay", value: model.performance ? "On" : "Off", symbol: "gauge.with.dots.needle.50percent") { _ in
                 model.performance.toggle(); model.saveCurrentProfile()
             },
             Item(title: "Touch controls", value: controls.visible ? "On" : "Off", symbol: "hand.tap.fill") { _ in
                 controls.visible.toggle(); model.saveCurrentProfile()
+            },
+            // EmuPC: touch controls from the game's own key bindings (AutoControls.swift).
+            Item(title: "Set up touch controls for this game", value: nil, symbol: "wand.and.stars") { _ in
+                let message = MainActor.assumeIsolated { AutoControls.applyToCurrentGame() }
+                model.menu = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.sessionMessage = message }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 7) { if model.sessionMessage == message { model.sessionMessage = "" } }
             },
             Item(title: "All settings", value: nil, symbol: "slider.horizontal.3") { _ in self.fullMenu = true },
             Item(title: "Restart EmuPC", value: nil, symbol: "arrow.clockwise") { _ in AppRelaunch.closeAndOffer("in-game guide") },

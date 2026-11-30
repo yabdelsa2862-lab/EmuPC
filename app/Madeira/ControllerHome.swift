@@ -145,6 +145,9 @@ struct ControllerHome: View {
     /// Games installed on this iPhone as their own apps (PhoneGames.swift).
     @ObservedObject private var phone = PhoneGames.shared
     @AppStorage(SessionDoctor.thermalKey) private var thermalGuard = true
+    @AppStorage(AutoFit.key) private var autoFit = true
+    @AppStorage(InstantReplay.key) private var instantReplay = false
+    @State private var controllerTest = false
     /// Optional top tab bar (Home / Store / Settings via LB/RB). Off by default:
     /// Store and Settings live right on the Home shelf as console app tiles (like Xbox / PS5).
     @AppStorage("madeiraShowTabs") private var showTabs = false
@@ -390,6 +393,7 @@ struct ControllerHome: View {
         .onReceive(steam.$games) { _ in DispatchQueue.main.async { reload() } }
         .onChange(of: model.current) { _, current in if current != nil { page = nil } }
         .sheet(isPresented: $steamFriendsPage) { SteamFriendsView() }
+        .sheet(isPresented: $controllerTest) { NavigationStack { ControllerTestView() } }
     }
 
     // MARK: Chrome
@@ -1548,6 +1552,18 @@ struct ControllerHome: View {
                     note: "When the phone gets hot, games run at 30 FPS until it cools down, instead of stuttering.") { _ in
                 thermalGuard.toggle()
             },
+            Setting(title: "Auto-fit", value: autoFit ? "On" : "Off",
+                    note: "When iOS closes a game for using too much memory, EmuPC makes that game lighter before the next play: smaller textures, then a lower resolution, then 30 FPS.") { _ in
+                autoFit.toggle()
+            },
+            Setting(title: "Instant replay", value: instantReplay ? "On" : "Off",
+                    note: "Keeps the last 30 seconds of the game; save them to Photos from the in-game guide.") { _ in
+                instantReplay.toggle()
+            },
+            Setting(title: "Test a controller", value: nil,
+                    note: "Shows each button, stick and trigger as you press it. Hold B to close.") { _ in
+                controllerTest = true
+            },
             Setting(title: "Extended logging", value: inputSettings.diagnostics ? "On" : "Off",
                     note: "More detail in the logs for fixing problems. Slower.") { _ in inputSettings.diagnostics.toggle() },
         ])
@@ -1837,6 +1853,8 @@ struct ControllerHome: View {
         if PhotoPick.showing { return }
         // The friends overlay reads the pad itself.
         if SteamOverlayPad.open { return }
+        // Test a controller shows every press itself (hold B to close it).
+        if controllerTest { return }
         // The layout editor has the pad while it is open (B closes it).
         if layoutEditor.open { layoutEditor.command(command); return }
         if command == "guide" {

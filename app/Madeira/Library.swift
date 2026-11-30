@@ -223,7 +223,11 @@ struct LibraryEntry: Codable, Identifiable {
     /// desktop size. ml1172: new entries default to this screen's shape at
     /// 1280x720's pixel count (ResolutionChoices: 1408x648 on a 19.5:9 iPhone,
     /// as before, and 1152x800 on an 11-inch iPad, where a fixed 1408x648 left bars).
-    var resolution = ResolutionChoices.defaultValue
+    /// Foldables: on a device that has shown two screen shapes (a foldable) it is
+    /// ResolutionChoices.screenToken, resolved for the screen the game starts on.
+    var resolution = ResolutionChoices.newEntryValue
+    /// The "WxH" this entry starts at on the screen in use now.
+    var launchResolution: String { ResolutionChoices.resolve(resolution) }
     /// How the monitor is scaled to the screen (DisplayMode raw value; nil = Fit).
     var display: String?
     /// FPS limit: 1 = 60, 3 = 30, 4 = 40, 0 = display maximum, 2 = uncapped (madeira_set_vsync_locked).
@@ -411,7 +415,7 @@ struct LibraryEntry: Codable, Identifiable {
     var displayMode: DisplayMode { display.flatMap(DisplayMode.init(rawValue:)) ?? .fit }
 
     var launchArguments: String {
-        if desktop == true { return "/desktop=shell,\(resolution) C:\\windows\\system32\\services.exe" }
+        if desktop == true { return "/desktop=shell,\(launchResolution) C:\\windows\\system32\\services.exe" }
         return launchCommand.args
     }
 
@@ -547,7 +551,7 @@ struct LibraryEntry: Codable, Identifiable {
         let parent = batch ? nil : parent
         if runsInDesktop {
             let program = parent.map { quoted($0) + " " + quoted(path) } ?? quoted(path)
-            return ("explorer.exe", "/desktop=shell,\(resolution) " + withExtra(batch ? "cmd /c \(quoted(path))" : program))
+            return ("explorer.exe", "/desktop=shell,\(launchResolution) " + withExtra(batch ? "cmd /c \(quoted(path))" : program))
         }
         if batch { return ("C:\\windows\\system32\\cmd.exe", withExtra("/c \(quoted(path))")) }
         if let parent { return (parent, withExtra(quoted(path))) }
@@ -774,7 +778,7 @@ struct LibraryEntry: Codable, Identifiable {
     var effectiveFPSMode: Int32 { ProMotionIntent.supportedMode(fpsMode) }
 
     func validate() throws {
-        let size = resolution.split(separator: "x").compactMap { Int($0) }
+        let size = launchResolution.split(separator: "x").compactMap { Int($0) }
         guard size.count == 2, (320...4096).contains(size[0]), (240...4096).contains(size[1]),
               (0...4).contains(fpsMode), !arguments.contains("\0"), !windowsPath.contains("\0"),
               !launchArguments.contains("\0"), !launchWindowsPath.contains("\0"),
@@ -888,14 +892,15 @@ struct LibraryEntry: Codable, Identifiable {
         if usesLaunchOptions {
             fputs("[library] ml1163 start=\(runsInDesktop ? "desktop" : "direct") batch=\(isBatch ? 1 : 0) services=\(servicesScript != nil ? 1 : 0) cwd=\(launchDirectory)\n", stderr)
         }
-        LogStore.shared.log("[display-shape] resolution=\(resolution) mode=\(displayMode.rawValue)")
+        LogStore.shared.log("[display-shape] resolution=\(launchResolution)"
+            + (launchResolution != resolution ? " (\(resolution))" : "") + " mode=\(displayMode.rawValue)")
     }
 
     /// EmuPC: the virtual monitor for this start. On a TV (ExternalDisplay) a game left
     /// at the default, the phone's shape, gets 1280x720 so it fills the 16:9 screen; a
     /// chosen Resolution is kept.
     var sessionResolution: String {
-        guard ExternalDisplay.shared.hostView != nil, resolution == ResolutionChoices.defaultValue else { return resolution }
+        guard ExternalDisplay.shared.hostView != nil, resolution == ResolutionChoices.defaultValue else { return launchResolution }
         LogStore.shared.log("[external-display] \(title): 1280x720 on the TV (was \(resolution))")
         return "1280x720"
     }
@@ -1160,6 +1165,11 @@ final class LibraryModel: ObservableObject {
             }
         }
         resetPhoneResolution()
+        followScreenDefaults()
+        // A foldable's second screen shape can first appear while the app runs.
+        _ = NotificationCenter.default.addObserver(forName: ResolutionChoices.screenChanged, object: nil, queue: .main) { _ in
+            LibraryModel.shared.followScreenDefaults()
+        }
         applyRecommendations()
     }
 
@@ -1193,6 +1203,26 @@ final class LibraryModel: ObservableObject {
         }
         UserDefaults.standard.set(true, forKey: key)
         LogStore.shared.log("[library] ml1172 resolution default \(ResolutionChoices.defaultValue); \(reset) entries reset from \(phone)")
+    }
+
+    /// Foldables: once this device has shown a second screen shape (a
+    /// foldable), entries still on the default (or the 720-line size) of a shape
+    /// it has shown take the token instead, once, so they start screen-shaped on
+    /// either screen. A device with one screen never meets the condition. A size
+    /// chosen on purpose that equals such a default converts too; nothing tells
+    /// them apart (as with ml1172).
+    private func followScreenDefaults() {
+        let key = "madeira.resolution.follow-screen"
+        guard !readOnly, ResolutionChoices.severalScreens, !UserDefaults.standard.bool(forKey: key) else { return }
+        let tokens = ResolutionChoices.followTokens(for: ResolutionChoices.seenScreens)
+        var next = entries, converted = 0
+        for i in next.indices {
+            if let token = tokens[next[i].resolution] { next[i].resolution = token; converted += 1 }
+        }
+        if converted > 0 { guard persist(next, wait: true) else { return } }   // try again at the next change or start
+        UserDefaults.standard.set(true, forKey: key)
+        LogStore.shared.log("[library] resolution follows the screen: \(converted) entries converted"
+            + " (shapes \(ResolutionChoices.seenScreens.map(ResolutionChoices.encode).joined(separator: " ")))")
     }
 
     func refreshFlag() {
@@ -1809,6 +1839,7 @@ final class LibraryModel: ObservableObject {
         ThermalPacing.shared.begin()
         if remember { var played = entry; played.lastPlayed = Date(); save(played) }
         if remember { SessionDoctor.shared.begin(entry) }
+        DispatchQueue.main.async { InstantReplay.shared.gameStarted(); LaptopMode.shared.install(); LaptopMode.shared.evaluate() }
         launchDismissLogged = false
         DockStartScreen.shared.begin(dock, at: launchStarted)
         sawProcess = false
@@ -1956,6 +1987,7 @@ final class LibraryModel: ObservableObject {
             guard let self, self.current != nil else { return }
             LogStore.shared.log("[frontend] session still running after the grace period: closing EmuPC")
             SessionDoctor.shared.end()
+            DispatchQueue.main.async { InstantReplay.shared.gameEnded() }
             AppRelaunch.closeAndOffer("game would not stop")
         }
     }
@@ -1983,6 +2015,7 @@ final class LibraryModel: ObservableObject {
         if sawProcess, let next = steamRunRequest() { restartNotice = next }
         else if sawProcess, let report = exitReport() { error = report }
         SessionDoctor.shared.end()
+        DispatchQueue.main.async { InstantReplay.shared.gameEnded(); LaptopMode.shared.evaluate() }
         timer?.invalidate(); timer = nil
         saveCurrentProfile()
         controllerMode = nil
@@ -3741,11 +3774,23 @@ struct LibraryView: View {
             if settingsShow("Wi-Fi controllers", "controller", "phone", "multiplayer", "QR", "player") {
                 RemotePadSettingsSection()
             }
+            if settingsShow("test a controller", "controller", "gamepad", "buttons", "Bluetooth") {
+                ControllerTestSection()
+            }
             if settingsShow("Steam Controller", "controller", "Bluetooth", "Valve") {
                 SteamControllerSettingsSection()
             }
             if settingsShow("external display", "AirPlay", "TV", "monitor", "HDMI", "mirroring") {
                 ExternalDisplaySettingsSection()
+            }
+            if settingsShow("auto-fit", "memory", "RAM", "closed", "crash", "textures") {
+                AutoFitSettingsSection()
+            }
+            if settingsShow("instant replay", "clip", "record", "video", "Photos") {
+                InstantReplaySettingsSection()
+            }
+            if LaptopMode.shared.foldable, settingsShow("laptop mode", "fold", "Duo", "hinge") {
+                LaptopModeSettingsSection()
             }
             if settingsShow("heat guard", "thermal", "hot", "temperature", "FPS") {
                 HeatGuardSettingsSection()
@@ -4182,6 +4227,8 @@ struct LibraryDetail: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = LibraryModel.shared
     @State private var importCover = false
+    /// Bumped when ResolutionChoices.screen changes (a foldable folds), so the Resolution picker rebuilds.
+    @State private var screenRevision = 0
     /// madeira-bcd: this game's own switches as the fork stores them (reloadBCD).
     @State private var bcd = BCDGameValues()
     @State private var findCover = false
@@ -4393,7 +4440,7 @@ struct LibraryDetail: View {
     /// The value a page's row shows, when one setting sums it up.
     private func summary(_ page: Page) -> String? {
         switch page {
-        case .display: return entry.metalFXUpscale.map { "\(entry.resolution) · MetalFX \($0 == 2 ? "2" : "1.5")×" } ?? entry.resolution
+        case .display: return entry.metalFXUpscale.map { "\(entry.launchResolution) · MetalFX \($0 == 2 ? "2" : "1.5")×" } ?? entry.launchResolution
         case .controls: return entry.controllerMode == "keys" ? "Keyboard and mouse" : entry.controllerMode == "dinput" ? "XInput and DirectInput" : nil
         case .launch: return entry.usesLaunchOptions ? (entry.runsInDesktop ? L("Wine desktop") : L("Directly")) : nil
         case .steam: return entry.startsSteamGameDirectly ? "The game" : "Madeira Dock"
@@ -4436,6 +4483,15 @@ struct LibraryDetail: View {
             let groups = ResolutionChoices.groups()
             let metalFX = ResolutionChoices.metalFX(in: groups)
             Picker("Resolution", selection: $entry.resolution) {
+                // Foldables: on a foldable, the default that follows the screen the game starts on.
+                if ResolutionChoices.severalScreens || entry.resolution == ResolutionChoices.screenToken {
+                    Text("Default for this screen (\(ResolutionChoices.resolve(ResolutionChoices.screenToken).replacingOccurrences(of: "x", with: "×")))")
+                        .tag(ResolutionChoices.screenToken)
+                }
+                if entry.resolution == ResolutionChoices.screen720Token {
+                    Text("720 lines on this screen (\(ResolutionChoices.resolve(ResolutionChoices.screen720Token).replacingOccurrences(of: "x", with: "×")))")
+                        .tag(ResolutionChoices.screen720Token)
+                }
                 ForEach(groups, id: \.title) { group in
                     Section(group.title) {
                         ForEach(group.choices, id: \.value) { Text($0.label).tag($0.value) }
@@ -4449,6 +4505,10 @@ struct LibraryDetail: View {
                 if entry.resolution != metalFX?.value, let saved = ResolutionChoices.extra(entry.resolution, in: groups, note: "saved") {
                     Text(saved.label).tag(entry.resolution)
                 }
+            }
+            .id(screenRevision)
+            .onReceive(NotificationCenter.default.publisher(for: ResolutionChoices.screenChanged).receive(on: RunLoop.main)) { _ in
+                screenRevision &+= 1
             }
             Picker("Aspect & scaling", selection: Binding(get: { entry.displayMode.rawValue }, set: { entry.display = $0 })) {
                 ForEach(DisplayMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
@@ -4723,6 +4783,10 @@ struct LibraryDetail: View {
     }
 
     @ViewBuilder private var advancedPage: some View {
+        AutoFitGameSection(entry: entry) {
+            if let saved = model.entries.first(where: { $0.id == entry.id }) { entry = saved }
+            reloadBCD()
+        }
         Section {
             Toggle("Live logs", isOn: $entry.liveLogs)
             // madeira-bcd: this game's config is its own GameProfiles.swift file
@@ -4814,6 +4878,10 @@ struct LibraryDetail: View {
                             }
                         }
                     }
+                }
+                // EmuPC: setups other players shared for this game (CommunitySetups.swift).
+                if entry.desktop != true {
+                    CommunitySetupsSection(entry: entry) { shared in readSetup { try GameSetup(text: shared.setup) } }
                 }
                 // madeira-bcd: always last, for every entry, the Desktop too (GameRecommendationsApply.swift).
                 Section {
@@ -5880,9 +5948,11 @@ struct LibraryHUD: View {
     @State private var bindsPage = false
     @ObservedObject private var guide = InGameGuide.shared
     @ObservedObject private var padKeyboard = ControllerKeyboard.shared
+    @ObservedObject private var slowCheck = SlowCheck.shared
+    @ObservedObject private var laptop = LaptopMode.shared
     @State private var assistPage = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var frontendOwnsPad: Bool { model.launching || model.menu || padKeyboard.open || guide.steamOverlay }
+    private var frontendOwnsPad: Bool { model.launching || model.menu || padKeyboard.open || guide.steamOverlay || slowCheck.shown }
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
@@ -5906,6 +5976,11 @@ struct LibraryHUD: View {
                 if model.liveLogs && !model.startingScreen { LibraryLiveLogs().frame(maxWidth: 550, maxHeight: 140).padding(.top, Self.topInset(geo) + 60).padding(.horizontal, 12).allowsHitTesting(false) }
                 if !model.sessionMessage.isEmpty && !model.startingScreen { Text(model.sessionMessage).font(.caption).padding(10).background(.regularMaterial, in: Capsule()).frame(maxWidth: .infinity).padding(.top, Self.topInset(geo) + 12).allowsHitTesting(false) }
                 if !model.startingScreen { LibraryFloatingItem(isMenu: true, viewport: geo.size, insets: geo.safeAreaInsets) }
+                // EmuPC laptop mode: the bottom half of a half-open foldable (LaptopMode.swift).
+                if laptop.active && !model.startingScreen {
+                    LaptopPanel().frame(height: geo.size.height / 2).frame(maxHeight: .infinity, alignment: .bottom)
+                        .ignoresSafeArea(edges: .bottom)
+                }
                 // EmuPC: with a controller, the in-game guide (SessionDoctor.swift).
                 if model.menu && LibraryController.shared.connected && !guide.fullMenu {
                     Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { model.menu = false }.transition(.opacity)
@@ -5983,6 +6058,8 @@ struct LibraryHUD: View {
         .sheet(isPresented: $guide.steamOverlay) {
             SteamFriendsView()
         }
+        .sheet(isPresented: $slowCheck.shown) { SlowCheckView() }
+        .onChange(of: slowCheck.shown) { _, _ in LibraryController.shared.configure(enabled: model.enabled, ownsInput: frontendOwnsPad) }
         // The controller drives Madeira while the game starts (B stops it) and while
         // the menu is open; the game gets it the rest of the time.
         .onAppear { LibraryController.shared.configure(enabled: model.enabled, ownsInput: frontendOwnsPad) }
@@ -6001,6 +6078,7 @@ struct LibraryHUD: View {
         .onChange(of: guide.steamOverlay) { _, _ in LibraryController.shared.configure(enabled: model.enabled, ownsInput: frontendOwnsPad) }
         .onReceive(LibraryController.shared.commands) { command in
             if guide.steamOverlay || SteamOverlayPad.open { return }   // SteamFriendsView reads the pad itself
+            if slowCheck.shown { slowCheck.handle(command); return }
             if command == "mic" { MicControl.shared.toggle(); return }
             if command == "keyboard" {
                 if padKeyboard.open { padKeyboard.hide() } else if !model.launching { model.menu = false; padKeyboard.show() }
@@ -6313,6 +6391,16 @@ struct LibraryHUD: View {
                 }
                 // The controls come first, the easiest to reach; the overlay settings last.
                 Toggle("Touch controls", isOn: $controls.visible)
+                // EmuPC: a layout made from the game's own key bindings (AutoControls.swift).
+                Button {
+                    // The menu closes first: the message is drawn over the game, under the menu.
+                    let message = AutoControls.applyToCurrentGame()
+                    model.menu = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.sessionMessage = message }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { if model.sessionMessage == message { model.sessionMessage = "" } }
+                } label: {
+                    Label("Set up for this game", systemImage: "wand.and.stars")
+                }
                 // The named layouts (Xbox controller, custom ones) live here in a session: this
                 // menu replaces the overlay's top bar, where the same menu sits outside the library.
                 if controls.visible && ControlPresetsModel.enabled {
@@ -6373,6 +6461,14 @@ struct LibraryHUD: View {
                 Text("Mouse & pointer").font(.headline)
                 LibraryPointerSettings()
                 Divider()
+                Button { SlowCheck.shared.open() } label: {
+                    Label("Why is it slow?", systemImage: "stethoscope")
+                }
+                if InstantReplay.on {
+                    Button { model.menu = false; InstantReplay.shared.save() } label: {
+                        Label("Save last 30 seconds", systemImage: "film.stack")
+                    }
+                }
                 Toggle("Performance overlay", isOn: $model.performance)
                 if model.performance {
                     ForEach(OverlayStyle.fields, id: \.self) { field in

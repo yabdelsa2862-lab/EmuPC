@@ -5,8 +5,7 @@ PC emulator for iOS and iPadOS: it runs real Windows games from **Steam**,
 **GOG** and **Epic Games** inside a single app, with a console-style home
 screen built for a controller.
 
-- **[⬇ Download EmuPC 1.5.1 (Latest Stable)](https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v1.5.1)**
-- **[🧪 Try EmuPC 2.0.1 (Test Pre-release — new Liquid Glass UI, iPhone games in your library & performance updates)](https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.1)**
+- **[⬇ Download EmuPC 2.0](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)**
 
 Sideload the IPA and turn on JIT ([how](#faq)).
 
@@ -58,6 +57,18 @@ stores and quality-of-life features on top.
 | **Store** | Steam, GOG and Epic Games together, with filters and compatibility badges. |
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
+
+## New in 2.0
+
+- **Liquid Glass console home**, UI sounds, and **iPhone games** in your library.
+- **Auto-fit**: if iOS closes a game for using too much memory, EmuPC makes it lighter for next time (smaller textures, then a lower resolution, then 30 FPS), with one-tap Undo.
+- **Why is it slow?**: a two-second check from the in-game menu (JIT, heat, Low Power Mode, memory, FPS cap, resolution) with one-tap fixes.
+- **Set up touch controls for this game**: reads the game's own key bindings and builds a touch layout around them.
+- **Setups from other players**: setups that worked on devices like yours, and a button to share your own.
+- **Instant replay**: save the last 30 seconds of a game to Photos.
+- **Second screen**: another phone on the same Wi-Fi becomes a trackpad and hotkeys.
+- **iPhone Duo**: working bottom bar, screen-shaped resolutions that follow the fold, and laptop mode (half open and sideways: game on top, trackpad and keys below).
+- **Test a controller**, signing-expiry reminders, and DXMT texture fixes for heavy games.
 
 ## What EmuPC adds
 

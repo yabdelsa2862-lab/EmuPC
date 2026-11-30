@@ -4,6 +4,7 @@
 import Security
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // Signing that runs out, renewed by Madeira itself (docs/JIT.md, "Refreshing the
 // signing").
@@ -560,6 +561,39 @@ struct DeveloperPortal {
             date = max(date, Date(timeIntervalSince1970: defaults.double(forKey: Self.renewedUntilKey)))
         }
         expires = date > Date() ? date : nil
+        Self.scheduleReminders(expires)
+    }
+
+    /// EmuPC: reminders while EmuPC is closed, 2 days and 6 hours before a weekly
+    /// signing runs out (issue #3: the app stopped opening without warning, because
+    /// the refresh above only runs while EmuPC is open). Rescheduled at every
+    /// update, so a refresh moves them. Asked for quietly (.provisional, no prompt)
+    /// when notifications were never set up.
+    static let reminderIDs = ["emupc.signing.2d", "emupc.signing.6h"]
+    private static func scheduleReminders(_ expires: Date?) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: reminderIDs)
+        guard let expires else { return }
+        center.getNotificationSettings { settings in
+            let add = {
+                for (id, before, when) in [(reminderIDs[0], 48.0 * 3600, "in 2 days"), (reminderIDs[1], 6.0 * 3600, "in 6 hours")] {
+                    let fire = expires.addingTimeInterval(-before).timeIntervalSinceNow
+                    guard fire > 60 else { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = "EmuPC's signing expires \(when)"
+                    content.body = "After that, EmuPC won't open until it's refreshed. Open EmuPC with LocalDevVPN connected to renew it, or refresh it in SideStore or AltStore."
+                    content.sound = .default
+                    center.add(UNNotificationRequest(identifier: id, content: content,
+                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: fire, repeats: false)))
+                }
+            }
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: add()
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound, .provisional]) { granted, _ in if granted { add() } }
+            default: break
+            }
+        }
     }
 
     /// Calendar days until the signing runs out: 0 is today.

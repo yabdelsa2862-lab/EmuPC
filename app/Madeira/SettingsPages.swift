@@ -195,6 +195,7 @@ struct SettingsPageView: View {
         case .memory: RuntimeMemorySyncSettings(open: { sheet = $0 }, refresh: refresh)
         case .pointer: Section("Pointer") { LibraryPointerSettings() }
         case .controllers:
+            ControllerTestSection()
             RemotePadSettingsSection()
             SteamControllerSettingsSection()
         case .jit: JITSettingsSection()
@@ -203,6 +204,10 @@ struct SettingsPageView: View {
         case .drives: ExternalDrivesSection()
         case .appearance: appearance
         case .advanced:
+            AutoFitSettingsSection()
+            HeatGuardSettingsSection()
+            InstantReplaySettingsSection()
+            if LaptopMode.shared.foldable { LaptopModeSettingsSection() }
             Section {
                 Toggle("Extended logging", isOn: $input.diagnostics)
                 // ClaudeHelp.swift: the fixes guide, logs and madeira.cfg to a chat.

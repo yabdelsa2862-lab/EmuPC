@@ -835,6 +835,15 @@ final class SteamControllerManager: NSObject, @unchecked Sendable, CBCentralMana
         return entries.values.filter { $0.ready }.map { $0.peripheral.identifier }
     }
 
+    /// Live state of every ready BLE Steam Controller, for Settings › Test a controller.
+    func testSnapshots() -> [(id: UUID, name: String, snapshot: SteamControllerSnapshot, battery: SteamControllerBattery?)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.values.filter { $0.ready }.map { e in
+            (e.peripheral.identifier, e.peripheral.name ?? e.model.rawValue, e.snapshot, e.battery)
+        }
+    }
+
     /// Assigns slot indices (0..<4) for connected BLE Steam Controllers so rumble and snapshots map to the right slot.
     func updateSlotAssignment(_ slots: [UUID?]) {
         lock.lock()

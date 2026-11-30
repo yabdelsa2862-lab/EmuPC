@@ -210,6 +210,14 @@
 		A1000780 /* ExternalDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000780 /* ExternalDisplay.swift */; };
 		A1000781 /* ControllerHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000781 /* ControllerHome.swift */; };
 		A1000782 /* SessionDoctor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000782 /* SessionDoctor.swift */; };
+		A1000F00 /* AutoFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F00 /* AutoFit.swift */; };
+		A1000F02 /* SlowCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F02 /* SlowCheck.swift */; };
+		A1000F08 /* LaptopMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F08 /* LaptopMode.swift */; };
+		A1000F07 /* RemoteKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F07 /* RemoteKeys.swift */; };
+		A1000F06 /* InstantReplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F06 /* InstantReplay.swift */; };
+		A1000F05 /* CommunitySetups.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F05 /* CommunitySetups.swift */; };
+		A1000F04 /* AutoControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F04 /* AutoControls.swift */; };
+		A1000F03 /* ControllerTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000F03 /* ControllerTest.swift */; };
 		A1000783 /* GameTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000783 /* GameTuning.swift */; };
 		A1000784 /* GOG.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000784 /* GOG.swift */; };
 		A1000785 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000785 /* Theme.swift */; };
@@ -233,6 +241,7 @@
 		A1000961 /* LibraryGridZoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000961 /* LibraryGridZoomModel.swift */; };
 		A1000960 /* LibraryGridLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000960 /* LibraryGridLevels.swift */; };
 		A1000401 /* GuestDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000401 /* GuestDisplay.swift */; };
+		A1000D60 /* DisplayGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000D60 /* DisplayGeometry.swift */; };
 		A1000243 /* GamepadInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000243 /* GamepadInput.swift */; };
 		A1000249 /* SteamController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000249 /* SteamController.swift */; };
 		A1000309 /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2000309 /* CoreBluetooth.framework */; };
@@ -527,6 +536,14 @@
 		A2000780 /* ExternalDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplay.swift; sourceTree = "<group>"; };
 		A2000781 /* ControllerHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerHome.swift; sourceTree = "<group>"; };
 		A2000782 /* SessionDoctor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDoctor.swift; sourceTree = "<group>"; };
+		A2000F00 /* AutoFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoFit.swift; sourceTree = "<group>"; };
+		A2000F02 /* SlowCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowCheck.swift; sourceTree = "<group>"; };
+		A2000F08 /* LaptopMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopMode.swift; sourceTree = "<group>"; };
+		A2000F07 /* RemoteKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteKeys.swift; sourceTree = "<group>"; };
+		A2000F06 /* InstantReplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstantReplay.swift; sourceTree = "<group>"; };
+		A2000F05 /* CommunitySetups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunitySetups.swift; sourceTree = "<group>"; };
+		A2000F04 /* AutoControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoControls.swift; sourceTree = "<group>"; };
+		A2000F03 /* ControllerTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerTest.swift; sourceTree = "<group>"; };
 		A2000783 /* GameTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameTuning.swift; sourceTree = "<group>"; };
 		A2000784 /* GOG.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GOG.swift; sourceTree = "<group>"; };
 		A2000785 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -550,6 +567,7 @@
 		A2000961 /* LibraryGridZoomModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryGridZoomModel.swift"; sourceTree = "<group>"; };
 		A2000960 /* LibraryGridLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryGridLevels.swift"; sourceTree = "<group>"; };
 		A2000401 /* GuestDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestDisplay.swift; sourceTree = "<group>"; };
+		A2000D60 /* DisplayGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayGeometry.swift; sourceTree = "<group>"; };
 		A2000243 /* GamepadInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GamepadInput.swift"; sourceTree = "<group>"; };
 		A2000249 /* SteamController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SteamController.swift"; sourceTree = "<group>"; };
 		A2000309 /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
@@ -793,6 +811,14 @@
 				A2000780 /* ExternalDisplay.swift */,
 				A2000781 /* ControllerHome.swift */,
 				A2000782 /* SessionDoctor.swift */,
+				A2000F00 /* AutoFit.swift */,
+				A2000F02 /* SlowCheck.swift */,
+				A2000F08 /* LaptopMode.swift */,
+				A2000F07 /* RemoteKeys.swift */,
+				A2000F06 /* InstantReplay.swift */,
+				A2000F05 /* CommunitySetups.swift */,
+				A2000F04 /* AutoControls.swift */,
+				A2000F03 /* ControllerTest.swift */,
 				A2000783 /* GameTuning.swift */,
 				A2000784 /* GOG.swift */,
 				A2000785 /* Theme.swift */,
@@ -816,6 +842,7 @@
 				A2000961 /* LibraryGridZoomModel.swift */,
 				A2000960 /* LibraryGridLevels.swift */,
 				A2000401 /* GuestDisplay.swift */,
+				A2000D60 /* DisplayGeometry.swift */,
 				A2000004 /* JITAllocator.c */,
 				A2000005 /* JITAllocator.h */,
 				A200000B /* FEXBridge.mm */,
@@ -1279,6 +1306,14 @@
 				A1000780 /* ExternalDisplay.swift in Sources */,
 				A1000781 /* ControllerHome.swift in Sources */,
 				A1000782 /* SessionDoctor.swift in Sources */,
+				A1000F00 /* AutoFit.swift in Sources */,
+				A1000F02 /* SlowCheck.swift in Sources */,
+				A1000F08 /* LaptopMode.swift in Sources */,
+				A1000F07 /* RemoteKeys.swift in Sources */,
+				A1000F06 /* InstantReplay.swift in Sources */,
+				A1000F05 /* CommunitySetups.swift in Sources */,
+				A1000F04 /* AutoControls.swift in Sources */,
+				A1000F03 /* ControllerTest.swift in Sources */,
 				A1000783 /* GameTuning.swift in Sources */,
 				A1000784 /* GOG.swift in Sources */,
 				A1000785 /* Theme.swift in Sources */,
@@ -1302,6 +1337,7 @@
 				A1000961 /* LibraryGridZoomModel.swift in Sources */,
 				A1000960 /* LibraryGridLevels.swift in Sources */,
 				A1000401 /* GuestDisplay.swift in Sources */,
+				A1000D60 /* DisplayGeometry.swift in Sources */,
 				A1000004 /* JITAllocator.c in Sources */,
 				A1000005 /* EntitlementChecker.swift in Sources */,
 				A1000006 /* FEXBridge.mm in Sources */,
