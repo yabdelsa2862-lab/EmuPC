@@ -195,7 +195,9 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .dl > *,.split > *,.grid > *{min-width:0}
 
 /* iPhone 16 Pro Max, landscape (Dynamic Island on the left) */
-.iphone{container-type:inline-size;position:relative;max-width:1000px;margin:52px auto 0;padding:1.35cqw;border-radius:8.2cqw;
+.phone-wrap{container-type:inline-size;max-width:1000px;margin:52px auto 0}
+.split .phone-wrap{margin:0}
+.iphone{position:relative;padding:1.35cqw;border-radius:8.4cqw;
   background:linear-gradient(145deg,#8d8e92 0%,#3c3d41 18%,#6e6f73 50%,#2e2f33 82%,#7b7c80 100%);
   box-shadow:var(--shadow),inset 0 0 0 .18cqw rgba(255,255,255,.35),inset 0 0 0 .45cqw #121316}
 .iphone .bezel{position:relative;border-radius:7cqw;padding:1.05cqw;background:#000;box-shadow:inset 0 0 0 .1cqw #1d1e22}
@@ -211,4 +213,3 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .iphone .action{left:18%;width:3.8%}
 .iphone .volup{left:26%;width:7.5%}
 .iphone .voldn{left:36%;width:7.5%}
-.split .iphone{margin:0}
