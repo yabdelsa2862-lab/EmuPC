@@ -1,13 +1,19 @@
 # EmuPC: PC emulator for iPhone and iPad
 
 **Play Windows PC games on your iPhone or iPad, with no jailbreak.** EmuPC is a
-PC emulator for iOS and iPadOS: it runs real Windows games from **Steam**,
-**GOG** and **Epic Games** inside a single app, with a console-style home
-screen built for a controller.
+free, open-source PC emulator for iOS and iPadOS: it runs real Windows games
+from **Steam**, **GOG**, **Epic Games**, **EA app** and **itch.io** inside a
+single app, with **DirectX 9, 10, 11 and 12** drawn through Metal and a
+console-style home screen built for a controller.
 
-- **[⬇ Download EmuPC 2.0](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)**
+- **[⬇ Download EmuPC 2.0](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
+- **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
+  (add it once and EmuPC updates itself)
+- **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
 
-Sideload the IPA and turn on JIT ([how](#faq)).
+Sideload it with SideStore, AltStore or Sideloadly, and turn on JIT with
+StikDebug or the built-in helper ([how](#faq)). Play with an Xbox, PlayStation
+(DualSense), MFi or Steam Controller, touch controls, or a keyboard and mouse.
 
 EmuPC is built on [Madeira](https://github.com/willfaust/Madeira) by Will Faust
 and its contributors. It keeps Madeira's engine (the FEX-Emu x86 emulator,
@@ -228,8 +234,25 @@ released there. EmuPC is free and open source here instead.
 Tested on an iPhone 16 Pro Max and an iPad Air 4. Recent iPhones and iPads with
 6 GB of memory or more work best; 4 GB devices get a lighter profile.
 
+**Does it run DirectX 12 games?**
+Yes, through Madeira's Direct3D 12 runtime on Metal, alongside DXMT for
+DirectX 9, 10 and 11. DirectX 11 games are usually the most reliable; heavy
+DirectX 12 games need a recent device with plenty of memory.
+
+**Is there a Winlator or CrossOver for iPhone?**
+EmuPC does the same job on iOS: Wine runs the Windows game, FEX-Emu
+translates its x86 code for Apple's chips, and DXMT turns DirectX into Metal.
+The difference is that iOS needs JIT turned on to run it.
+
+**How do I get updates?**
+Add the source `https://yabdelsa2862-lab.github.io/EmuPC/source.json` to
+AltStore or SideStore (or use the buttons on the
+[Download page](https://yabdelsa2862-lab.github.io/EmuPC/download.html)).
+New versions then show up there on their own. Installing a new IPA over the
+old one also keeps your games and settings.
+
 **Does it work with a controller?**
-Yes: Xbox, PlayStation and other MFi controllers, with a console-style home,
+Yes: Xbox, PlayStation (DualSense), Steam Controller and other MFi controllers, with a console-style home,
 an in-game guide, and button remapping for every game. Touch controls and
 keyboard and mouse work too.
 
