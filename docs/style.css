@@ -197,3 +197,6 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .split .phone-land{margin:0}
 .phone-land .device{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg) scale(var(--s,1));transform-origin:center}
 .phone-land .device-screen{width:390px;height:830px}
+.src{margin-top:16px}
+.src .row{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 14px}
+.src .hash{margin:10px 0 0}

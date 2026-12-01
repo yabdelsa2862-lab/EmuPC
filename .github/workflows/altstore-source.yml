@@ -1,0 +1,38 @@
+name: AltStore source
+
+# Rewrites docs/source.json from the published releases, so AltStore and
+# SideStore offer every new EmuPC release on their own.
+on:
+  release:
+    types: [published, edited, deleted, released, unpublished]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: altstore-source
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            docs
+            tools
+      - name: Write docs/source.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/make-altstore-source.py
+      - name: Commit if it changed
+        run: |
+          if git diff --quiet -- docs/source.json; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add docs/source.json
+          git commit -m "AltStore source: update from releases"
+          git push

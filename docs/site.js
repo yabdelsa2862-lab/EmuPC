@@ -64,3 +64,11 @@
   if (window.ResizeObserver) { var ro = new ResizeObserver(fit); boxes.forEach(function (b) { ro.observe(b); }); }
   else window.addEventListener('resize', fit);
 })();
+
+// Copy buttons (data-copy="text")
+document.querySelectorAll('[data-copy]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    try { navigator.clipboard.writeText(b.getAttribute('data-copy')); b.textContent = 'Copied'; } catch (e) {}
+    setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+  });
+});
