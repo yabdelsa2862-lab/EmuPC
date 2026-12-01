@@ -64,6 +64,12 @@ stores and quality-of-life features on top.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.3
+
+- **GTA V Enhanced reaches Story Mode** on an iPhone 16 Pro Max (8 GB). It plays, slowly, on the Minimum preset.
+- The Rockstar Games Launcher works again with Social Club 2.4.0.302, and its browser no longer crashes or uses up memory.
+- A game's settings file no longer collects the same OpenGL line over and over.
+
 ## New in 2.0
 
 - **Liquid Glass console home**, UI sounds, and **iPhone games** in your library.
