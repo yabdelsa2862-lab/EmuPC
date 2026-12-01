@@ -160,7 +160,7 @@ enum GameRecommendations {
     /// waited for it forever (12:43). With the line the setup fails at once and
     /// the installs pass (12:57); the session links its own VC++ DLLs anyway.
     static let rdr2Steam = GameRecommendation(
-        id: "rdr2-steam", title: "Red Dead Redemption 2 (Steam)", version: 10,
+        id: "rdr2-steam", title: "Red Dead Redemption 2 (Steam)", version: 11,
         config: """
         # Madeira's recommended settings for Red Dead Redemption 2 (Steam).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -209,7 +209,7 @@ enum GameRecommendations {
         env.MADEIRA_WOW_MIN_FREE_GB = 2
         env.MADEIRA_X64_GRAPHICS_ENTRY = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_METAL_HUD_MAIN = 1
         # The defaults this list was tested with (upstream's differ).
@@ -231,7 +231,7 @@ enum GameRecommendations {
     /// that keep that session alive), plus the line GTA V Enhanced's list outside
     /// Steam starts with: the [ec-hook] reporter off.
     static let rdr2Other = GameRecommendation(
-        id: "rdr2-other", title: "Red Dead Redemption 2 (outside Steam)", version: 1,
+        id: "rdr2-other", title: "Red Dead Redemption 2 (outside Steam)", version: 2,
         config: """
         # Madeira's recommended settings for Red Dead Redemption 2 outside Steam (Rockstar Games Launcher or another store).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -278,7 +278,7 @@ enum GameRecommendations {
         env.MADEIRA_WOW_MIN_FREE_GB = 2
         env.MADEIRA_X64_GRAPHICS_ENTRY = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_METAL_HUD_MAIN = 1
         env.MADEIRA_EC_HOOK_TRACE = 0
@@ -320,7 +320,7 @@ enum GameRecommendations {
     /// at 2-2.9 W, and after ~330 J of the process's CPU energy iOS clamped the cores to
     /// 1.31 / 1.70 GHz for the rest of the session, before gameplay started (13-25 FPS).
     static let gta5EnhancedSteam = GameRecommendation(
-        id: "gta5e-steam", title: "GTA V Enhanced (Steam)", version: 10,
+        id: "gta5e-steam", title: "GTA V Enhanced (Steam)", version: 11,
         config: """
         # Madeira's recommended settings for GTA V Enhanced (Steam).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -356,7 +356,7 @@ enum GameRecommendations {
         env.MADEIRA_WOW_MIN_FREE_GB = 2
         env.MADEIRA_X64_GRAPHICS_ENTRY = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_PAD_MODE = hid
         env.MADEIRA_METAL_HUD_MAIN = 1
@@ -397,7 +397,7 @@ enum GameRecommendations {
     /// swap (`smallRAMConfig`); a 12 GB phone or a 16 GB iPad does not. A copy
     /// from outside Steam (Epic, Rockstar's store) gets `gta5LegacyOther`.
     static let gta5LegacySteam = GameRecommendation(
-        id: "gta5l-steam", title: "GTA V Legacy (Steam)", version: 1,
+        id: "gta5l-steam", title: "GTA V Legacy (Steam)", version: 2,
         config: """
         # Madeira's recommended settings for GTA V Legacy (Steam).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -424,7 +424,7 @@ enum GameRecommendations {
         env.DXMT_WSI_MONITOR_IDENTITY = 1
         env.DXMT_WSI_MODE_TABLE = 1
         env.DXMT_SMALL_RINGS = Launcher.exe;SocialClubHelper.exe
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_METAL_HUD_MAIN = 1
         # The defaults this list was tested with (upstream's differ).
@@ -443,7 +443,7 @@ enum GameRecommendations {
     /// the programs that keep that session alive), the same switches and the
     /// same 3 GB RAM swap under 12 GB of RAM. Not device-tested here.
     static let gta5LegacyOther = GameRecommendation(
-        id: "gta5l-other", title: "GTA V Legacy (outside Steam)", version: 1,
+        id: "gta5l-other", title: "GTA V Legacy (outside Steam)", version: 2,
         config: """
         # Madeira's recommended settings for GTA V Legacy (outside Steam).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -468,7 +468,7 @@ enum GameRecommendations {
         env.DXMT_WSI_MONITOR_IDENTITY = 1
         env.DXMT_WSI_MODE_TABLE = 1
         env.DXMT_SMALL_RINGS = Launcher.exe;SocialClubHelper.exe
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_METAL_HUD_MAIN = 1
         # The defaults this list was tested with (upstream's differ).
@@ -562,7 +562,7 @@ enum GameRecommendations {
     /// desktop sechost starts it on demand, as for the launcher's own list (no services
     /// batch: it would write the Epic sign-in arguments to disk).
     static let gta5EnhancedOther = GameRecommendation(
-        id: "gta5e-other", title: "GTA V Enhanced (outside Steam)", version: 10,
+        id: "gta5e-other", title: "GTA V Enhanced (outside Steam)", version: 11,
         config: """
         # Madeira's recommended settings for GTA V Enhanced outside Steam (Rockstar Games Launcher or another store).
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -596,7 +596,7 @@ enum GameRecommendations {
         env.MADEIRA_WOW_MIN_FREE_GB = 2
         env.MADEIRA_X64_GRAPHICS_ENTRY = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
-        env.WINEDLLOVERRIDES = video64=
+        env.WINEDLLOVERRIDES = video64=;dxcore=
         env.MADEIRA_DEVICE_STATS = 1
         env.MADEIRA_PAD_MODE = hid
         env.MADEIRA_METAL_HUD_MAIN = 1

@@ -88,7 +88,7 @@
 		<string>_remotepairing-pairable-host._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Madeira uses the local network to pair with this device for JIT, without a computer, to download Steam games from a PC on this network, and to let other phones on your Wi-Fi join as controllers.</string>
+	<string>EmuPC uses the local network to pair with this device for JIT, without a computer, to download Steam games from a PC on this network, and to let other phones on your Wi-Fi join as controllers.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

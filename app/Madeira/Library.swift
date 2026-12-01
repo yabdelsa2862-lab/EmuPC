@@ -4270,8 +4270,18 @@ struct LibraryDetail: View {
         if entry.reportNVIDIA == true { LibraryPrefs.setNvidia(true, for: path); moved.append("nvidia") }
         if let config = entry.config, !config.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // The entry's lines first, the file's after: a key both set keeps the file's value.
-            let old = file.text
-            file.text = config + (config.hasSuffix("\n") ? "" : "\n") + old
+            // A line the file already holds is not added again, and lines earlier builds
+            // wrote (OpenGLGames.oldTraces) leave the file: OpenGLGames.apply puts its line
+            // back into entry.config after every move, which once stacked it up 7 times.
+            let fileLines = file.text.components(separatedBy: "\n").filter { !OpenGLGames.oldTraces.contains($0.trimmingCharacters(in: .whitespaces)) }
+            let have = Set(fileLines.map { $0.trimmingCharacters(in: .whitespaces) })
+            let adding = config.components(separatedBy: "\n").filter {
+                let line = $0.trimmingCharacters(in: .whitespaces)
+                return !line.isEmpty && !have.contains(line) && !OpenGLGames.oldTraces.contains(line)
+            }
+            let kept = fileLines.joined(separator: "\n")
+            let text = adding.isEmpty ? kept : adding.joined(separator: "\n") + "\n" + kept
+            if text != file.text { file.text = text }
             moved.append("config")
         }
         guard !moved.isEmpty else { return }

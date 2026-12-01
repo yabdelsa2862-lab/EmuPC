@@ -5794,6 +5794,16 @@ void loader_init( CONTEXT *context, void **entry )
 
     if (NtCurrentTeb()->SkipLoaderInit) return;
 
+    /* EmuPC: every thread passes here before RtlUserThreadStart calls through
+     * pBaseThreadInitThunk; an empty pointer there is a crash in ntdll with no guest
+     * frame to blame (see [thread-thunk] above). Wine's own default runs the thread. */
+    if (!pBaseThreadInitThunk)
+    {
+        ERR( "[thread-thunk] NULL at thread start (slot %p, imports_fixup_done=%d): using the default\n",
+             &pBaseThreadInitThunk, imports_fixup_done );
+        pBaseThreadInitThunk = default_thread_init_func;
+    }
+
     RtlEnterCriticalSection( &loader_section );
 
     if (!imports_fixup_done)
@@ -5915,6 +5925,12 @@ void loader_init( CONTEXT *context, void **entry )
         }
         node_kernel32 = kernel32->ldr.DdagNode;
         pBaseThreadInitThunk = RtlFindExportedRoutineByName( kernel32->ldr.DllBase, "BaseThreadInitThunk" );
+        /* EmuPC: name what the lookup gave. GTA V Enhanced's SocialClubHelper.exe
+         * (2026-11-30) started its first extra thread with this pointer NULL and died in
+         * RtlUserThreadStart -> arm64x_check_call (ldr x16,[x11], x11=0). */
+        ERR( "[thread-thunk] BaseThreadInitThunk=%p (slot %p) kernel32=%p\n",
+             pBaseThreadInitThunk, &pBaseThreadInitThunk, kernel32->ldr.DllBase );
+        if (!pBaseThreadInitThunk) pBaseThreadInitThunk = default_thread_init_func;
         LdrGetProcedureAddress( kernel32->ldr.DllBase, &ctrl_routine, 0, (void **)&pCtrlRoutine );
 
         actctx_init();

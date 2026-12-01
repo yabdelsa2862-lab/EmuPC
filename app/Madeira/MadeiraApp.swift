@@ -6,6 +6,8 @@ struct MadeiraApp: App {
     /// The external display's scene (ExternalDisplay.swift).
     @UIApplicationDelegateAdaptor(MadeiraAppDelegate.self) private var appDelegate
     init() {
+        // EmuPC: Social Club layout 2's address range, before anything else maps there.
+        StikJITHelper.holdSocialClubRangeEarly()
         ImageCache.configure()   // EmuPC: before any artwork loads
         // Opt-in iPhone pointer experiments (PhonePointer.m): before any scene exists.
         madeira_phone_pointer_setup()

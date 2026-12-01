@@ -1060,14 +1060,18 @@ enum OpenGLGames {
     static func apply(_ entry: inout LibraryEntry) -> Bool {
         var lines = entry.config?.components(separatedBy: "\n").filter { !$0.isEmpty } ?? []
         let key = { (l: String) in l.split(separator: "=").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? l }
-        let own = lines.first { key($0) == "env.MADEIRA_GL4ES" }
+        // The game's own settings file counts too: Game details moves entry.config
+        // there (migrateEntryOptions), so a line already in the file is not re-added.
+        let fileLines = GameProfile(windowsPath: entry.windowsPath).text.components(separatedBy: "\n")
+        let ownEntry = lines.first { key($0) == "env.MADEIRA_GL4ES" }
+        let own = ownEntry ?? fileLines.first { key($0) == "env.MADEIRA_GL4ES" }
         let traced = lines.contains(where: oldTraces.contains)
         lines.removeAll(where: oldTraces.contains)
         if uses(entry) {
             guard own == nil || traced else { return false }
             if own == nil { lines.append(line) }
         } else {
-            guard own == line || traced else { return false }
+            guard ownEntry == line || traced else { return false }
             lines.removeAll { $0 == line }
         }
         entry.config = lines.isEmpty ? nil : lines.joined(separator: "\n")

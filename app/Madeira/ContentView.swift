@@ -3041,14 +3041,15 @@ struct ContentView: View {
             // placeholder, JITAllocator.c); allocatePool shrinks it to what fits.
             if dockLaunch.dock,
                let appID = getenv("MADEIRA_DOCK_APPID").flatMap({ Int(String(cString: $0)) }),
-               appID == 271590, poolSizeMB < 1296 {
+               appID == 271590 || appID == 3240220, poolSizeMB < 1296 {
+                // EmuPC: GTA V Enhanced (3240220) starts the same launcher and Social Club.
                 logStore.log("[dock-pool] GTA V: JIT pool \(poolSizeMB)MB -> 1296MB (Rockstar launcher + Social Club Chromium)")
                 poolSizeMB = 1296
             }
             // EmuPC: keep room in the pool for DLL copies on that start (small
             // code buffers until 384MB is free; virtual_ios.c tail carve).
             if dockLaunch.dock,
-               let appID = getenv("MADEIRA_DOCK_APPID").flatMap({ Int(String(cString: $0)) }), appID == 271590 {
+               let appID = getenv("MADEIRA_DOCK_APPID").flatMap({ Int(String(cString: $0)) }), appID == 271590 || appID == 3240220 {
                 setenv("MADEIRA_POOL_HEAD_RESERVE_MB", "384", 1)
             } else if MadeiraConfig.get("env.MADEIRA_POOL_HEAD_RESERVE_MB") == nil {
                 unsetenv("MADEIRA_POOL_HEAD_RESERVE_MB")

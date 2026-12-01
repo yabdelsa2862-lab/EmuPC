@@ -158,9 +158,17 @@ enum StikJITHelper {
     /// The RW alias hint: 0x7900000000 with the hold taken for layout 2, else the
     /// usual 0x7000000000.
     private static func rwAliasHint() -> vm_address_t {
-        if scHoldTaken { return scLayout2Alias }
         let v = (MadeiraConfig.gameValue("env.MADEIRA_SC_PA_POOLS") ?? MadeiraConfig.get("env.MADEIRA_SC_PA_POOLS") ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        if scHoldTaken {
+            if v.hasPrefix("2") { return scLayout2Alias }
+            // The hold taken at app launch (holdSocialClubRangeEarly) goes back for
+            // a session without layout 2, so its alias lands at 0x7000000000 as before.
+            vm_deallocate(mach_task_self_, scLayout2Hold, scLayout2HoldSize)
+            scHoldTaken = false
+            LogStore.shared.log("[sc-cef] layout 2 not asked for: the launch-time hold is released")
+            return 0x7000000000
+        }
         guard v.hasPrefix("2") else { return 0x7000000000 }
         var a = scLayout2Hold
         let kr = vm_allocate(mach_task_self_, &a, scLayout2HoldSize, 0 /* VM_FLAGS_FIXED */)
@@ -187,6 +195,22 @@ enum StikJITHelper {
         LogStore.shared.log(String(format: "[sc-cef] layout 2: [0x%lx,+4GB) held for libcef.dll's pools; RW alias hint 0x%lx",
                                    Int(scLayout2Hold), Int(scLayout2Alias)))
         return scLayout2Alias
+    }
+
+    /// EmuPC: take the layout 2 hold as the app launches. Taken at pool time it
+    /// still lost on GTA V Enhanced (2026-11-30 22:30: "[0x7000000000,+4GB) is not free",
+    /// a 105 MB mapping was already there), so layout 1 ran, SocialClubHelper.exe's
+    /// 16 GB reservations ran out after 7 helpers, every later helper died in
+    /// chrome_elf.dll (0x80000003) and the restarts used up the phone's memory.
+    /// Address space only (PROT_NONE, nothing resident); rwAliasHint releases it for
+    /// a session that does not ask for layout 2.
+    static func holdSocialClubRangeEarly() {
+        guard !scHoldTaken else { return }
+        var a = scLayout2Hold
+        guard vm_allocate(mach_task_self_, &a, scLayout2HoldSize, 0 /* VM_FLAGS_FIXED */) == KERN_SUCCESS else { return }
+        guard a == scLayout2Hold else { vm_deallocate(mach_task_self_, a, scLayout2HoldSize); return }
+        _ = vm_protect(mach_task_self_, a, scLayout2HoldSize, 0, VM_PROT_NONE)
+        scHoldTaken = true
     }
 
     /// Layout 2 only if the alias landed exactly at 0x7900000000; otherwise the hold
