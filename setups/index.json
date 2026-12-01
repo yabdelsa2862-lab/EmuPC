@@ -42,5 +42,27 @@
     "appVersion": "2.0.2",
     "note": "60 FPS at 1280x720 through Steam (Madeira Dock); long drives without memory trouble.",
     "setup": "madeira-setup:1:jeyJhcHBWZXJzaW9uIjoiMjYiLCJjb25maWciOiIjIE1hZGVpcmEncyByZWNvbW1lbmRlZCBzZXR0aW5ncyBmb3IgYSBnYW1lIHdpdGhvdXQgYSBsaXN0IG9mIGl0cyBvd24uXG4jIFJlc2V0IHRvIFJlY29tbWVuZGVkLCBhdCB0aGUgYm90dG9tIG9mIHRoZSBnYW1lJ3Mgc2V0dGluZ3MsIGJyaW5ncyB0aGVtIGJhY2suXG5lbnYuTUFERUlSQV9FQ19IT09LX1RSQUNFID0gMFxuIiwiZW50cnkiOnsiYXJndW1lbnRzIjoiIiwiY29udHJvbE9wYWNpdHkiOjAuNywiY29udHJvbFNpemUiOjEsImNvbnRyb2xzIjpbXSwiZGlzcGxheSI6ImZpdCIsImZwc01vZGUiOjEsIm92ZXJsYXlGaWVsZHMiOlsiRlBTIiwiRnJhbWUgdGltZSIsIlJBTSIsIkJhdHRlcnkiXSwicGVyZm9ybWFuY2UiOmZhbHNlLCJyZWR1Y2VkWDg3IjpmYWxzZSwicmVzb2x1dGlvbiI6IjEyODB4NzIwIiwidG91Y2hDb250cm9scyI6ZmFsc2UsInpvbmVzIjpbXX0sImZvcm1hdCI6Im1hZGVpcmEtc2V0dXAiLCJpbmlGaWxlcyI6W10sIm1hZGUiOiIyMDI2LTExLTMwVDIxOjMwOjAwWiIsInByb2dyYW0iOiJldXJvIHRydWNrIHNpbXVsYXRvciAyIiwic3RlYW1BcHBJRCI6MjI3MzAwLCJzd2l0Y2hlcyI6e30sInRpdGxlIjoiRXVybyBUcnVjayBTaW11bGF0b3IgMiIsInZlcnNpb24iOjF9"
+  },
+  {
+    "id": "ultimate-chicken-horse-iphone17-2",
+    "title": "Ultimate Chicken Horse",
+    "steamAppID": 386940,
+    "program": "ultimate chicken horse",
+    "device": "iPhone17,2",
+    "ramGB": 8,
+    "appVersion": "2.0.2",
+    "note": "59 FPS at 1408x648 on the title screen (DXMT, Direct3D 11). The first start runs one-time installs, then asks you to restart EmuPC.",
+    "setup": "madeira-setup:1:jeyJhcHBWZXJzaW9uIjoiMjYiLCJjb25maWciOiJlbnYuTUFERUlSQV9HTDRFUyA9IDFcbiMgTWFkZWlyYSdzIHJlY29tbWVuZGVkIHNldHRpbmdzIGZvciBhIGdhbWUgd2l0aG91dCBhIGxpc3Qgb2YgaXRzIG93bi5cbiMgUmVzZXQgdG8gUmVjb21tZW5kZWQsIGF0IHRoZSBib3R0b20gb2YgdGhlIGdhbWUncyBzZXR0aW5ncywgYnJpbmdzIHRoZW0gYmFjay5cbmVudi5NQURFSVJBX0VDX0hPT0tfVFJBQ0UgPSAwXG4iLCJlbnRyeSI6eyJhcmd1bWVudHMiOiIiLCJmcHNNb2RlIjoxLCJwZXJmb3JtYW5jZSI6ZmFsc2UsInJlZHVjZWRYODciOmZhbHNlLCJyZXNvbHV0aW9uIjoiMTQwOHg2NDgiLCJ0b3VjaENvbnRyb2xzIjpmYWxzZX0sImZvcm1hdCI6Im1hZGVpcmEtc2V0dXAiLCJpbmlGaWxlcyI6W10sIm1hZGUiOiIyMDI2LTExLTMwVDIxOjUwOjAwWiIsInByb2dyYW0iOiJ1bHRpbWF0ZSBjaGlja2VuIGhvcnNlIiwic3RlYW1BcHBJRCI6Mzg2OTQwLCJzd2l0Y2hlcyI6e30sInRpdGxlIjoiVWx0aW1hdGUgQ2hpY2tlbiBIb3JzZSIsInZlcnNpb24iOjF9"
+  },
+  {
+    "id": "ultimate-tag-iphone17-2",
+    "title": "Ultimate Tag",
+    "steamAppID": 1761820,
+    "program": "ultimate tag",
+    "device": "iPhone17,2",
+    "ramGB": 8,
+    "appVersion": "2.0.2",
+    "note": "Reaches the main menu at 30 FPS (1408x648, DXMT Direct3D 11); the GPU is nearly idle, so that is the game's own cap.",
+    "setup": "madeira-setup:1:jeyJhcHBWZXJzaW9uIjoiMjYiLCJjb25maWciOiIjIE1hZGVpcmEncyByZWNvbW1lbmRlZCBzZXR0aW5ncyBmb3IgYSBnYW1lIHdpdGhvdXQgYSBsaXN0IG9mIGl0cyBvd24uXG4jIFJlc2V0IHRvIFJlY29tbWVuZGVkLCBhdCB0aGUgYm90dG9tIG9mIHRoZSBnYW1lJ3Mgc2V0dGluZ3MsIGJyaW5ncyB0aGVtIGJhY2suXG5lbnYuTUFERUlSQV9FQ19IT09LX1RSQUNFID0gMFxuIiwiZW50cnkiOnsiYXJndW1lbnRzIjoiIiwiY29udHJvbE9wYWNpdHkiOjAuNywiY29udHJvbFNpemUiOjEsImNvbnRyb2xzIjpbXSwiZGlzcGxheSI6ImZpdCIsImZwc01vZGUiOjEsIm92ZXJsYXlGaWVsZHMiOlsiRlBTIiwiRnJhbWUgdGltZSIsIlJBTSIsIkJhdHRlcnkiXSwicGVyZm9ybWFuY2UiOmZhbHNlLCJyZWR1Y2VkWDg3IjpmYWxzZSwicmVzb2x1dGlvbiI6IjE0MDh4NjQ4IiwidG91Y2hDb250cm9scyI6ZmFsc2UsInpvbmVzIjpbXX0sImZvcm1hdCI6Im1hZGVpcmEtc2V0dXAiLCJpbmlGaWxlcyI6W10sIm1hZGUiOiIyMDI2LTExLTMwVDIxOjUwOjAwWiIsInByb2dyYW0iOiJ1bHRpbWF0ZSB0YWciLCJzdGVhbUFwcElEIjoxNzYxODIwLCJzd2l0Y2hlcyI6e30sInRpdGxlIjoiVWx0aW1hdGUgVGFnIiwidmVyc2lvbiI6MX0="
   }
 ]
