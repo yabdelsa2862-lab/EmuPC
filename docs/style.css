@@ -48,9 +48,11 @@ header.nav{position:sticky;top:0;z-index:20;backdrop-filter:saturate(180%) blur(
 .hero{padding:76px 0 30px;text-align:center;position:relative;isolation:isolate}
 .page-hero{padding:64px 0 8px;position:relative;isolation:isolate}
 .glow{position:absolute;inset:-120px 0 auto;height:900px;pointer-events:none;overflow:hidden;z-index:-1;-webkit-mask-image:linear-gradient(#000 35%,transparent);mask-image:linear-gradient(#000 35%,transparent)}
-.glow::before,.glow::after{content:"";position:absolute;width:620px;height:620px;border-radius:50%;filter:blur(90px);opacity:.36}
-.glow::before{left:calc(50% - 560px);top:40px;background:var(--accent)}
-.glow::after{left:calc(50% - 40px);top:0;background:var(--accent2)}
+/* Soft radial gradients, not filter:blur(): iPhone Safari clips big blurred layers
+   at their edges, which left a hard line across the hero on phones. */
+.glow::before,.glow::after{content:"";position:absolute;width:800px;height:800px;opacity:.36}
+.glow::before{left:calc(50% - 650px);top:-50px;background:radial-gradient(circle closest-side,var(--accent),color-mix(in srgb,var(--accent) 45%,transparent) 45%,transparent)}
+.glow::after{left:calc(50% - 130px);top:-90px;background:radial-gradient(circle closest-side,var(--accent2),color-mix(in srgb,var(--accent2) 45%,transparent) 45%,transparent)}
 .page-hero .glow{opacity:.6}
 .badge{position:relative;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid var(--line2);background:color-mix(in srgb,var(--card) 70%,transparent);font-size:14px;color:var(--text);margin-bottom:22px}
 .badge b{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;letter-spacing:.02em}
