@@ -31,7 +31,7 @@
       "versions": [
         {
           "version": "2.0.5",
-          "date": "2026-12-03T21:57:36Z",
+          "date": "2026-12-03T21:58:01Z",
           "localizedDescription": "Controller and memory fixes reported by players.\n\nNew\n• PlayStation controller (HID) in a game's Controls › Controller (#9): a PlayStation pad reaches the game as a DualSense it reads directly. Use it for games that miss the pad as an Xbox controller, like many Unity games. Other pads stay on XInput.\n\nFixed\n• Older builds could repeat the same line in a game's settings several times. EmuPC now removes the repeats.\n• Programs with their own code generator (Xbyak, asmjit) that stop with \"can't protect\" (#11): add env.MADEIRA_X64_RWX_PLAIN = 1 to the game's config (Game details › Advanced › This game's config).\n• When a game's large fixed memory reservation fails (#10), the log now says why and what is in the way.\n\nAlready on EmuPC 2.0.4? Install 2.0.5 over it, or update from the AltStore / SideStore source. Your games and settings stay.",
           "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.5/EmuPC-2.0.5.ipa",
           "size": 180394770,
