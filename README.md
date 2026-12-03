@@ -10,6 +10,9 @@ console-style home screen built for a controller.
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
+- **How-to guide:** [docs/GUIDE.md](docs/GUIDE.md) (also [on the website](https://yabdelsa2862-lab.github.io/EmuPC/guide.html)):
+  JIT, getting and playing games, controllers, touch controls, game settings,
+  Steam, saves, memory and what to do when a game doesn't work
 
 Sideload it with SideStore, AltStore or Sideloadly, and turn on JIT with
 StikDebug or the built-in helper ([how](#faq)). Play with an Xbox, PlayStation

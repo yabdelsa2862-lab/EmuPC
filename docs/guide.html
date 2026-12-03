@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How-to guide · EmuPC</title>
+<meta name="description" content="How to do things in EmuPC: turn on JIT, get and play games, controllers, touch controls, game settings, Steam, saves, memory and getting help.">
+<meta property="og:title" content="How-to guide · EmuPC">
+<meta property="og:description" content="How to do things in EmuPC: turn on JIT, get and play games, controllers, touch controls, game settings, Steam, saves, memory and getting help.">
+<meta property="og:image" content="https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg">
+<meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/guide.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="vendor/devices.css">
+<link rel="stylesheet" href="style.css?v=8">
+<style>
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.toc a{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;color:var(--text);text-decoration:none;font-weight:600}
+.toc a:hover{border-color:var(--line2)}
+.how{scroll-margin-top:80px}
+.how ul.plain{margin:14px 0 0;padding-left:20px;color:var(--muted)}
+.how ul.plain li{margin:6px 0}
+.how ul.plain b{color:var(--text)}
+.how p.after{color:var(--muted);margin:16px 0 0}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">EmuPC</a>
+    <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="whats-new.html">What's new</a>
+      <a href="setup.html">Setup</a>
+      <a href="guide.html" aria-current="page">Guide</a>
+      <a href="faq.html">FAQ</a>
+      <a class="pill" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="page-hero">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="eyebrow">How-to guide</p>
+    <h1>How to do things in EmuPC.</h1>
+    <p class="lead">Short steps for everyday use. Not installed yet? Start with <a href="setup.html">Setup</a>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="sub">EmuPC has three tabs at the bottom: <b>Library</b> (your games), <b>Download games</b> (your stores) and <b>Settings</b>.</p>
+    <div class="toc">
+      <a href="#jit">⚡ Turn on JIT</a>
+      <a href="#games">📥 Get games</a>
+      <a href="#play">▶️ Play a game</a>
+      <a href="#controller">🎮 Use a controller</a>
+      <a href="#touch">👆 Touch controls</a>
+      <a href="#settings">🎛️ A game's settings</a>
+      <a href="#steam">🚢 Steam and Madeira Dock</a>
+      <a href="#saves">💾 Saves</a>
+      <a href="#homescreen">📱 Home Screen icons</a>
+      <a href="#memory">🧠 More memory</a>
+      <a href="#update">🔄 Signing and updates</a>
+      <a href="#help">🆘 When a game doesn't work</a>
+    </div>
+  </div>
+</section>
+
+<section class="alt how" id="jit">
+  <div class="wrap">
+    <h2>Turn on JIT</h2>
+    <p class="sub">Windows games need JIT, and iOS turns it off whenever EmuPC closes.</p>
+    <ol class="steps">
+      <li><b>Open EmuPC</b><p>Built-in StikJIT and StikDebug both need LocalDevVPN connected.</p></li>
+      <li><b>Tap Enable JIT</b><p>Wait for the message that JIT is on, then play.</p></li>
+    </ol>
+    <ul class="plain">
+      <li>First time? The setup that opens on the first launch walks you through it. <b>Settings › Run setup again</b> opens it again.</li>
+      <li><b>Built-in StikJIT</b> needs no other app: pair in EmuPC (iOS 27) or import a pairing file made on a computer.</li>
+      <li><b>StikDebug</b> needs the StikDebug app installed, with its own pairing file.</li>
+      <li>Change the method in <b>Settings › JIT</b>. More detail in the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/docs/JIT.md">JIT guide</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="how" id="games">
+  <div class="wrap">
+    <h2>Get games</h2>
+    <div class="grid g3">
+      <div class="card"><div class="ic">🛒</div><h3>From a store</h3><p>Sign in under Settings: Steam and Dock, GOG, Epic Games, EA app or itch.io. Then open <b>Download games</b>, pick a game you own and download it. It shows up in your Library when it's done.</p></div>
+      <div class="card"><div class="ic">📁</div><h3>A game you already have</h3><p>With the Files app, copy the game's whole folder into <b>On My iPhone › EmuPC › wine › drive_c</b>. In Library, tap <b>+</b> and pick the game's .exe.</p></div>
+      <div class="card"><div class="ic">🖥️</div><h3>Installers and launchers</h3><p>Open <b>Desktop</b> in the Library and run setup.exe or the launcher there. Then add the installed game's .exe with <b>+</b>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt how" id="play">
+  <div class="wrap">
+    <h2>Play a game</h2>
+    <ol class="steps">
+      <li><b>Turn on JIT</b><p>See above.</p></li>
+      <li><b>Open the game</b><p>Tap it in the Library to open Game details.</p></li>
+      <li><b>Tap Play</b><p>The first launch is often the slowest, because EmuPC is preparing the game's code and shaders.</p></li>
+    </ol>
+    <p class="after">While a game runs, the <b>menu button</b> on screen opens the in-game menu. From there you can set up touch controls, see the performance overlay, tap <b>Why is it slow?</b> to see what is holding the game back right now, or quit the game.</p>
+  </div>
+</section>
+
+<section class="how" id="controller">
+  <div class="wrap">
+    <h2>Use a controller</h2>
+    <ol class="steps">
+      <li><b>Pair it with iOS</b><p>In the iOS Settings app, open Bluetooth, or plug the controller in.</p></li>
+      <li><b>Test it in EmuPC</b><p>Open <b>Settings › Controllers › Test a controller</b>. Every button you press lights up. If it shows up there, it works in games.</p></li>
+      <li><b>One game doesn't react?</b><p>Open that game's <b>Game details › Controls</b> and try the other controller mode (XInput or DirectInput).</p></li>
+    </ol>
+    <p class="after">The Steam Controller and phones used as a remote pad are also under <b>Settings › Controllers</b>.</p>
+  </div>
+</section>
+
+<section class="alt how" id="touch">
+  <div class="wrap">
+    <h2>Use touch controls</h2>
+    <p class="sub">No controller? Start the game, open the in-game menu and tap <b>Set up touch controls for this game</b>.</p>
+    <p class="after">EmuPC lays out buttons for that game. Move them, resize them or change their opacity; they're saved for that game.</p>
+  </div>
+</section>
+
+<section class="how" id="settings">
+  <div class="wrap">
+    <h2>Change a game's settings</h2>
+    <p class="sub">Tap the game in the Library. Game details groups its switches into pages.</p>
+    <div class="grid g3">
+      <div class="card"><h3>Display</h3><p>Resolution, FPS limit, MetalFX, frame generation.</p></div>
+      <div class="card"><h3>Controls</h3><p>Controller mode, touch controls, gyro.</p></div>
+      <div class="card"><h3>Launch</h3><p>Start directly or in the Windows desktop.</p></div>
+      <div class="card"><h3>Compatibility</h3><p>AVX and AVX2, the graphics card the game sees, Pause threads fully and more.</p></div>
+      <div class="card"><h3>Steam</h3><p>How the game starts through Steam, game version, Steam Cloud.</p></div>
+      <div class="card"><h3>Advanced</h3><p><b>This game's config</b>: setting lines for this game only. Paste lines here when a guide or a helper tells you to.</p></div>
+    </div>
+    <div class="callout"><span class="e">↩️</span><p><b>Reset to Recommended</b> at the bottom of Game details puts back EmuPC's tested settings for that game.</p></div>
+  </div>
+</section>
+
+<section class="alt how" id="steam">
+  <div class="wrap">
+    <h2>Steam and Madeira Dock</h2>
+    <ul class="plain">
+      <li>Sign in under <b>Settings › Steam and Dock</b>. Your Steam games then show in <b>Download games</b>.</li>
+      <li><b>Madeira Dock</b> runs Steam's own client parts next to the game. Most Steam games need it: anything with Steam DRM, achievements, multiplayer or Workshop items.</li>
+      <li><b>Steam Cloud</b> saves sync before and after you play.</li>
+      <li>If a Steam game says files are missing or broken, use <b>Repair installed files</b> on its Steam page.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="how" id="saves">
+  <div class="wrap">
+    <h2>Back up and restore saves</h2>
+    <p class="sub">Both are under <b>Settings › Saves and backups</b>.</p>
+    <div class="grid g2">
+      <div class="card"><div class="ic">💾</div><h3>Back up saves</h3><p>Makes one file with your games' saves. Keep it in iCloud Drive or on a computer.</p></div>
+      <div class="card"><div class="ic">↩️</div><h3>Restore saves from a backup…</h3><p>Puts saves back from that file. It replaces the saves EmuPC has now.</p></div>
+    </div>
+    <div class="callout"><span class="e">⚠️</span><p><b>Back up before you delete EmuPC</b> or move to another device. Deleting EmuPC deletes everything inside it: games, saves and settings.</p></div>
+  </div>
+</section>
+
+<section class="alt how" id="homescreen">
+  <div class="wrap">
+    <h2>Put a game on the Home Screen</h2>
+    <p class="sub">Open the game's Game details and tap <b>Add to Home Screen</b>. The icon opens EmuPC and starts that game.</p>
+  </div>
+</section>
+
+<section class="how" id="memory">
+  <div class="wrap">
+    <h2>Give EmuPC more memory</h2>
+    <p class="sub">Big games need two extra permissions on EmuPC's App ID: the increased memory limit and extended virtual addressing.</p>
+    <ol class="steps">
+      <li><b>Add them</b><p>With GetMoreRam, or a sideloading tool that sets them.</p></li>
+      <li><b>Re-sign EmuPC</b><p>Install it again with your sideloading app.</p></li>
+      <li><b>Check Memory+</b><p>The Memory+ badge in Settings turns green when both are on.</p></li>
+    </ol>
+    <p class="after">If iOS closes a heavy game for using too much memory, <b>Auto-fit</b> makes that game lighter before its next launch.</p>
+  </div>
+</section>
+
+<section class="alt how" id="update">
+  <div class="wrap">
+    <h2>Keep EmuPC signed and up to date</h2>
+    <ul class="plain">
+      <li>With a free Apple ID, apps stay signed for 7 days. Refresh EmuPC in your sideloading app before then; EmuPC reminds you.</li>
+      <li>To update, install the new IPA from the <a href="download.html">Download</a> page over the old one. Your games and saves stay.</li>
+      <li>Only download EmuPC from this site or its <a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">GitHub releases</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="how" id="help">
+  <div class="wrap">
+    <h2>When a game doesn't work</h2>
+    <ol class="steps">
+      <li><b>Reset to Recommended</b><p>At the bottom of the game's Game details.</p></li>
+      <li><b>Get Help from Claude</b><p>Right after it goes wrong, open the game's page and tap Get Help from Claude. It packs the logs and a guide. Start a new chat in the Claude app, attach them and say what happened; it answers with one fix at a time.</p></li>
+      <li><b>Report it</b><p>Still stuck? Open an issue on <a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">EmuPC's GitHub</a>. Say what you did and what you saw, and attach madeira-log.txt, madeira-last-game-log.txt and madeira-summary.txt from Get Help from Claude.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="cta">
+      <h2>Something not covered here?</h2>
+      <p>The FAQ has more answers, and this guide is also on GitHub.</p>
+      <div class="btns" style="justify-content:center"><a class="btn primary" href="faq.html">Read the FAQ</a><a class="btn ghost" href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/docs/GUIDE.md">Guide on GitHub</a></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts or itch.io.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a></div>
+  </div>
+</footer>
+<script src="site.js?v=7"></script>
+</body>
+</html>
