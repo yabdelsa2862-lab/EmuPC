@@ -18888,6 +18888,36 @@ static int ios_wow_rwx_view_ok( const struct file_view *view )
     return 1;
 }
 
+/* [x64-rwx-plain] env.MADEIRA_X64_RWX_PLAIN = 1 (opt-in, per game; default off, byte for
+ * byte as before). ml1279's rule for a 64-bit process: any anonymous memory a guest makes
+ * PAGE_EXECUTE_READWRITE is plain read/write to the host, code chunks included.
+ *
+ * EmuPC issue #11: a program carrying its own x86 assembler (Xbyak, in a PS4 static
+ * recompilation) calls VirtualProtect(PAGE_EXECUTE_READWRITE) on a buffer it allocated
+ * read-write, which is not a data heap by ios_guest_anon_rwx_view_ok, so it took the
+ * JIT-pool path; when that path refuses (alias table full, pool exhausted, a range it
+ * cannot remap) mprotect_exec fails and the guest gets the error ("Xbyak::Error: can't
+ * protect"). The host never fetches those x86 bytes -- FEX decodes them and arms SMC
+ * through NtProtectVirtualMemory -- so host exec is not needed.
+ *
+ * Kept opt-in because of the caveat above ios_alloc_ec_code: a guest JIT that patches its
+ * code with unaligned atomics after FEX armed the page would fault on a plain page. Excluded
+ * as everywhere: EC_CODE requests, ARM64EC/system/image views, the pool, alias-backed
+ * ranges, and 32-bit windows (their own rule). */
+static int ios_x64_rwx_plain_enabled(void)
+{
+    static int cached = -1;
+    if (cached < 0)
+    {
+        /* 1: a 64-bit game's anonymous RWX memory is plain read/write, for programs with their own x86 JIT (Xbyak, asmjit) that fail with "can't protect". Default off: as before. */
+        const char *s = getenv( "MADEIRA_X64_RWX_PLAIN" );
+        cached = (s && s[0] == '1' && !s[1]) ? 1 : 0;
+        if (cached) dprintf( 2, "[x64-rwx-plain] MADEIRA_X64_RWX_PLAIN=1: a 64-bit guest's anonymous "
+                                "RWX memory is plain read/write (no JIT-pool alias)\n" );
+    }
+    return cached;
+}
+
 /* The range is host-page rounded (16 KB) and can run past the end of a guest
  * allocation (0x41000 -> 0x44000), so every view it touches must qualify. */
 static int ios_guest_anon_rwx_is_host_data( const void *base, size_t size )
@@ -18915,6 +18945,29 @@ static int ios_guest_anon_rwx_is_host_data( const void *base, size_t size )
             a = (uintptr_t)view->base + view->size;
         }
         if (any == 1) return 1;
+        any = 0;
+    }
+
+    if (ios_x64_rwx_plain_enabled() && !ios_alloc_ec_code && arm64ec_view && e > b &&
+        !ios_wow_in_window( base ) &&
+        !(rx && e > rx && b < rx + ios_jit_pool_size_global) &&
+        !ios_jit_anon_alias_find_cover( (void *)base, size, &cov_rw, &cov_rx ))
+    {
+        for (a = b; a < e; )
+        {
+            struct file_view *view = find_view( (const void *)a, 1 );
+            if (!view) { a = (a + 0x1000) & ~(uintptr_t)0xfff; continue; }   /* rounding gap */
+            if (!ios_wow_rwx_view_ok( view )) { any = -1; break; }
+            any = 1;
+            a = (uintptr_t)view->base + view->size;
+        }
+        if (any == 1)
+        {
+            static int n;
+            if (n++ < 16) dprintf( 2, "[x64-rwx-plain] %p+0x%lx RWX served as plain read/write\n",
+                                   base, (unsigned long)size );
+            return 1;
+        }
         any = 0;
     }
 
@@ -22182,6 +22235,47 @@ static void *map_reserved_area_once( void *limit_low, void *limit_high, void *ct
 static int ios_thin_placing;
 #endif
 
+/* [fixed-fail] EmuPC issue #10: a fixed-address reservation of 1 GB or more that fails
+ * says why, the map bounds, and what occupies the range -- Wine views and host (Mach)
+ * regions, which include the emulator's own JIT pool and aliases -- so a guest that needs
+ * a fixed window (a PS4 recompilation reserves [0x1000000000, 0xFC00000000)) can be
+ * diagnosed from the log. Logging only; the outcome is unchanged. */
+static struct file_view *find_view_range( const void *addr, size_t size );
+static void ios_fixed_fail_report( void *base, size_t size, const char *why, NTSTATUS status )
+{
+#ifdef WINE_IOS
+    static int reports;
+    struct file_view *view;
+    mach_vm_address_t a = (mach_vm_address_t)(uintptr_t)base;
+    mach_vm_address_t end = a + size;
+    int n = 0;
+
+    if (size < ((size_t)1 << 30) || reports++ >= 8) return;
+    dprintf( 2, "[fixed-fail] reserve %p-%p (%lu MB) failed, status %#x: %s; address map [%p,%p) "
+             "address_space_limit %p\n", base, (char *)base + size, (unsigned long)(size >> 20),
+             (unsigned)status, why, address_space_start, host_addr_space_limit, address_space_limit );
+    if ((view = find_view_range( base, size )))
+        dprintf( 2, "[fixed-fail]   first Wine view in the range: %p-%p protect %#x\n",
+                 view->base, (char *)view->base + view->size, (unsigned)view->protect );
+    while (a < end && n < 12)
+    {
+        mach_vm_size_t rsz = 0;
+        vm_region_basic_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+        mach_port_t obj = MACH_PORT_NULL;
+        mach_vm_address_t r = a;
+        if (mach_vm_region( mach_task_self(), &r, &rsz, VM_REGION_BASIC_INFO_64,
+                            (vm_region_info_t)&info, &count, &obj ) != KERN_SUCCESS) break;
+        if (r >= end) break;
+        dprintf( 2, "[fixed-fail]   host region %#llx-%#llx (%llu MB) prot %d/%d\n",
+                 (unsigned long long)r, (unsigned long long)(r + rsz),
+                 (unsigned long long)(rsz >> 20), info.protection, info.max_protection );
+        a = r + rsz;
+        n++;
+    }
+#endif
+}
+
 static NTSTATUS map_fixed_area( void *base, size_t size, int unix_prot )
 {
     struct reserved_area *area;
@@ -22595,13 +22689,20 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
 
     if (base)
     {
-        if (is_beyond_limit( base, size, address_space_limit )) return STATUS_WORKING_SET_LIMIT_RANGE;
-        if (limit_low && base < (void *)limit_low) return STATUS_CONFLICTING_ADDRESSES;
-        if (limit_high && is_beyond_limit( base, size, (void *)limit_high )) return STATUS_CONFLICTING_ADDRESSES;
-        if (is_beyond_limit( base, size, host_addr_space_limit )) return STATUS_CONFLICTING_ADDRESSES;
+        const char *why = NULL;
+        status = STATUS_CONFLICTING_ADDRESSES;
+        if (is_beyond_limit( base, size, address_space_limit )) { why = "beyond address_space_limit"; status = STATUS_WORKING_SET_LIMIT_RANGE; }
+        else if (limit_low && base < (void *)limit_low) why = "below the caller's limit_low";
+        else if (limit_high && is_beyond_limit( base, size, (void *)limit_high )) why = "beyond the caller's limit_high";
+        else if (is_beyond_limit( base, size, host_addr_space_limit )) why = "beyond the host address map";
         /* madeira-bcd: [arena-guard] -- see ios_arena_guard_refuses */
-        if (ios_arena_guard_refuses( base, size, limit_low, limit_high )) return STATUS_CONFLICTING_ADDRESSES;
-        if ((status = map_fixed_area( base, size, unix_prot ))) return status;
+        else if (ios_arena_guard_refuses( base, size, limit_low, limit_high )) why = "arena guard";
+        else if ((status = map_fixed_area( base, size, unix_prot ))) why = "map_fixed_area (a view or host mapping is in the way)";
+        if (why)
+        {
+            ios_fixed_fail_report( base, size, why, status );
+            return status;
+        }
         if (is_beyond_limit( base, size, working_set_limit )) working_set_limit = address_space_limit;
         ptr = base;
     }

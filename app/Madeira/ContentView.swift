@@ -2863,6 +2863,10 @@ struct ContentView: View {
         MadeiraConfig.migrateLegacy { self.logStore.log($0) }
         MadeiraConfig.deleteLegacyFiles { self.logStore.log($0) }   /* ml1096: the old files go once the cfg exists */
         /* ml2100: XInput (default) or the HID controller; before the wineserver starts. */
+        /* Game details › Controls › "PlayStation controller (HID)": the entry's choice, read by
+         * configuredPadMode after the game's own config lines. Set or unset every launch. */
+        if profile?.controllerMode == "hid" { setenv("MADEIRA_PAD_MODE_ENTRY", "hid", 1) }
+        else { unsetenv("MADEIRA_PAD_MODE_ENTRY") }
         GamepadInput.shared.beginPadSession()
         /* ml1990: player 1 exists before the game enumerates XInput. */
         GamepadInput.shared.reserveSessionSlot(touchControls: TouchControlsModel.shared.offersControllerInput)

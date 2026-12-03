@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.0.5",
+          "date": "2026-12-03T21:57:36Z",
+          "localizedDescription": "Controller and memory fixes reported by players.\n\nNew\n• PlayStation controller (HID) in a game's Controls › Controller (#9): a PlayStation pad reaches the game as a DualSense it reads directly. Use it for games that miss the pad as an Xbox controller, like many Unity games. Other pads stay on XInput.\n\nFixed\n• Older builds could repeat the same line in a game's settings several times. EmuPC now removes the repeats.\n• Programs with their own code generator (Xbyak, asmjit) that stop with \"can't protect\" (#11): add env.MADEIRA_X64_RWX_PLAIN = 1 to the game's config (Game details › Advanced › This game's config).\n• When a game's large fixed memory reservation fails (#10), the log now says why and what is in the way.\n\nAlready on EmuPC 2.0.4? Install 2.0.5 over it, or update from the AltStore / SideStore source. Your games and settings stay.",
+          "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.5/EmuPC-2.0.5.ipa",
+          "size": 180394770,
+          "minOSVersion": "17.0",
+          "sha256": "01fc26de1dcd9d69f54c02d055e5299ce65d97114328d5a345f2629b04e57a72"
+        },
+        {
           "version": "2.0.4",
           "date": "2026-12-03T16:59:27Z",
           "localizedDescription": "Setup and JIT fixes reported by players.\n\nFixed\n• First-run setup ended right after the terms (#7): agreeing to the terms skipped JIT, sign-in, Wine Mono and the Visual C++ runtime. Setup now goes through every step. Making a profile after an update could cut setup short the same way; that's fixed too.\n• StikDebug chosen but not installed (#8): setup's StikDebug option now says when StikDebug isn't on your device, and its page points you to the two in-app ways instead of continuing. In Settings › JIT, the StikDebug method explains the same and offers Use Built-in StikJIT instead.\n• The wrong-pairing-file message now says to save the file from iloader with Export and pick that file.\n• Every program crashes at start on iPadOS 26 (#6): when the system gives EmuPC too little address space (63 GB, without extended virtual addressing), the log summary now says so and what fixes it: update to iOS/iPadOS 27, or add extended virtual addressing with GetMoreRam. The Get Help from Claude guide knows this sign too.\n\nNew how-to guide\nShort steps for JIT, getting games, controllers, touch controls, game settings, Steam, saves and more: How-to guide.\n\nAlready on EmuPC 2.0.3? Install 2.0.4 over it, or update from the AltStore / SideStore source. Your games and settings stay.",

@@ -67,6 +67,7 @@ final class GamepadInput: @unchecked Sendable {
     static let padModeKey = "env.MADEIRA_PAD_MODE"
     static func configuredPadMode() -> (value: String, source: String) {
         if let v = MadeiraConfig.gameValue(padModeKey) { return (v.lowercased(), "game") }
+        if let v = ProcessInfo.processInfo.environment["MADEIRA_PAD_MODE_ENTRY"], !v.isEmpty { return (v.lowercased(), "controls") }
         if let v = MadeiraConfig.get(padModeKey), !v.isEmpty { return (v.lowercased(), "cfg") }
         if let v = ProcessInfo.processInfo.environment["MADEIRA_PAD_MODE"], !v.isEmpty { return (v.lowercased(), "env") }
         return ("xinput", "default")

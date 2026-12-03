@@ -299,7 +299,9 @@ struct LibraryEntry: Codable, Identifiable {
     /// pad (for games older than XInput; a game reading both APIs sees two
     /// controllers); "keys", keyboard and mouse (PadKeyboardMouse: the pad
     /// presses keys and moves the mouse, the game sees no controller). For games
-    /// without controller support. Optional, so older files decode.
+    /// without controller support. "hid", a PlayStation pad as the wineserver's
+    /// HID DualSense (env.MADEIRA_PAD_MODE = hid, through MADEIRA_PAD_MODE_ENTRY).
+    /// Optional, so older files decode.
     var controllerMode: String?
     /// Keyboard-and-mouse mode: what each controller input does in this game
     /// (PadBindings.buttonNames plus "LS"/"RS" → key, mouse button, key stick or
@@ -4266,6 +4268,21 @@ struct LibraryDetail: View {
         let path = entry.windowsPath
         let file = GameProfile(windowsPath: path)
         var moved: [String] = []
+        // Exact repeats an older build left in the game's file (EmuPC issue #9: the OpenGL
+        // line seven times) go; the first copy stays where it was.
+        do {
+            var seen = Set<String>(), dropped = 0
+            let lines = file.text.components(separatedBy: "\n").filter {
+                let line = $0.trimmingCharacters(in: .whitespaces)
+                guard line.hasPrefix("env.") || line.hasPrefix("fex.") else { return true }
+                if seen.insert(line).inserted { return true }
+                dropped += 1; return false
+            }
+            if dropped > 0 {
+                file.text = lines.joined(separator: "\n")
+                LogStore.shared.log("[bcd] \(entry.title): removed \(dropped) repeated line(s) from the game's settings")
+            }
+        }
         if entry.avx == true { LibraryPrefs.setAVX(true, for: path); moved.append("avx") }
         if entry.reportNVIDIA == true { LibraryPrefs.setNvidia(true, for: path); moved.append("nvidia") }
         if let config = entry.config, !config.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -4451,7 +4468,7 @@ struct LibraryDetail: View {
     private func summary(_ page: Page) -> String? {
         switch page {
         case .display: return entry.metalFXUpscale.map { "\(entry.launchResolution) · MetalFX \($0 == 2 ? "2" : "1.5")×" } ?? entry.launchResolution
-        case .controls: return entry.controllerMode == "keys" ? "Keyboard and mouse" : entry.controllerMode == "dinput" ? "XInput and DirectInput" : nil
+        case .controls: return entry.controllerMode == "keys" ? "Keyboard and mouse" : entry.controllerMode == "dinput" ? "XInput and DirectInput" : entry.controllerMode == "hid" ? "PlayStation controller (HID)" : nil
         case .launch: return entry.usesLaunchOptions ? (entry.runsInDesktop ? L("Wine desktop") : L("Directly")) : nil
         case .steam: return entry.startsSteamGameDirectly ? "The game" : "Madeira Dock"
         case .advanced: return Self.configSummary(bcd.configText)   // madeira-bcd: the game's own config file
@@ -4556,6 +4573,9 @@ struct LibraryDetail: View {
                 ControllerModeChoice(mode: $entry.controllerMode)
                 if entry.controllerMode == "dinput" {
                     Text("For older games that read the pad through DirectInput.").font(.caption).foregroundStyle(.secondary)
+                }
+                if entry.controllerMode == "hid" {
+                    Text("A PlayStation pad reaches the game as a DualSense it reads directly, for games that miss it as an Xbox pad (many Unity games). Other pads stay on XInput. Applies at the next launch.").font(.caption).foregroundStyle(.secondary)
                 }
                 if entry.controllerMode == "keys" {
                     Text("The pad acts as keyboard and mouse. Change keys in Controller binds.").font(.caption).foregroundStyle(.secondary)
@@ -5281,6 +5301,7 @@ struct ControllerModeChoice: View {
             Picker("Controller", selection: Binding(get: { mode ?? "" }, set: { mode = $0.isEmpty ? nil : $0 })) {
                 Text("Game's own support").tag("")
                 Text("XInput and DirectInput").tag("dinput")
+                Text("PlayStation controller (HID)").tag("hid")
                 Text("Keyboard and mouse").tag("keys")
             }.pickerStyle(.menu).labelsHidden()
         }
@@ -6432,9 +6453,9 @@ struct LibraryHUD: View {
                     ControllerModeChoice(mode: Binding(get: { model.controllerMode }, set: { model.controllerMode = $0; model.saveCurrentProfile() }))
                     if model.controllerMode == "keys" {
                         Button("Controller binds", systemImage: "gamecontroller") { bindsPage = true }
-                    } else if model.controllerMode == "dinput" {
+                    } else if model.controllerMode == "dinput" || model.controllerMode == "hid" {
                         // ml1240: the DirectInput device exists only from the launch on.
-                        Text("XInput and DirectInput applies to the next launch.")
+                        Text("\(model.controllerMode == "hid" ? "PlayStation controller (HID)" : "XInput and DirectInput") applies to the next launch.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

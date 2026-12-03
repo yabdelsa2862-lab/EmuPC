@@ -76,6 +76,12 @@ other people find it.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.5
+
+- **PlayStation controller (HID)** in a game's Controls: a PlayStation pad reaches the game as a DualSense, for games that miss it as an Xbox pad.
+- Repeated lines in a game's settings, left by older builds, are removed.
+- Programs with their own code generator that stop with "can't protect" can use `env.MADEIRA_X64_RWX_PLAIN = 1`.
+
 ## New in 2.0.4
 
 - First-run setup no longer ends right after you agree to the terms; it goes on to JIT, sign-in and the runtimes.
