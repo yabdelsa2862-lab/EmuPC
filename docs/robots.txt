@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://yabdelsa2862-lab.github.io/EmuPC/sitemap.xml

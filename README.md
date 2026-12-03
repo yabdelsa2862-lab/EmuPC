@@ -1,7 +1,12 @@
 # EmuPC: PC emulator for iPhone and iPad
 
+[![Latest release](https://img.shields.io/github/v/release/yabdelsa2862-lab/EmuPC?label=release)](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/yabdelsa2862-lab/EmuPC/total?label=downloads)](https://github.com/yabdelsa2862-lab/EmuPC/releases)
+[![Stars](https://img.shields.io/github/stars/yabdelsa2862-lab/EmuPC?style=flat)](https://github.com/yabdelsa2862-lab/EmuPC/stargazers)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 **Play Windows PC games on your iPhone or iPad, with no jailbreak.** EmuPC is a
-free, open-source PC emulator for iOS and iPadOS: it runs real Windows games
+free, open-source PC and Windows emulator for iOS and iPadOS (IPA): it runs real Windows games
 from **Steam**, **GOG**, **Epic Games**, **EA app** and **itch.io** inside a
 single app, with **DirectX 9, 10, 11 and 12** drawn through Metal and a
 console-style home screen built for a controller.
@@ -10,6 +15,7 @@ console-style home screen built for a controller.
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
+- **Which games run:** [tested games and results](https://yabdelsa2862-lab.github.io/EmuPC/games.html)
 - **How-to guide:** [docs/GUIDE.md](docs/GUIDE.md) (also [on the website](https://yabdelsa2862-lab.github.io/EmuPC/guide.html)):
   JIT, getting and playing games, controllers, touch controls, game settings,
   Steam, saves, memory and what to do when a game doesn't work
@@ -22,6 +28,9 @@ EmuPC is built on [Madeira](https://github.com/willfaust/Madeira) by Will Faust
 and its contributors. It keeps Madeira's engine (the FEX-Emu x86 emulator,
 Wine, DXMT and Madeira's Direct3D 12 runtime) and adds its own interface,
 stores and quality-of-life features on top.
+
+If EmuPC runs your games, **give it a ⭐ star** at the top of this page. It helps
+other people find it.
 
 > [!NOTE]
 > EmuPC is an experimental, personal project. Many games start and some play

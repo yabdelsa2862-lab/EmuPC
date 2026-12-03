@@ -11,10 +11,123 @@
 <meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/faq.html">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#07090d">
+<link rel="canonical" href="https://yabdelsa2862-lab.github.io/EmuPC/faq.html">
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="stylesheet" href="vendor/devices.css">
 <link rel="stylesheet" href="style.css?v=9">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Is it free?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. EmuPC is free and open source under the GPL-3.0 license. You only need to own the games you play."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Do I need to jailbreak?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. EmuPC is sideloaded with a free Apple ID, like other emulators that aren't on the App Store."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why isn't it on the App Store?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Running PC games needs JIT, which the App Store doesn't allow for apps like this, so EmuPC is sideloaded."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which iPhone or iPad do I need?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "A recent one with as much memory as possible. It's tested on an iPhone 16 Pro Max (8 GB) and an iPad Air 4 (4 GB); 4 GB devices get a low-memory profile and run lighter games."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which stores work?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Steam, GOG, Epic Games, EA app and itch.io. You can also add Windows games from Files."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it run DirectX 12 games?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. DirectX 12 runs through Madeira's Direct3D 12 runtime on Metal, and DirectX 9, 10 and 11 through DXMT. DirectX 11 games are usually the most reliable; heavy DirectX 12 games need a recent device with plenty of memory."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is there a Winlator or CrossOver for iPhone?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "EmuPC does that job on iOS: Wine runs the Windows game, FEX-Emu translates its x86 code for Apple's chips, and DXMT turns DirectX into Metal. See How it works."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Will every game run?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. EmuPC is experimental. Many games start and some play well, but it varies from game to game; older and lighter games run best. See How it works for what makes the difference."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "A game closed by itself. What now?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "That's usually iOS closing it for using too much memory. With Auto-fit on (the default), EmuPC makes that game lighter before you play it again. Giving EmuPC more memory with GetMoreRam helps too."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Do online games with anti-cheat work?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Usually not. Anti-cheat systems like Easy Anti-Cheat have no iOS version, so their online modes can't connect. EmuPC doesn't try to get around anti-cheat."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I get updates?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Add the EmuPC source to AltStore or SideStore from the Download page. New versions then show up there on their own. Installing a new IPA over the old one keeps your games and settings too."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "It says \"no longer available\" when I open it",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The app's signature expired. Refresh EmuPC in SideStore or AltStore, or sign and install it again. Your games and settings stay."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I report a problem?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Open an issue on GitHub and attach the files from Settings › Advanced › Get Help from Claude, so the log shows what happened."
+   }
+  }
+ ]
+}
+</script>
 </head>
 <body>
 <header class="nav">
@@ -27,6 +140,7 @@
       <a href="whats-new.html">What's new</a>
       <a href="setup.html">Setup</a>
       <a href="guide.html">Guide</a>
+      <a href="games.html">Games</a>
       <a href="faq.html" aria-current="page">FAQ</a>
       <a class="pill" href="download.html">Download</a>
     </nav>
