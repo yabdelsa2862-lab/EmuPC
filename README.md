@@ -67,6 +67,12 @@ stores and quality-of-life features on top.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.4
+
+- First-run setup no longer ends right after you agree to the terms; it goes on to JIT, sign-in and the runtimes.
+- Setup and Settings › JIT say when StikDebug isn't installed, and offer Built-in StikJIT instead.
+- When the system gives EmuPC too little address space (iPadOS 26 without extended virtual addressing), the log summary says so and what fixes it.
+
 ## New in 2.0.3
 
 - **GTA V Enhanced reaches Story Mode** on an iPhone 16 Pro Max (8 GB). It plays, slowly, on the Minimum preset.

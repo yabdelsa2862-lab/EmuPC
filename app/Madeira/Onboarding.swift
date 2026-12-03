@@ -99,10 +99,16 @@ enum OnboardingRules {
         enabled && seen < revision && hasSetup(steps)
     }
 
-    /// The page after `step`, or nil when setup is finished.
+    /// The page after `step`, or nil when setup is finished. When `step` is no longer in
+    /// the list (issue #7: agreeing to the terms used to drop the terms page from it, and
+    /// setup ended there), the next listed page in setup order.
     static func next(after step: Step, in steps: [Step]) -> Step? {
-        guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return nil }
-        return steps[index + 1]
+        if let index = steps.firstIndex(of: step) {
+            return index + 1 < steps.count ? steps[index + 1] : nil
+        }
+        let order = Step.allCases
+        guard let at = order.firstIndex(of: step) else { return nil }
+        return steps.first { (order.firstIndex(of: $0) ?? 0) > at }
     }
 
     /// "Step n of m" for the pages between welcome and done; nil on those two.
@@ -136,6 +142,11 @@ enum OnboardingRules {
     /// The same for the Visual C++ runtime (VCRedist.swift): offered, when its switch is on,
     /// while the device does not hold the pinned runtime.
     private var offerVCRedist = false
+    /// The terms and profile pages, decided when setup opened. Agreeing to the terms or
+    /// making a profile on the way must not take the page out of this run's list (issue
+    /// #7: setup ended right after the terms on a new install). nil: not opened yet.
+    private var offerTerms: Bool?
+    private var offerProfile: Bool?
     /// The revision this device had seen when setup opened by itself after an update (only
     /// the pages added since are shown); 0 for a new install and for Run setup again.
     @Published private(set) var since = 0
@@ -143,8 +154,12 @@ enum OnboardingRules {
     private func steps(since: Int) -> [Step] {
         // Terms once agreed, and a profile already made, never bring setup back after an update.
         OnboardingRules.steps(signIn: SteamSignIn.isEnabled, dock: MadeiraDock.enabled, localDevVPN: offerLocalDevVPN,
-                              wineMono: offerWineMono, vcRedist: offerVCRedist, terms: !OnboardingRules.termsAccepted,
-                              profile: (UserDefaults.standard.string(forKey: ProfileSettings.nameKey) ?? "").isEmpty, since: since)
+                              wineMono: offerWineMono, vcRedist: offerVCRedist, terms: offerTerms ?? Self.termsMissing,
+                              profile: offerProfile ?? Self.profileMissing, since: since)
+    }
+    private static var termsMissing: Bool { !OnboardingRules.termsAccepted }
+    private static var profileMissing: Bool {
+        (UserDefaults.standard.string(forKey: ProfileSettings.nameKey) ?? "").isEmpty
     }
     private static func vcRedistOffered() -> Bool {
         guard VCRedistModel.enabled else { return false }
@@ -176,6 +191,8 @@ enum OnboardingRules {
         offerLocalDevVPN = !LocalDevVPN.isInstalled
         offerWineMono = !WineMonoModel.available
         offerVCRedist = Self.vcRedistOffered()
+        offerTerms = Self.termsMissing
+        offerProfile = Self.profileMissing
         self.since = since
         skipAfterTerms = false
         LogStore.shared.log("[onboarding] shown reason=\(reason) steps=\(steps.map(\.rawValue).joined(separator: ","))")
@@ -223,6 +240,8 @@ enum OnboardingRules {
     }
 
     private func close() {
+        offerTerms = nil
+        offerProfile = nil
         EndedSessionSurface.hide(reason: "setup-closed")
         presented = false
     }
@@ -471,7 +490,8 @@ struct OnboardingView: View {
                           detail: fileImported ? "Pairing file imported." : "Use a pairing file made on a computer.",
                           done: fileImported) { choose(.pairingFile) }
                 jitChoice("StikDebug", symbol: "ant",
-                          detail: "Enable JIT with the StikDebug app.",
+                          detail: jit.stikDebugInstalled ? "Enable JIT with the StikDebug app."
+                              : "Enable JIT with the StikDebug app. It isn't installed on this \(device) yet.",
                           done: jit.method == .stikDebug) { choose(.stikDebug) }
             }
             secondary("I'll do this later") { model.next() }
@@ -539,10 +559,19 @@ struct OnboardingView: View {
                 point(2, "Install and connect [LocalDevVPN](https://apps.apple.com/us/app/localdevvpn/id6755608044).")
                 point(3, "When you play, EmuPC opens StikDebug to enable JIT, then comes back.")
             }
-            primary("Use StikDebug", symbol: "arrow.right") {
-                jit.method = .stikDebug
-                LogStore.shared.log("[onboarding] JIT method=StikDebug")
-                finishJIT()
+            // Issue #8: choosing StikDebug without it left Settings › JIT with nothing to do.
+            if jit.stikDebugInstalled {
+                primary("Use StikDebug", symbol: "arrow.right") {
+                    jit.method = .stikDebug
+                    LogStore.shared.log("[onboarding] JIT method=StikDebug")
+                    finishJIT()
+                }
+            } else {
+                Label("StikDebug isn't installed on this \(device). Install it and come back, or go back and choose In-app or In-app with pairing file, which need no other app.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                primary("Use StikDebug", symbol: "arrow.right") {}
+                    .disabled(true)
             }
             secondary("Back to options") { leaveGuide() }
         }

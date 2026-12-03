@@ -211,6 +211,12 @@ JIT pool: RX=... size=   pool actually reserved
 wine: Unhandled page fault ... at address X   a crash (summary names it)
 c000001d                 illegal instruction: try AVX and AVX2 (64-bit)
 c0000005                 access violation; read the lines before it
+wineserver crashed, please enable coredumps   right after "got request_fd":
+                         with "(preferred FEX)) -> refused" and a 63 GB
+                         address-map, the system gives too little address
+                         space (iOS/iPadOS 26). Fix: update to iOS/iPadOS 27,
+                         or add extended virtual addressing with GetMoreRam
+                         and re-sign. No game setting helps.
 c0000018 "failed to create main module"   the exe must load at a fixed
                          address that is taken (see Persona 4 Golden)
 [wow-window] [exec-recover]   32-bit window / 2nd 32-bit program (sec 5)

@@ -96,6 +96,11 @@ enum LogSummary {
         var bigReserveFailed = 0
         var bigReserveMB: UInt64 = 0
         var extendedVA: Bool?
+        /// EmuPC issue #6: the emulator's preferred address range was refused
+        /// ("(preferred FEX)) -> refused"): the map ends at 63 GB, as on iPadOS 26
+        /// without extended virtual addressing, and the wineserver then dies.
+        var fexRangeRefused = false
+        var wineserverCrashed = false
         var poolPeak: UInt64 = 0
         var poolTotal: UInt64 = 0
         var exhausted = 0
@@ -162,6 +167,8 @@ enum LogSummary {
             if line.contains("extended-virtual-addressing: ") {
                 facts.extendedVA = line.hasSuffix("true")
             }
+            if line.contains("(preferred FEX)) -> refused") { facts.fexRangeRefused = true }
+            if line.contains("wineserver crashed") { facts.wineserverCrashed = true }
             if let r = line.range(of: "[alloc-fail] ") {
                 let fields = LogSummary.fields(String(line[r.upperBound...]))
                 if fields["status"] == "c0000017", let size = fields["size"].flatMap({ UInt64($0.dropFirst(2), radix: 16) }),
@@ -305,6 +312,12 @@ enum LogSummary {
         }
         if f.guestWindowFailed {
             problems.append("A 32-bit program could not reserve its 4 GB guest-memory window. See the [wow-window] lines in the full log for the reservation failure.")
+        }
+        if f.fexRangeRefused && f.wineserverCrashed {
+            problems.append("Wine stopped as it started: this device gave EmuPC only a 63 GB address space, too small for the emulator."
+                + (f.extendedVA == true
+                    ? " Update to iOS or iPadOS 27; EmuPC is tested there."
+                    : " Update to iOS or iPadOS 27 (EmuPC is tested there), or add extended virtual addressing with GetMoreRam and re-sign EmuPC."))
         }
         if f.bigReserveFailed > 0 {
             problems.append("The game could not reserve memory space \(f.bigReserveFailed)x (\(f.bigReserveMB) MB blocks): the address space was full, and the game usually crashes right after."

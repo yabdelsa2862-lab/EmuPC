@@ -84,7 +84,7 @@ enum JITPairingFileStore {
               let identifier = dictionary["identifier"] as? String, !identifier.isEmpty else {
             throw NSError(domain: "MadeiraJIT", code: 10,
                           userInfo: [NSLocalizedDescriptionKey:
-                            L("That is not a StikDebug remote pairing file. Create one with iloader and try again.")])
+                            L("That is not a StikDebug remote pairing file. Create one with iloader, then save it with Export (not Manage Pairing File, which doesn't list EmuPC) and choose that file here.")])
         }
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -130,6 +130,10 @@ enum JITPairingFileStore {
 @MainActor
 final class JITCoordinator: ObservableObject {
     static let shared = JITCoordinator()
+
+    /// Whether the StikDebug app answers its URL on this device (read-only; setup
+    /// shows it on the StikDebug choice, issue #8).
+    var stikDebugInstalled: Bool { StikJITHelper.isAvailable }
 
     enum CoordinatorError: LocalizedError {
         case setupRequired(String)
@@ -725,9 +729,12 @@ struct JITSetupView: View {
                         } else {
                             Link("Install StikDebug",
                                  destination: URL(string: "https://github.com/StikDebug/StikDebug/releases/latest")!)
+                            Button("Use Built-in StikJIT instead") { coordinator.method = .builtIn }
                         }
                     } footer: {
-                        Text("StikDebug needs a pairing file and an active LocalDevVPN connection. EmuPC sends its own script automatically.")
+                        Text(StikJITHelper.isAvailable
+                             ? "StikDebug needs a pairing file and an active LocalDevVPN connection. EmuPC sends its own script automatically."
+                             : "The method is StikDebug, but StikDebug isn't installed on this device. Install it, or use Built-in StikJIT, which needs no other app.")
                     }
                 }
 
