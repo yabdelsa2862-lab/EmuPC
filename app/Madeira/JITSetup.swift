@@ -682,7 +682,7 @@ struct JITSetupView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     LabeledContent("StikDebug",
-                                   value: StikJITHelper.isAvailable ? L("Installed") : L("Not detected"))
+                                   value: StikJITHelper.detectionUnknown ? L("Can't check in LiveContainer") : StikJITHelper.isAvailable ? L("Installed") : L("Not detected"))
                     LabeledContent("Built-in helper",
                                    value: MadeiraBuiltInJIT.isAvailable ? "Available" : "Unavailable")
                 } header: {

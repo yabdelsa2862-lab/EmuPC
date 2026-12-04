@@ -36,10 +36,19 @@ enum StikJITHelper {
 
     /// Check whether StikDebug is installed. `stikdebug` is its canonical scheme;
     /// the older `stikjit` alias remains declared for compatibility.
+    ///
+    /// Inside LiveContainer, iOS checks canOpenURL against LiveContainer's own
+    /// LSApplicationQueriesSchemes, so it answers false even with StikDebug installed
+    /// (EmuPC issue #12). There the answer is unknown: StikDebug is offered, and
+    /// enableJIT's open() reports it missing if the URL does not open.
     static var isAvailable: Bool {
+        if detectionUnknown { return true }
         guard let url = URL(string: "stikdebug://enable-jit") else { return false }
         return UIApplication.shared.canOpenURL(url)
     }
+
+    /// True inside LiveContainer, where whether StikDebug is installed cannot be checked.
+    static var detectionUnknown: Bool { getenv("LC_HOME_PATH") != nil }
 
     /// Open StikDebug with our JIT script embedded in the URL.
     /// PID targets this running process rather than asking StikDebug to launch a
@@ -68,7 +77,7 @@ enum StikJITHelper {
 
         UIApplication.shared.open(url, options: [:]) { success in
             if !success {
-                LogStore.shared.log("Failed to open StikDebug. Is it installed?", level: .error)
+                LogStore.shared.log("Failed to open StikDebug. Is it installed?\(detectionUnknown ? " (inside LiveContainer: its URL scheme did not open)" : "")", level: .error)
                 completion(.failure(RequestError.unavailable))
                 return
             }

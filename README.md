@@ -76,6 +76,10 @@ other people find it.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.6
+
+- StikDebug works again inside LiveContainer (it showed as "Not detected" there in 2.0.4 and 2.0.5).
+
 ## New in 2.0.5
 
 - **PlayStation controller (HID)** in a game's Controls: a PlayStation pad reaches the game as a DualSense, for games that miss it as an Xbox pad.
