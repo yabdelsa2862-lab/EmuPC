@@ -31,7 +31,7 @@
       "versions": [
         {
           "version": "2.0.6",
-          "date": "2026-12-04T21:36:11Z",
+          "date": "2026-12-04T21:36:27Z",
           "localizedDescription": "A fix for JIT inside LiveContainer.\n\nFixed\n• StikDebug showed as \"Not detected\" inside LiveContainer (#12), which left no way to enable JIT there (2.0.4 and 2.0.5). Inside LiveContainer, iOS can't tell EmuPC whether StikDebug is installed, so EmuPC now offers StikDebug there again, and Settings › JIT shows Can't check in LiveContainer. If StikDebug isn't installed, EmuPC still says so when you tap it.\n\nAlready on EmuPC 2.0.5? Install 2.0.6 over it, or update from the AltStore / SideStore source. Your games and settings stay.",
           "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.6/EmuPC-2.0.6.ipa",
           "size": 180394704,
