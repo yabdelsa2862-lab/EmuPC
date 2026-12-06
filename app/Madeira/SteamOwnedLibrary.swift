@@ -58,8 +58,11 @@ struct SteamOwnedGame: Codable, Identifiable, Hashable, Sendable {
     /// Steam's branches of the game, public first (SteamAppInfo.branches), for
     /// Game details › Steam › Version; nil in older caches.
     var branches: [SteamAppInfo.Branch]?
+    /// The account has the game only through Steam Families (lent by a family
+    /// member); nil in older caches and for the account's own games.
+    var familyShared: Bool?
 
-    init(_ info: SteamAppInfo, ownedDLC: [UInt32: SteamAppInfo] = [:]) {
+    init(_ info: SteamAppInfo, ownedDLC: [UInt32: SteamAppInfo] = [:], familyShared: Bool = false) {
         id = Int(info.appID)
         name = info.name
         installDir = info.installDir
@@ -82,6 +85,7 @@ struct SteamOwnedGame: Codable, Identifiable, Hashable, Sendable {
         workshop = info.workshopVisible
         dlc = SteamOwnedDLC.list(for: info, owned: ownedDLC)
         branches = info.branches
+        self.familyShared = familyShared ? true : nil
     }
 
     /// The build Steam lists for a branch of the game: the branch's own, else
@@ -483,13 +487,16 @@ final class SteamOwnedLibrary: ObservableObject {
             let apps = try await fetcher.fetchOwnedApps()
             var ownedDLC: [UInt32: SteamAppInfo] = [:]
             if Self.dlcEnabled { for dlc in fetcher.ownedDLC { ownedDLC[dlc.appID] = dlc } }
-            let games = apps.filter(\.installableOnWindows).map { SteamOwnedGame($0, ownedDLC: ownedDLC) }
+            let family = fetcher.familyAppIDs
+            let games = apps.filter(\.installableOnWindows).map {
+                SteamOwnedGame($0, ownedDLC: ownedDLC, familyShared: family.contains($0.appID))
+            }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             owned = games
             libraryUpdated = Date()
             cachedAccount = Self.accountKey(SteamSignIn.accountName)
             writeCache()
-            SteamLog.event("[steam-library] owned apps=\(apps.count) windows-installable=\(games.count) dlc=\(ownedDLC.count)")
+            SteamLog.event("[steam-library] owned apps=\(apps.count) windows-installable=\(games.count) dlc=\(ownedDLC.count) family=\(games.filter { $0.familyShared == true }.count)")
             await refreshPlaytime()
         } catch {
             handleSessionError(error, context: "library", report: interactive)

@@ -19,6 +19,8 @@ protocol SteamCMSession: AnyObject {
     func ensureConnected() async throws
     /// The owned package IDs Steam pushes after logon.
     func awaitLicenseList(timeout: TimeInterval) async throws -> [UInt32]
+    /// Packages lent by another account through Steam Families, from the last license list.
+    var familyPackageIDs: Set<UInt32> { get }
     /// Sends a client message and waits for its response.
     func sendAndWait(eMsg: EMsg, body: Data, responseEMsg: EMsg, timeout: TimeInterval) async throws -> SteamMessageCodec.IncomingMessage
     /// Sends a product-info request and collects every part of its response.
@@ -32,6 +34,8 @@ protocol SteamCMSession: AnyObject {
 }
 
 extension SteamCMSession {
+    /// A connection that does not read license owners lends nothing.
+    var familyPackageIDs: Set<UInt32> { [] }
     /// A connection that reports no EResults answers OK.
     func callServiceMethodWithResult(method: SteamServiceMethod, body: Data, timeout: TimeInterval) async throws -> (eresult: Int32, body: Data) {
         (1, try await callServiceMethod(method: method, body: body, timeout: timeout))

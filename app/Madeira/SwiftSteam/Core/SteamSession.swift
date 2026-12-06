@@ -53,6 +53,9 @@ class SteamSession {
     }
     private var pendingPICSJobs: [UInt64: PICSAccumulator] = [:]
     private let licenseListBox = LicenseListBox()
+    /// Packages lent by another account through Steam Families (a license whose
+    /// owner_id is not this account), from the last license list.
+    private(set) var familyPackageIDs: Set<UInt32> = []
 
     /// SteamID used for pre-logon messages.
     /// Universe=Public(1), Type=Individual(1), Instance=Desktop(1), AccountID=0
@@ -90,7 +93,9 @@ class SteamSession {
                 do {
                     let list = try CMsgClientLicenseList.deserialize(from: message.body)
                     let packageIDs = list.licenses.map { $0.packageID }
-                    SteamLog.trace("ClientLicenseList: parsed \(packageIDs.count) packages (body \(message.body.count)B, eresult=\(list.eresult))")
+                    let me = UInt32(truncatingIfNeeded: self.steamID)
+                    self.familyPackageIDs = Set(list.licenses.filter { $0.ownerID != 0 && $0.ownerID != me }.map(\.packageID))
+                    SteamLog.trace("ClientLicenseList: parsed \(packageIDs.count) packages, \(self.familyPackageIDs.count) from Steam Families (body \(message.body.count)B, eresult=\(list.eresult))")
                     self.licenseListBox.set(packageIDs)
                 } catch {
                     SteamLog.trace("ClientLicenseList deserialize FAILED (body \(message.body.count)B): \(error)")

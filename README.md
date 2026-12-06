@@ -76,6 +76,11 @@ other people find it.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.7
+
+- **Controllers in 32-bit `XInput1_4` games (such as Hades):** rebuilt the 32-bit `XInput` DLLs (`xinput1_4`, `xinput1_1`, `xinput1_2`, `xinputuap`) with EmuPC's controller support, so 32-bit games see your controller out of the box (#3).
+- **Steam Families labels:** games shared by a family member show a **Family** badge in Download games and explain Steam's one-player family rule on the game's page.
+
 ## New in 2.0.6
 
 - StikDebug works again inside LiveContainer (it showed as "Not detected" there in 2.0.4 and 2.0.5).

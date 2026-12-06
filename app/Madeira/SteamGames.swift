@@ -840,6 +840,10 @@ struct SteamGameCell: View {
                         })
                     Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                     pills(status, entry)
+                    if item.owned?.familyShared == true {
+                        Label("Family", systemImage: "person.2.fill")
+                            .font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     if let played = steam.playtime[item.id]?.played {
                         Text(played).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -1256,6 +1260,13 @@ struct SteamGameSheet: View {
                             Text("DLC")
                         } footer: {
                             Text("DLC you own downloads with the game, as in Steam. Turn one off to leave its files out; a change applies when the download next starts or resumes. The sizes above are the game's alone.")
+                        }
+                    }
+                    if steam.game(appID)?.familyShared == true {
+                        Section {
+                            Label("Shared by your Steam Family", systemImage: "person.2.fill")
+                        } footer: {
+                            Text("A family member owns this game and shares it with you. It downloads and plays through Steam like your own games, under Steam's family rules: only one person plays a shared game at a time, and the owner playing it ends your session.")
                         }
                     }
                     Section {

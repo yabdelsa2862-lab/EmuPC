@@ -33,7 +33,9 @@ class SteamLibraryFetcher {
         let packageTokens = try await fetchPICSAccessTokens(packageIDs: packageIDs)
 
         // Step 3: package info, to extract the app IDs.
-        let appIDs = try await fetchAppIDsFromPackages(packageIDs: packageIDs, tokens: packageTokens)
+        let familyPackages = session.familyPackageIDs
+        let appIDs = try await fetchAppIDsFromPackages(packageIDs: packageIDs, tokens: packageTokens,
+                                                       familyPackages: familyPackages)
         SteamLog.trace("Found \(appIDs.count) unique app IDs")
 
         // Step 4: PICS access tokens for the apps.
@@ -54,6 +56,9 @@ class SteamLibraryFetcher {
 
     /// The DLC apps of the account's licenses, from the last fetchOwnedApps.
     private(set) var ownedDLC: [SteamAppInfo] = []
+    /// Apps the account has only through Steam Families (every package that grants
+    /// them is lent by another account), from the last fetchOwnedApps.
+    private(set) var familyAppIDs: Set<UInt32> = []
 
     /// Depot IDs included in the account's licenses, from the same package
     /// info the library uses (`depotids`). The installer consults it only when
@@ -299,8 +304,11 @@ class SteamLibraryFetcher {
 
     // MARK: - Package Info → App IDs
 
-    private func fetchAppIDsFromPackages(packageIDs: [UInt32], tokens: [UInt32: UInt64]) async throws -> Set<UInt32> {
+    private func fetchAppIDsFromPackages(packageIDs: [UInt32], tokens: [UInt32: UInt64],
+                                         familyPackages: Set<UInt32> = []) async throws -> Set<UInt32> {
         var allAppIDs = Set<UInt32>()
+        var ownApps = Set<UInt32>(), lentApps = Set<UInt32>()
+        defer { familyAppIDs = lentApps.subtracting(ownApps) }
 
         // Package info requests in batches of 50.
         let batches = stride(from: 0, to: packageIDs.count, by: 50).map {
@@ -325,7 +333,9 @@ class SteamLibraryFetcher {
             for response in responses {
                 let picsResponse = try CMsgClientPICSProductInfoResponse.deserialize(from: response.body)
                 for pkg in picsResponse.packages {
-                    allAppIDs.formUnion(VDFParser.parsePackageAppIDs(from: pkg.buffer))
+                    let apps = VDFParser.parsePackageAppIDs(from: pkg.buffer)
+                    allAppIDs.formUnion(apps)
+                    if familyPackages.contains(pkg.packageid) { lentApps.formUnion(apps) } else { ownApps.formUnion(apps) }
                 }
             }
         }
