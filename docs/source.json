@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.0.7",
+          "date": "2026-12-06T03:04:52Z",
+          "localizedDescription": "32-bit controller fix and Steam Families labels.\n\nNew\n• Steam Families labels in Download games: games lent by a family member show a Family badge on their card, and their page explains Steam's family rules (one person plays a shared game at a time).\n\nFixed\n• Controllers missing in 32-bit XInput1_4 games such as Hades (#3): rebuilt the 32-bit XInput DLLs (xinput1_4.dll, xinput1_1.dll, xinput1_2.dll, xinputuap.dll) and arm64ec xinputuap.dll with EmuPC's iOS controller bridge. 32-bit games that load XInput1_4.dll now detect controllers out of the box without needing a WINEDLLOVERRIDES config line.\n\nAlready on an earlier EmuPC 2.0 build? Install 2.0.7 over it, or update from the AltStore / SideStore source (https://yabdelsa2862-lab.github.io/EmuPC/source.json). Your games, saves and settings stay.\n\nSHA-256 (EmuPC-2.0.7.ipa): 547d4b11c566876ddcfc3496ec7b32bec2b9f64dbd90ee3077d1a3bdf7e5ecbe",
+          "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.7/EmuPC-2.0.7.ipa",
+          "size": 180406763,
+          "minOSVersion": "17.0",
+          "sha256": "547d4b11c566876ddcfc3496ec7b32bec2b9f64dbd90ee3077d1a3bdf7e5ecbe"
+        },
+        {
           "version": "2.0.6",
           "date": "2026-12-04T21:36:27Z",
           "localizedDescription": "A fix for JIT inside LiveContainer.\n\nFixed\n• StikDebug showed as \"Not detected\" inside LiveContainer (#12), which left no way to enable JIT there (2.0.4 and 2.0.5). Inside LiveContainer, iOS can't tell EmuPC whether StikDebug is installed, so EmuPC now offers StikDebug there again, and Settings › JIT shows Can't check in LiveContainer. If StikDebug isn't installed, EmuPC still says so when you tap it.\n\nAlready on EmuPC 2.0.5? Install 2.0.6 over it, or update from the AltStore / SideStore source. Your games and settings stay.",
