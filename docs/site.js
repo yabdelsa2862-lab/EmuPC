@@ -1,3 +1,19 @@
+// Theme switch: dark by default, light when picked (remembered).
+(function () {
+  var root = document.documentElement, b = document.querySelector('.theme');
+  if (!b) return;
+  function label() { var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'; b.setAttribute('aria-label', 'Switch to ' + next + ' theme'); b.title = 'Switch to ' + next + ' theme'; }
+  label();
+  b.addEventListener('click', function () {
+    var light = root.getAttribute('data-theme') !== 'light';
+    if (light) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
+    try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = light ? '#f7f4ee' : '#161513';
+    label();
+  });
+  if (root.getAttribute('data-theme') === 'light') { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = '#f7f4ee'; }
+})();
+
 (function () {
   var REPO = 'yabdelsa2862-lab/EmuPC';
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

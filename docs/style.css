@@ -1,6 +1,6 @@
 /* Theme: matches the developer's ePortfolio (eportfolio-yousef.me): warm graphite
-   neutrals, one amber accent, IBM Plex Sans and IBM Plex Mono. Light by default,
-   dark with the system setting. */
+   neutrals, one amber accent, IBM Plex Sans and IBM Plex Mono. Dark by default;
+   the sun/moon button switches to light and remembers it (localStorage "theme"). */
 :root{
   color-scheme:light;
   --bg:#f7f4ee; --bg2:#efe9df; --card:#fdfbf7; --card2:#efe9df; --line:rgba(31,27,22,.10); --line2:rgba(31,27,22,.18);
@@ -13,16 +13,7 @@
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
   font-synthesis:none;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --bg:#161513; --bg2:#1c1a18; --card:#1c1a18; --card2:#262421; --line:rgba(239,233,222,.08); --line2:rgba(239,233,222,.16);
-    --text:#efe9de; --muted:#aaa398; --faint:#8a847a; --accent:#e0a43a; --accent2:#e8b45a; --ink:#e8b45a; --teal:#e0a43a; --ok:#8fbf6a;
-    --btn-bg:#efe9de; --btn-fg:#161513; --btn-hover:#ffffff;
-    --shadow:0 8px 24px rgba(0,0,0,.35);
-  }
-}
-:root[data-theme="dark"]{
+:root:not([data-theme="light"]){
   color-scheme:dark;
   --bg:#161513; --bg2:#1c1a18; --card:#1c1a18; --card2:#262421; --line:rgba(239,233,222,.08); --line2:rgba(239,233,222,.16);
   --text:#efe9de; --muted:#aaa398; --faint:#8a847a; --accent:#e0a43a; --accent2:#e8b45a; --ink:#e8b45a; --teal:#e0a43a; --ok:#8fbf6a;
@@ -276,3 +267,13 @@ details summary{font-weight:500}
 footer{color:var(--faint)}
 footer a{color:var(--muted)}
 footer a:hover{color:var(--text)}
+
+/* Theme switch (sun in dark, moon in light) */
+.theme{flex:none;width:36px;height:36px;display:inline-grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;margin-left:4px}
+.theme:hover{color:var(--text);background:var(--card2)}
+.theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.theme .moon{display:none}
+:root[data-theme="light"] .theme .sun{display:none}
+:root[data-theme="light"] .theme .moon{display:block}
+@media (max-width:820px){.menu{margin-left:0}.nav .wrap{gap:8px}.brand{margin-right:auto}}
+.nav nav{order:1}.theme{order:2}.menu{order:3}
