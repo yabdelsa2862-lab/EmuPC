@@ -110,6 +110,48 @@
   </div>
 </section>
 
+<section class="alt" id="reports">
+  <div class="wrap">
+    <h2>Player reports</h2>
+    <p class="sub">How games run for other players, from EmuPC's <b>Report how it runs</b> button on a game's details page. Each report names the device it ran on.</p>
+    <div class="games" id="report-list"><div><p>Loading reports…</p></div></div>
+    <p class="sub" style="margin-top:14px"><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues/new?template=game-report.yml">Report a game</a> · <a href="https://github.com/yabdelsa2862-lab/EmuPC/issues?q=label%3Agame-report">All reports</a></p>
+  </div>
+</section>
+<script>
+(function () {
+  var list = document.getElementById('report-list');
+  var order = ["Plays well", "Plays, with problems", "Starts, but isn't playable", "Doesn't start"];
+  var cls = {"Plays well": "ok", "Plays, with problems": "mid", "Starts, but isn't playable": "no", "Doesn't start": "no"};
+  function el(tag, text, className) { var e = document.createElement(tag); if (text) e.textContent = text; if (className) e.className = className; return e; }
+  fetch('reports.json', {cache: 'no-cache'}).then(function (r) { return r.json(); }).then(function (doc) {
+    list.textContent = '';
+    if (!doc.games || !doc.games.length) {
+      var empty = el('div'); empty.appendChild(el('p', 'No reports yet. Be the first: open a game\'s details in EmuPC and tap Report how it runs.')); list.appendChild(empty); return;
+    }
+    doc.games.slice(0, 60).forEach(function (g) {
+      var top = order.filter(function (k) { return g.results[k]; }).sort(function (a, b) { return g.results[b] - g.results[a]; })[0];
+      var card = el('div');
+      card.appendChild(el('span', top + (g.reports > 1 ? ' · ' + g.reports + ' reports' : ''), 'st ' + cls[top]));
+      card.appendChild(el('h3', g.game));
+      var phrase = {"Plays well": "plays well", "Plays, with problems": "plays with problems", "Starts, but isn't playable": "not playable", "Doesn't start": "doesn't start"};
+      var parts = order.filter(function (k) { return g.results[k]; }).map(function (k) { return g.results[k] + ' ' + phrase[k]; });
+      var line = parts.join(', ') + '.';
+      if (g.stores && g.stores.length) line += ' ' + g.stores.join(', ') + '.';
+      if (g.devices && g.devices.length) line += ' On ' + g.devices.slice(0, 3).join('; ') + '.';
+      if (g.latestVersion) line += ' Newest: EmuPC ' + g.latestVersion + '.';
+      card.appendChild(el('p', line));
+      if (g.notes && g.notes.length) card.appendChild(el('p', '“' + g.notes[0].text + '”'));
+      if (g.issues && g.issues.length) {
+        var a = el('a', 'Read the reports'); a.href = 'https://github.com/yabdelsa2862-lab/EmuPC/issues/' + g.issues[0].number;
+        var p = el('p'); p.appendChild(a); card.appendChild(p);
+      }
+      list.appendChild(card);
+    });
+  }).catch(function () { list.textContent = ''; var d = el('div'); d.appendChild(el('p', 'Reports could not be loaded.')); list.appendChild(d); });
+})();
+</script>
+
 <section style="padding-top:0">
   <div class="wrap">
     <div class="cta">

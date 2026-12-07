@@ -1,0 +1,43 @@
+name: Game reports
+
+# Rewrites docs/reports.json from the "game-report" issues (EmuPC's "Report how it
+# runs" button), for the Games page and the app's Game details.
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, deleted]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: game-reports
+  cancel-in-progress: false
+
+jobs:
+  reports:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'game-report') || github.event.action == 'unlabeled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            docs
+            tools
+      - name: Write docs/reports.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/make-game-reports.py
+      - name: Commit if it changed
+        run: |
+          if [ -z "$(git status --porcelain -- docs/reports.json)" ]; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add docs/reports.json
+          git commit -m "Game reports: update from issues"
+          git pull --rebase
+          git push

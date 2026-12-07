@@ -1,0 +1,53 @@
+name: How a game runs
+description: Tell other players how a game runs in EmuPC on your device. Reports show on the Games page.
+title: "Report: "
+labels: ["game-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! EmuPC's **Report how it runs** button (a game's details page) fills in most of this for you.
+        Reports are public and are counted on the [Games page](https://yabdelsa2862-lab.github.io/EmuPC/games.html). Please don't include personal information.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      placeholder: Hades
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Plays well
+        - Plays, with problems
+        - Starts, but isn't playable
+        - Doesn't start
+    validations:
+      required: true
+  - type: input
+    id: store
+    attributes:
+      label: Store
+      placeholder: Steam, GOG, Epic Games, EA app, itch.io, Amazon Games or added by hand
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The model identifier, RAM and iOS version (the app fills this in).
+      placeholder: iPhone17,2, 8 GB RAM, iOS 26.1
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: EmuPC version
+      placeholder: "2.0.8"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Frame rate, settings you changed, what goes wrong. Optional.
