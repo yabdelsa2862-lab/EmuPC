@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Known issues · EmuPC</title>
+<meta name="description" content="Known EmuPC problems, what causes them and what to do: fixes, workarounds and what is still being looked into.">
+<meta property="og:title" content="Known issues · EmuPC">
+<meta property="og:description" content="Known EmuPC problems, what causes them and what to do: fixes, workarounds and what is still being looked into.">
+<meta property="og:image" content="https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg">
+<meta property="og:url" content="https://yabdelsa2862-lab.github.io/EmuPC/issues.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#161513">
+<link rel="canonical" href="https://yabdelsa2862-lab.github.io/EmuPC/issues.html">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="vendor/devices.css">
+<script>try{if(localStorage.getItem("theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=13">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">EmuPC</a>
+    <button class="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+    <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="whats-new.html">What's new</a>
+      <a href="setup.html">Setup</a>
+      <a href="guide.html">Guide</a>
+      <a href="games.html">Games</a>
+      <a href="faq.html">FAQ</a>
+      <a href="issues.html" aria-current="page">Issues</a>
+      <a class="pill" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="page-hero">
+  <div class="wrap">
+    <p class="eyebrow">Known issues</p>
+    <h1>What's broken, and what to do.</h1>
+    <p class="lead">Problems players reported, with the answer. Something else? <a href="https://github.com/yabdelsa2862-lab/EmuPC/issues/new">Report it on GitHub</a>.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <div class="issues">
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/3"><span class="st fix">Fix out</span><div><b>Hades doesn't see the controller</b><p>Update to 2.0.8: SDL games (Hades uses SDL3) now see controllers. Waiting for the reporter to confirm.</p></div><span class="num">#3</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/9"><span class="st work">Workaround</span><div><b>A PlayStation controller isn't seen in Sektori</b><p>In the game's Controls, pick <b>PlayStation controller (HID)</b> (2.0.5 or later).</p></div><span class="num">#9</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/4"><span class="st fix">Fix out</span><div><b>Bottom buttons don't respond on iPhone Duo</b><p>Fixed in 2.0: tabs, filter and + work, and there's a laptop mode when half open. Tell us if any button still doesn't.</p></div><span class="num">#4</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/11"><span class="st work">Workaround</span><div><b>A program with its own code generator stops with “can't protect”</b><p>Add <code>env.MADEIRA_X64_RWX_PLAIN = 1</code> to the game's config (2.0.5 or later).</p></div><span class="num">#11</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/10"><span class="st open">Looking into it</span><div><b>A program that reserves a large fixed memory range fails to start</b><p>No fix yet. 2.0.5 and later log the exact cause; attach the log to the issue.</p></div><span class="num">#10</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/5"><span class="st open">Need logs</span><div><b>Bundled x64 tests exit with 0xC0000417 on one iPhone 17</b><p>Can't reproduce it yet. If it happens to you, attach the files from <b>Get Help from Claude</b>.</p></div><span class="num">#5</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/12"><span class="st done">Fixed</span><div><b>StikDebug shows “Not detected” inside LiveContainer</b><p>Fixed in 2.0.6.</p></div><span class="num">#12</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/8"><span class="st done">Fixed</span><div><b>Setup picks StikDebug when it isn't installed</b><p>Fixed in 2.0.4: setup says so and offers Built-in StikJIT.</p></div><span class="num">#8</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/7"><span class="st done">Fixed</span><div><b>First-run setup ends right after the terms</b><p>Fixed in 2.0.4.</p></div><span class="num">#7</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/6"><span class="st done">Fixed</span><div><b>Nothing starts on iPadOS 26 (wineserver crash)</b><p>Update to iPadOS 27, which gives EmuPC enough address space.</p></div><span class="num">#6</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/2"><span class="st done">Fixed</span><div><b>Games close on an iPad with an A16</b><p>Fixed by the memory work in 1.5.1 and 2.0; Auto-fit handles the rest.</p></div><span class="num">#2</span></a>
+      <a class="issue" href="https://github.com/yabdelsa2862-lab/EmuPC/issues/1"><span class="st done">Added</span><div><b>2026 Steam Controller support</b><p>Supported since 2.0, in Settings › Controllers.</p></div><span class="num">#1</span></a>
+    </div>
+    <p class="note">Updated with each release. Every issue, open and closed, is on <a href="https://github.com/yabdelsa2862-lab/EmuPC/issues?q=is%3Aissue">GitHub</a>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts, itch.io or Amazon.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a><a href="https://eportfolio-yousef.me/">Developer's ePortfolio</a></div>
+  </div>
+</footer>
+<script src="site.js?v=12"></script>
+</body>
+</html>
