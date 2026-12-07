@@ -15,7 +15,7 @@ enum SettingsPages {
     static var enabled: Bool { MadeiraConfig.flag("MADEIRA_SETTINGS_PAGES") }
 
     enum Page: Hashable, CaseIterable {
-        case steam, gog, itch, epic, ea, runtimes, graphics, display, memory, pointer, controllers, jit, signing, saves, drives,
+        case steam, gog, itch, epic, ea, amazon, runtimes, graphics, display, memory, pointer, controllers, jit, signing, saves, drives,
              appearance, advanced, credits
 
         var title: String {
@@ -25,6 +25,7 @@ enum SettingsPages {
             case .itch: return "itch.io"
             case .epic: return "Epic Games"
             case .ea: return "EA app"
+            case .amazon: return "Amazon Games"
             case .runtimes: return "Runtimes"
             case .graphics: return "Graphics"
             case .display: return "Display"
@@ -48,6 +49,7 @@ enum SettingsPages {
             case .itch: return "arrow.down.app"
             case .epic: return "gamecontroller"
             case .ea: return "arrow.down.circle"
+            case .amazon: return "shippingbox.circle"
             case .runtimes: return "puzzlepiece.extension"
             case .graphics: return "cpu"
             case .display: return "display"
@@ -72,6 +74,7 @@ enum SettingsPages {
             case .itch: return ItchLibrary.enabled
             case .epic: return EpicLibrary.enabled
             case .ea: return EALibrary.enabled
+            case .amazon: return AmazonLibrary.enabled
             case .signing: return SigningRefresh.enabled
             case .graphics: return GraphicsSettings.shown
             case .display, .memory: return LibraryView.runtimeSettingsShown
@@ -82,7 +85,7 @@ enum SettingsPages {
 
     /// The rows of the Settings tab, in groups.
     static let groups: [(String?, [Page])] = [
-        ("Getting games", [.steam, .gog, .itch, .epic, .ea, .runtimes]),
+        ("Getting games", [.steam, .gog, .itch, .epic, .ea, .amazon, .runtimes]),
         ("Running games", [.graphics, .display, .memory, .pointer, .controllers]),
         ("Device", [.jit, .signing, .saves, .drives]),
         (nil, [.appearance, .advanced, .credits]),
@@ -172,6 +175,7 @@ struct SettingsPageView: View {
                 case .steamSignIn: SteamSignInView()
                 case .gogSignIn: GOGSignInView()
                 case .epicSignIn: EpicSignInView()
+                case .amazonSignIn: AmazonSignInView()
                 case .eaSignIn: EASignInView()
                 case .dock: MadeiraDockView(start: startDock)
                 case .steamFriends: SteamFriendsView()
@@ -186,6 +190,7 @@ struct SettingsPageView: View {
         case .itch: ItchSettingsSection()
         case .epic: EpicSettingsSection(open: { sheet = $0 })
         case .ea: EASettingsSection(open: { sheet = $0 })
+        case .amazon: AmazonSettingsSection(open: { sheet = $0 })
         case .runtimes:
             WineMonoSettingsSection()
             if VCRedistModel.enabled { VCRedistSettingsSection() }

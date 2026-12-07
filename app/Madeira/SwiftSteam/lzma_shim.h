@@ -19,6 +19,13 @@ int lzma_shim_decode(const uint8_t *props, size_t props_size,
                      uint8_t *out, size_t out_size,
                      size_t *out_produced);
 
+/// Decode a whole .xz or .lzma ("alone") stream, the format found by its header, as
+/// Python's lzma.decompress does (Amazon Games manifests, AmazonAPI.swift). On success
+/// (0) *out is a malloc'd buffer of *out_size bytes for the caller to free(); at most
+/// `limit` bytes are produced (LZMA_MEMLIMIT_ERROR-style 6 past it).
+int lzma_shim_auto_decode(const uint8_t *in, size_t in_size, size_t limit,
+                          uint8_t **out, size_t *out_size);
+
 #include "zstd_edu.h"
 #include "chunk_zip.h"
 

@@ -58,7 +58,7 @@
    "name": "Which stores work?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Steam, GOG, Epic Games, EA app and itch.io. You can also add Windows games from Files."
+    "text": "Steam, GOG, Epic Games, EA app, itch.io and Amazon Games. You can also add Windows games from Files."
    }
   },
   {
@@ -124,6 +124,22 @@
     "@type": "Answer",
     "text": "Open an issue on GitHub and attach the files from Settings › Advanced › Get Help from Claude, so the log shows what happened."
    }
+  },
+  {
+   "@type": "Question",
+   "name": "Do I have to turn on JIT every time?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes, each time you open EmuPC, because iOS turns JIT off when the app closes. It's one tap on Enable JIT and a few seconds. After the first setup no computer is needed: Built-in StikJIT or StikDebug does it on the phone with LocalDevVPN connected."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "EmuPC or cloud gaming?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "They do different jobs. Cloud gaming streams games from a server, so heavy new games run well, but it needs a fast connection and usually a subscription. EmuPC runs the PC games you already own on your iPhone or iPad itself, with no streaming and no subscription. Older and lighter games run best."
+   }
   }
  ]
 }
@@ -164,8 +180,9 @@
         <details><summary>Is it free?</summary><p>Yes. EmuPC is free and open source under the GPL-3.0 license. You only need to own the games you play.</p></details>
         <details><summary>Do I need to jailbreak?</summary><p>No. EmuPC is sideloaded with a free Apple ID, like other emulators that aren't on the App Store.</p></details>
         <details><summary>Why isn't it on the App Store?</summary><p>Running PC games needs JIT, which the App Store doesn't allow for apps like this, so EmuPC is sideloaded.</p></details>
+        <details><summary>Do I have to turn on JIT every time?</summary><p>Yes, each time you open EmuPC, because iOS turns JIT off when the app closes. It's one tap on Enable JIT and a few seconds. After the first setup no computer is needed: Built-in StikJIT or StikDebug does it on the phone with LocalDevVPN connected.</p></details>
         <details><summary>Which iPhone or iPad do I need?</summary><p>A recent one with as much memory as possible. It's tested on an iPhone 16 Pro Max (8 GB) and an iPad Air 4 (4 GB); 4 GB devices get a low-memory profile and run lighter games.</p></details>
-        <details><summary>Which stores work?</summary><p>Steam, GOG, Epic Games, EA app and itch.io. You can also add Windows games from Files.</p></details>
+        <details><summary>Which stores work?</summary><p>Steam, GOG, Epic Games, EA app, itch.io and Amazon Games. You can also add Windows games from Files.</p></details>
         <details><summary>Does it run DirectX 12 games?</summary><p>Yes. DirectX 12 runs through Madeira's Direct3D 12 runtime on Metal, and DirectX 9, 10 and 11 through DXMT. DirectX 11 games are usually the most reliable; heavy DirectX 12 games need a recent device with plenty of memory.</p></details>
         <details><summary>Is there a Winlator or CrossOver for iPhone?</summary><p>EmuPC does that job on iOS: Wine runs the Windows game, FEX-Emu translates its x86 code for Apple's chips, and DXMT turns DirectX into Metal. See <a href="how-it-works.html">How it works</a>.</p></details>
       </div>
@@ -187,8 +204,8 @@
 <footer>
   <div class="wrap">
     <p>EmuPC is built on <a href="https://github.com/willfaust/Madeira">Madeira</a> by Will Faust and its contributors, which uses <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a>, <a href="https://www.winehq.org/">Wine</a> and <a href="https://github.com/3Shain/dxmt">DXMT</a>.</p>
-    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts or itch.io.</p>
-    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a></div>
+    <p>Free software under the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/LICENSE">GPL-3.0</a>. Not affiliated with Apple, Microsoft, Valve, GOG, Epic Games, Electronic Arts, itch.io or Amazon.</p>
+    <div class="links"><a href="https://github.com/yabdelsa2862-lab/EmuPC">Source</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/releases">Releases</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/issues">Report a problem</a><a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/TERMS.md">Terms</a><a href="https://eportfolio-yousef.me/">Developer's ePortfolio</a></div>
   </div>
 </footer>
 <script src="site.js?v=7"></script>

@@ -355,8 +355,8 @@ struct DownloadGamesView: View {
 
     /// EmuPC: one store at a time, picked at the top, instead of every
     /// store stacked down the page.
-    private enum Source: String, CaseIterable { case steam, gog, epic, ea, itch, own
-        var label: String { ["Steam", "GOG", "Epic", "EA", "itch.io", "Own"][Self.allCases.firstIndex(of: self)!] }
+    private enum Source: String, CaseIterable { case steam, gog, epic, ea, itch, amazon, own
+        var label: String { ["Steam", "GOG", "Epic", "EA", "itch.io", "Amazon", "Own"][Self.allCases.firstIndex(of: self)!] }
     }
     @AppStorage("madeiraDownloadSource") private var sourceRaw = Source.steam.rawValue
     private var source: Source { Source(rawValue: sourceRaw) ?? .steam }
@@ -406,6 +406,7 @@ struct DownloadGamesView: View {
             case .epic: EpicGamesSection(search: search, open: { _ in })   // upstream's Epic list: install from each game's sheet
             case .ea: EAGamesSection(search: search, open: { _ in })
             case .itch: ItchGamesSection(search: search, open: { _ in })
+            case .amazon: AmazonGamesSection(search: search, open: { _ in })
             case .own: linkSection
             }
             installToSection

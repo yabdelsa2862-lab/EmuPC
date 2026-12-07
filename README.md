@@ -7,7 +7,7 @@
 
 **Play Windows PC games on your iPhone or iPad, with no jailbreak.** EmuPC is a
 free, open-source PC and Windows emulator for iOS and iPadOS (IPA): it runs real Windows games
-from **Steam**, **GOG**, **Epic Games**, **EA app** and **itch.io** inside a
+from **Steam**, **GOG**, **Epic Games**, **EA app**, **itch.io** and **Amazon Games** inside a
 single app, with **DirectX 9, 10, 11 and 12** drawn through Metal and a
 console-style home screen built for a controller.
 
@@ -15,7 +15,7 @@ console-style home screen built for a controller.
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
-- **Which games run:** [tested games and results](https://yabdelsa2862-lab.github.io/EmuPC/games.html)
+- **Which games run:** [tested games and player reports](https://yabdelsa2862-lab.github.io/EmuPC/games.html)
 - **How-to guide:** [docs/GUIDE.md](docs/GUIDE.md) (also [on the website](https://yabdelsa2862-lab.github.io/EmuPC/guide.html)):
   JIT, getting and playing games, controllers, touch controls, game settings,
   Steam, saves, memory and what to do when a game doesn't work
@@ -75,6 +75,12 @@ other people find it.
 | **Store** | Steam, GOG and Epic Games together, with filters and compatibility badges. |
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
+
+## New in 2.0.8
+
+- **Amazon Games (Prime Gaming):** sign in with your Amazon account, see your games, and download, update, repair and start them. EmuPC gives each game what the Amazon Games app normally would, so there is no Amazon launcher to install.
+- **Controllers in SDL games (such as Hades):** SDL2 and SDL3 games now see your controller. SDL's raw-input mode skipped EmuPC's pads (#3).
+- **Player reports:** a game's details page shows how it runs for other players, and **Report how it runs** opens a short GitHub form with the game, your result, your device and EmuPC's version filled in. Reports show on the [Games page](https://yabdelsa2862-lab.github.io/EmuPC/games.html#reports).
 
 ## New in 2.0.7
 
@@ -165,7 +171,7 @@ other people find it.
   A to join, Y to invite, X to refresh, B to close.
 
 ### Stores
-- **Steam**, **GOG**, **Epic Games**, **EA app** and **itch.io** games in one
+- **Steam**, **GOG**, **Epic Games**, **EA app**, **itch.io** and **Amazon Games** games in one
   place, with filters (all, per store, ready to play, offline only, downloading).
 - **Steam extras**: achievements (a list per game and a banner when one
   unlocks), owned **DLC** downloads with a switch per DLC, **Steam Workshop**
@@ -179,6 +185,8 @@ other people find it.
 - **EA app**: sign in, download and start your EA games without the EA app.
 - **itch.io**: your bought and claimed games, plus free ones, with .7z archives
   unpacked for you.
+- **Amazon Games**: sign in, then download, update, repair and start your
+  Amazon games (including Prime Gaming claims) without the Amazon Games app.
 - **Store pages** with screenshots you can open full screen (and browse with
   the controller), description, size and requirements.
 - **Compatibility estimates** for every game, with precise anti-cheat labels
@@ -357,6 +365,8 @@ If you like EmuPC, please ⭐ star [EmuPC](https://github.com/yabdelsa2862-lab/E
 
 ## Credits
 
+EmuPC is made by an independent developer: [ePortfolio](https://eportfolio-yousef.me/).
+
 Fixes were also taken from the community forks of
 [Notbood](https://github.com/Notbood/Madeira) and
 [kuscholar](https://github.com/kuscholar/Madeira).
@@ -365,12 +375,13 @@ It is built on [Wine](https://www.winehq.org/), [FEX-Emu](https://github.com/FEX
 [DXMT](https://github.com/3Shain/DXMT), [gl4es](https://github.com/ptitSeb/gl4es), [d3d8to9](https://github.com/crosire/d3d8to9), [rpmalloc](https://github.com/mjansson/rpmalloc),
 [StikDebug](https://github.com/StikDebug/StikDebug), [StikJIT](https://github.com/StikDebug/StikJIT)
 and [idevice](https://github.com/jkcoxson/idevice). GOG and Epic support follows the
-approach of [Legendary](https://github.com/derrod/legendary) and the GOG Galaxy API.
+approach of [Legendary](https://github.com/derrod/legendary) and the GOG Galaxy API;
+Amazon Games follows [Nile](https://github.com/imLinguin/nile) (GPL-3.0).
 
 ## Legal
 
 - EmuPC is an independent, non-commercial project. It is not affiliated with,
-  endorsed by or sponsored by Microsoft, Xbox, Valve, Steam, GOG, Epic Games,
+  endorsed by or sponsored by Microsoft, Xbox, Valve, Steam, GOG, Epic Games, Amazon,
   Apple, id Software, Bethesda or any game publisher. All product names, logos
   and trademarks belong to their owners and are used only to describe what
   EmuPC works with.

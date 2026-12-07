@@ -69,3 +69,44 @@ int lzma_shim_decode(const uint8_t *props, size_t props_size,
     free(buf);
     return ret;
 }
+
+// lzma_auto_decoder: .xz or .lzma alone, by the stream's own header. LZMA_CONCATENATED
+// is not set: one stream, as Amazon's manifests carry.
+extern int lzma_auto_decoder(lzma_stream_shim *strm, uint64_t memlimit, uint32_t flags);
+
+int lzma_shim_auto_decode(const uint8_t *in, size_t in_size, size_t limit,
+                          uint8_t **out, size_t *out_size) {
+    *out = NULL; *out_size = 0;
+    lzma_stream_shim strm;
+    memset(&strm, 0, sizeof(strm));
+    int ret = lzma_auto_decoder(&strm, UINT64_MAX, 0);
+    if (ret != 0) return ret;
+    size_t cap = in_size * 4 < (1u << 20) ? (1u << 20) : in_size * 4;
+    if (cap > limit) cap = limit;
+    uint8_t *buf = malloc(cap);
+    if (!buf) { lzma_end(&strm); return 5; }
+    strm.next_in = in;
+    strm.avail_in = in_size;
+    strm.next_out = buf;
+    strm.avail_out = cap;
+    for (;;) {
+        ret = lzma_code(&strm, 3); // LZMA_FINISH
+        if (ret == 1) { ret = 0; break; } // LZMA_STREAM_END
+        if (ret != 0 && ret != 10) break; // an error other than "needs more room"
+        if (strm.avail_out == 0) {
+            if (cap >= limit) { ret = 6; break; }
+            size_t next = cap * 2 > limit ? limit : cap * 2;
+            uint8_t *grown = realloc(buf, next);
+            if (!grown) { ret = 5; break; }
+            buf = grown;
+            strm.next_out = buf + cap;
+            strm.avail_out = next - cap;
+            cap = next;
+        } else if (ret == 10 || strm.avail_in == 0) { ret = 10; break; } // truncated input
+    }
+    size_t produced = (size_t)strm.total_out;
+    lzma_end(&strm);
+    if (ret != 0) { free(buf); return ret; }
+    *out = buf; *out_size = produced;
+    return 0;
+}

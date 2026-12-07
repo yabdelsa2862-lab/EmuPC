@@ -726,6 +726,12 @@ OVERLAY = {
                 "note": "1: with the HID controller on, player 1 also stays an XInput pad. Off by default, so a game "
                         "that reads both APIs does not see the same pad twice.",
                 "sources": ["app/Madeira/GamepadInput.swift"]},
+    "env.SDL_JOYSTICK_RAWINPUT": {"category": "Controllers", "title": "SDL games: raw input for controllers", "kind": "bool",
+                "default": "0",
+                "note": "0 (set by the app every session): SDL2/SDL3 games read controllers through XInput, where "
+                        "EmuPC's pads are. 1: SDL's raw input backend, which sees no EmuPC pad, so such a game finds "
+                        "no controller. Only for testing.",
+                "sources": ["app/Madeira/GamepadInput.swift"]},
     "env.MADEIRA_HIDPAD_AUTO_GENERIC": {"category": "Controllers", "title": "HID mode: other pads as a generic HID gamepad",
                 "kind": "bool", "default": "0",
                 "note": "1: with env.MADEIRA_PAD_MODE = hid, a pad that is not a PlayStation one becomes a generic HID "

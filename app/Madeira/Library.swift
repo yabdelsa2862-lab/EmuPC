@@ -361,6 +361,10 @@ struct LibraryEntry: Codable, Identifiable {
     /// licence, the EA app's environment and Madeira's stand-in for the EA app's
     /// local service (EALibrary.prepareLaunch).
     var eaOfferID: String?
+    /// An Amazon Games game (AmazonLibrary.swift): its product id. `relativePath` is then
+    /// its program inside C:\Amazon Games\Library, and each start first sets the Amazon
+    /// Games app's environment (AmazonLibrary.prepareLaunch).
+    var amazonProductID: String?
     /// An Epic game with an official way to start without anti-cheat
     /// (epicAntiCheatOffProgram): nil or true starts that program.
     /// The anti-cheat cannot run in Wine on iOS, so on is the default.
@@ -1251,7 +1255,8 @@ final class LibraryModel: ObservableObject {
             next.firstIndex(where: { entry.gogProductID != nil && $0.gogProductID == entry.gogProductID }) ??
             next.firstIndex(where: { entry.itchGameID != nil && $0.itchGameID == entry.itchGameID }) ??
             next.firstIndex(where: { entry.epicAppName != nil && $0.epicAppName == entry.epicAppName }) ??
-            next.firstIndex(where: { entry.eaOfferID != nil && $0.eaOfferID == entry.eaOfferID }) {
+            next.firstIndex(where: { entry.eaOfferID != nil && $0.eaOfferID == entry.eaOfferID }) ??
+            next.firstIndex(where: { entry.amazonProductID != nil && $0.amazonProductID == entry.amazonProductID }) {
             // A details sheet may predate an asynchronous metadata refresh.
             if (next[i].metadataChecked ?? .distantPast) > (entry.metadataChecked ?? .distantPast) {
                 entry.folderBytes = next[i].folderBytes; entry.graphicsAPI = next[i].graphicsAPI
@@ -1455,6 +1460,41 @@ final class LibraryModel: ObservableObject {
     func removeEpic(appName: String) {
         guard entries.contains(where: { $0.epicAppName == appName }) else { return }
         persist(entries.filter { $0.epicAppName != appName })
+    }
+    /// An Amazon Games download finished (AmazonLibrary): the game gets its library entry,
+    /// or an existing one follows the new build's program and keeps its title, artwork and
+    /// settings. Arguments and working folder follow the build's fuel.json unless the
+    /// player changed them. A new entry gets Amazon's art as its cover image.
+    @MainActor
+    func upsertAmazon(_ game: AmazonInstalledGame, previous: AmazonInstalledGame?, cover: URL?) async {
+        guard !readOnly else { return }
+        let existing = entries.first { $0.amazonProductID == game.productID }
+        var entry = existing ?? LibraryEntry(title: game.title, relativePath: game.programPath, bits: 0)
+        entry.amazonProductID = game.productID
+        entry.relativePath = game.programPath
+        entry.folderBytes = game.installBytes
+        if existing == nil || entry.arguments == (previous?.arguments ?? "") { entry.arguments = game.arguments }
+        if existing == nil || entry.workingDirectory == previous?.workingWindowsPath { entry.workingDirectory = game.workingWindowsPath }
+        let program = Self.drive.appendingPathComponent(game.programPath)
+        if let inspected = await Task.detached(priority: .utility, operation: { try? LibraryModel.inspect(program) }).value {
+            entry.bits = inspected.bits
+            entry.graphicsAPI = inspected.graphicsAPI ?? entry.graphicsAPI
+        }
+        if entry.coverFile == nil, let cover, let jpeg = await Self.storeCover(cover) {
+            let dir = Self.documents.appendingPathComponent("madeira-art", isDirectory: true)
+            let name = entry.id.uuidString + ".jpg"
+            if (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+               (try? jpeg.write(to: dir.appendingPathComponent(name), options: .atomic)) != nil {
+                entry.coverFile = name
+            }
+        }
+        entry.metadataChecked = nil
+        save(entry)
+    }
+    /// An Amazon game was uninstalled: its entry goes with its files.
+    func removeAmazon(productID: String) {
+        guard entries.contains(where: { $0.amazonProductID == productID }) else { return }
+        persist(entries.filter { $0.amazonProductID != productID })
     }
     /// Publishes `next` and writes it. The write (encoding the whole library and replacing the file) happens off the
     /// main thread, newest snapshot wins; `wait` writes before returning and reports whether it worked (start-up).
@@ -3130,7 +3170,7 @@ struct LibrarySectionHeader<Trailing: View>: View {
 /// Games, EA app) or All of them. Only the sections the page would show get a tab, and with
 /// fewer than two there are none. env.MADEIRA_LIBRARY_TABS = 0: no tabs, every section on one page.
 enum LibraryStoreTab: String, CaseIterable, Identifiable {
-    case all, steam, other, gog, itch, epic, ea
+    case all, steam, other, gog, itch, epic, ea, amazon
     var id: String { rawValue }
     static let key = "madeiraLibraryStoreTab"
     static var enabled: Bool { MadeiraConfig.flag("MADEIRA_LIBRARY_TABS") }
@@ -3145,6 +3185,7 @@ enum LibraryStoreTab: String, CaseIterable, Identifiable {
         case .itch: return "itch.io"
         case .epic: return "Epic"
         case .ea: return "EA"
+        case .amazon: return "Amazon"
         }
     }
 
@@ -3159,6 +3200,7 @@ enum LibraryStoreTab: String, CaseIterable, Identifiable {
         if ItchLibrary.enabled { tabs.append(.itch) }
         if EpicLibrary.enabled { tabs.append(.epic) }
         if EALibrary.enabled { tabs.append(.ea) }
+        if AmazonLibrary.enabled { tabs.append(.amazon) }
         return tabs.count < 2 ? [] : [.all] + tabs
     }
 
@@ -3535,7 +3577,7 @@ struct LibraryView: View {
     @ObservedObject private var steamLibrary = SteamOwnedLibrary.shared
     private var entries: [LibraryEntry] {
         // Steam games are listed in their own section (SteamGames.swift).
-        let visible = model.entries.filter { $0.desktop != true && $0.listedInLibrary && $0.steamAppID == nil && $0.epicAppName == nil && $0.gogProductID == nil && $0.itchGameID == nil && $0.eaOfferID == nil && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) }
+        let visible = model.entries.filter { $0.desktop != true && $0.listedInLibrary && $0.steamAppID == nil && $0.epicAppName == nil && $0.gogProductID == nil && $0.itchGameID == nil && $0.eaOfferID == nil && $0.amazonProductID == nil && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) }
         if sort == "added" { return visible.reversed() }
         return visible.sorted {
             if sort == "played", $0.lastPlayed != $1.lastPlayed { return ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
@@ -3823,6 +3865,9 @@ struct LibraryView: View {
             if EALibrary.enabled, settingsShow("EA", "EA app", "Origin", "sign in", "account") {
                 EASettingsSection(open: { settingsSheet = $0 })
             }
+            if AmazonLibrary.enabled, settingsShow("Amazon", "Amazon Games", "Prime Gaming", "Prime", "sign in", "account") {
+                AmazonSettingsSection(open: { settingsSheet = $0 })
+            }
             if settingsShow(".NET", "Mono", "Wine Mono", "framework", "download") { WineMonoSettingsSection() }
             if VCRedistModel.enabled, settingsShow("Visual C++", "C++", "runtime", "redist", "vcredist", "download") { VCRedistSettingsSection() }
             if settingsShow("Gecko", "Wine Gecko", "web", "HTML", "Internet Explorer", "download") { WineGeckoSettingsSection() }
@@ -3886,6 +3931,7 @@ struct LibraryView: View {
             case .steamSignIn: SteamSignInView()
             case .gogSignIn: GOGSignInView()
             case .epicSignIn: EpicSignInView()
+            case .amazonSignIn: AmazonSignInView()
             case .eaSignIn: EASignInView()
             case .dock: MadeiraDockView(start: startDock)
             case .steamFriends: SteamFriendsView()
@@ -3948,7 +3994,7 @@ struct LibraryView: View {
                     }
                 } else if !tab.shows(.other) {
                     EmptyView()
-                } else if model.entries.filter({ $0.desktop != true && $0.listedInLibrary && $0.steamAppID == nil && $0.epicAppName == nil && $0.gogProductID == nil && $0.itchGameID == nil && $0.eaOfferID == nil }).isEmpty {
+                } else if model.entries.filter({ $0.desktop != true && $0.listedInLibrary && $0.steamAppID == nil && $0.epicAppName == nil && $0.gogProductID == nil && $0.itchGameID == nil && $0.eaOfferID == nil && $0.amazonProductID == nil }).isEmpty {
                     ContentUnavailableView("Make yourself at home", systemImage: "gamecontroller", description: Text("Copy a game's folder into EmuPC › wine › drive_c with the Files app, then tap + and choose its .exe."))
                 } else {
                     cells(entries, width: viewport.size.width)
@@ -3971,6 +4017,10 @@ struct LibraryView: View {
                 // Game details page, the others their download sheet.
                 if EALibrary.enabled && tab.shows(.ea) {
                     EAGamesSection(search: search, layout: layout, width: viewport.size.width, open: { selected = $0 })
+                }
+                // The account's Amazon Games games (AmazonGames.swift), the same way.
+                if AmazonLibrary.enabled && tab.shows(.amazon) {
+                    AmazonGamesSection(search: search, layout: layout, width: viewport.size.width, open: { selected = $0 })
                 }
                 }
             }
@@ -4373,6 +4423,15 @@ struct LibraryDetail: View {
             }
             if EpicLibrary.shared.installed[app] == nil {
                 error = L("Epic Games no longer lists this game as installed. Install it again from the Epic Games section."); return
+            }
+        }
+        // An Amazon game starts once its files are complete (AmazonLibrary).
+        if let product = entry.amazonProductID {
+            if AmazonLibrary.shared.downloads[product] != nil {
+                error = L("This game's download has not finished. Resume it and wait for it to complete before playing."); return
+            }
+            if AmazonLibrary.shared.installed[product] == nil {
+                error = "This Amazon game is no longer installed. Install it again from the Amazon Games section."; return
             }
         }
         if let appID = entry.steamAppID {
@@ -4891,6 +4950,9 @@ struct LibraryDetail: View {
                 if entry.eaOfferID != nil {
                     EAEntrySection(entry: $entry) { leaving = true; dismiss() }
                 }
+                if entry.amazonProductID != nil {
+                    AmazonEntrySection(entry: $entry) { leaving = true; dismiss() }
+                }
                 Section {
                     FPSChoice(mode: $entry.fpsMode)
                     Toggle("Performance overlay", isOn: $entry.performance)
@@ -4909,6 +4971,8 @@ struct LibraryDetail: View {
                         }
                     }
                 }
+                // EmuPC: how the game runs for other players, and Report how it runs (GameReports.swift).
+                if entry.desktop != true { GameReportsSection(entry: entry) }
                 // EmuPC: setups other players shared for this game (CommunitySetups.swift).
                 if entry.desktop != true {
                     CommunitySetupsSection(entry: entry) { shared in readSetup { try GameSetup(text: shared.setup) } }
@@ -5421,7 +5485,7 @@ struct MadeiraCredit: View {
 /// MADEIRA_RUNTIME_SETTINGS=0 hides this section.
 /// A sheet opened from Settings; LibraryView presents it from the Form itself.
 enum SettingsSheet: String, Identifiable {
-    case allSettings, steamSignIn, gogSignIn, epicSignIn, eaSignIn, dock, steamFriends
+    case allSettings, steamSignIn, gogSignIn, epicSignIn, eaSignIn, amazonSignIn, dock, steamFriends
     var id: String { rawValue }
 }
 

@@ -2262,6 +2262,7 @@ struct ContentView: View {
             case .steamSignIn: SteamSignInView()
             case .gogSignIn: GOGSignInView()
             case .epicSignIn: EpicSignInView()
+            case .amazonSignIn: AmazonSignInView()
             case .eaSignIn: EASignInView()
             case .dock: MadeiraDockView { startDock($0, compactPool: $1) }
             case .allSettings: AllSettingsView()
@@ -2725,9 +2726,23 @@ struct ContentView: View {
     /// (EpicLibrary.launchArguments), for this launch only. An EA game first gets its
     /// licence, the EA app's environment and Madeira's stand-in for the EA app's local
     /// service (EALibrary.prepareLaunch); every other launch starts without that environment.
-    private func startLibraryEntry(_ entry: LibraryEntry, epicReady: Bool = false, eaReady: Bool = false) {
+    private func startLibraryEntry(_ entry: LibraryEntry, epicReady: Bool = false, eaReady: Bool = false, amazonReady: Bool = false) {
         guard !EpicCloud.shared.isBusy else {
             library.error = "Wait for Epic Cloud save sync to finish before starting a game."
+            return
+        }
+        // An Amazon game: the Amazon Games app's environment (and, once, its SDK) first.
+        if entry.amazonProductID == nil { AmazonLibrary.clearEnvironment() }
+        if let product = entry.amazonProductID, !amazonReady {
+            Task { @MainActor in
+                do {
+                    try await AmazonLibrary.shared.prepareLaunch(entry)
+                    startLibraryEntry(entry, epicReady: epicReady, eaReady: eaReady, amazonReady: true)
+                } catch {
+                    LogStore.shared.log("[amazon-launch] id=\(product) not started: \(error.localizedDescription)", level: .error)
+                    library.error = "This Amazon game could not be prepared: \(error.localizedDescription)"
+                }
+            }
             return
         }
         if entry.eaOfferID == nil { EALibrary.clearEnvironment() }
@@ -2735,7 +2750,7 @@ struct ContentView: View {
             Task { @MainActor in
                 do {
                     try await EALibrary.shared.prepareLaunch(entry)
-                    startLibraryEntry(entry, epicReady: epicReady, eaReady: true)
+                    startLibraryEntry(entry, epicReady: epicReady, eaReady: true, amazonReady: amazonReady)
                 } catch {
                     LogStore.shared.log("[ea-launch] offer=\(offer) not started: \(error.localizedDescription)", level: .error)
                     library.error = "This EA game could not be prepared: \(error.localizedDescription)"
@@ -2748,7 +2763,7 @@ struct ContentView: View {
                 do {
                     let arguments = try await EpicLibrary.shared.launchArguments(appName: app)
                     LibraryEntry.setTransientArguments(arguments, for: entry.id)
-                    startLibraryEntry(entry, epicReady: true)
+                    startLibraryEntry(entry, epicReady: true, amazonReady: amazonReady)
                 } catch {
                     LogStore.shared.log("[epic-launch] app=\(app) not started: no sign-in arguments", level: .error)
                     library.error = "This Epic game could not get its sign-in from Epic: \(error.localizedDescription)"
@@ -2857,6 +2872,7 @@ struct ContentView: View {
         SteamOwnedLibrary.shared.sessionChanged(active: true)
         GOGLibrary.shared.sessionChanged(active: true)
         ItchLibrary.shared.sessionChanged(active: true)
+        AmazonLibrary.shared.sessionChanged(active: true)
         EpicLibrary.shared.sessionChanged(active: true)
         EALibrary.shared.sessionChanged(active: true)
         /* ml1095: one config file. Written once from any legacy madeira-*.txt. */

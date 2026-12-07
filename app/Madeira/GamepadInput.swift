@@ -100,6 +100,15 @@ final class GamepadInput: @unchecked Sendable {
         let mode = Self.configuredPadMode()
         let output = Self.configuredPadOutput()
         unsetenv("MADEIRA_HIDPAD"); unsetenv("MADEIRA_HIDPAD_NAME")
+        /* SDL games (SDL2 2.0.14+ and SDL3; Hades, #3): with SDL's raw input backend on, its
+         * default, SDL's XInput backend returns early and leaves Xbox-type pads to raw input
+         * (SDL_xinputjoystick.c "if (RAWINPUT_IsEnabled()) return"), and its Windows.Gaming.Input
+         * backend skips them too. Host pads have no raw input device, so such a game saw no
+         * controller. Off, SDL reads them through XInput; HID-mode pads still go through SDL's
+         * HIDAPI. Set every session before the config lines, so env.SDL_JOYSTICK_RAWINPUT = 1
+         * in madeira.cfg or a game's config turns raw input back on. Wine passes SDL_* through. */
+        setenv("SDL_JOYSTICK_RAWINPUT", "0", 1)
+        LogStore.shared.log("[sdl-pad] SDL_JOYSTICK_RAWINPUT=0 (SDL games read pads through XInput)")
         reserveRemoteSlots(RemotePadServer.shared.running)
         // An earlier session in this app run may have taken player 1 off XInput.
         queue.async { [self] in hidActive = false; hidKeepsXInput = false }

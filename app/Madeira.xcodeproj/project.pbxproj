@@ -55,6 +55,11 @@
 		A1000711 /* WineMono.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000711 /* WineMono.swift */; };
 		A1007D03 /* WineGecko.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2007D03 /* WineGecko.swift */; };
 		A1000E01 /* EpicLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000E01 /* EpicLibrary.swift */; };
+		A1000AA5 /* GameReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA5 /* GameReports.swift */; };
+		A1000AA1 /* AmazonLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA1 /* AmazonLibrary.swift */; };
+		A1000AA2 /* AmazonGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA2 /* AmazonGames.swift */; };
+		A1000AA3 /* SwiftAmazon/AmazonAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA3 /* AmazonAPI.swift */; };
+		A1000AA4 /* SwiftAmazon/AmazonDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA4 /* AmazonDownloader.swift */; };
 		A1000E02 /* EpicGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000E02 /* EpicGames.swift */; };
 		A1000E03 /* SwiftEpic/EpicAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000E03 /* EpicAPI.swift */; };
 		A1000E04 /* SwiftEpic/EpicFormats.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000E04 /* EpicFormats.swift */; };
@@ -364,6 +369,11 @@
 		A2000711 /* WineMono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WineMono.swift"; sourceTree = "<group>"; };
 		A2007D03 /* WineGecko.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WineGecko.swift"; sourceTree = "<group>"; };
 		A2000E01 /* EpicLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EpicLibrary.swift"; sourceTree = "<group>"; };
+		A2000AA5 /* GameReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameReports.swift"; sourceTree = "<group>"; };
+		A2000AA1 /* AmazonLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AmazonLibrary.swift"; sourceTree = "<group>"; };
+		A2000AA2 /* AmazonGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AmazonGames.swift"; sourceTree = "<group>"; };
+		A2000AA3 /* AmazonAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftAmazon/AmazonAPI.swift"; sourceTree = "<group>"; };
+		A2000AA4 /* AmazonDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftAmazon/AmazonDownloader.swift"; sourceTree = "<group>"; };
 		A2000E02 /* EpicGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EpicGames.swift"; sourceTree = "<group>"; };
 		A2000E03 /* EpicAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftEpic/EpicAPI.swift"; sourceTree = "<group>"; };
 		A2000E04 /* EpicFormats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftEpic/EpicFormats.swift"; sourceTree = "<group>"; };
@@ -721,6 +731,11 @@
 				A2000711 /* WineMono.swift */,
 				A2007D03 /* WineGecko.swift */,
 				A2000E01 /* EpicLibrary.swift */,
+				A2000AA5 /* GameReports.swift */,
+				A2000AA1 /* AmazonLibrary.swift */,
+				A2000AA2 /* AmazonGames.swift */,
+				A2000AA3 /* AmazonAPI.swift */,
+				A2000AA4 /* AmazonDownloader.swift */,
 				A2000E02 /* EpicGames.swift */,
 				A2000E03 /* EpicAPI.swift */,
 				A2000E04 /* EpicFormats.swift */,
@@ -1220,6 +1235,11 @@
 				A1000711 /* WineMono.swift in Sources */,
 				A1007D03 /* WineGecko.swift in Sources */,
 				A1000E01 /* EpicLibrary.swift in Sources */,
+				A1000AA5 /* GameReports.swift in Sources */,
+				A1000AA1 /* AmazonLibrary.swift in Sources */,
+				A1000AA2 /* AmazonGames.swift in Sources */,
+				A1000AA3 /* SwiftAmazon/AmazonAPI.swift in Sources */,
+				A1000AA4 /* SwiftAmazon/AmazonDownloader.swift in Sources */,
 				A1000E02 /* EpicGames.swift in Sources */,
 				A1000E03 /* SwiftEpic/EpicAPI.swift in Sources */,
 				A1000E04 /* SwiftEpic/EpicFormats.swift in Sources */,
