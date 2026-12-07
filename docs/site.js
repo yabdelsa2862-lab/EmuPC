@@ -88,3 +88,14 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
     setTimeout(function () { b.textContent = 'Copy'; }, 1500);
   });
 });
+
+// Sections rise in as they scroll into view (Apple-style); off with reduced motion.
+(function () {
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var items = document.querySelectorAll('main section .wrap > *, .cta');
+  document.documentElement.classList.add('js');
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  items.forEach(function (n) { n.classList.add('reveal'); io.observe(n); });
+})();
