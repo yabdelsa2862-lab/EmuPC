@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.0.8",
+          "date": "2026-12-07T21:33:01Z",
+          "localizedDescription": "New in 2.0.8\n\n• Amazon Games (Prime Gaming): sign in with your Amazon account in Settings › Amazon Games, then download, update, repair and start your Amazon games, including Prime Gaming claims. EmuPC gives each game what the Amazon Games app normally would, so there's no Amazon launcher to install. This is new: if a game doesn't download or start, please open an issue with the log.\n• Controllers in SDL games (such as Hades): SDL2 and SDL3 games now see your controller. SDL's raw-input mode was skipping EmuPC's pads (#3). If a game needs the old behaviour, add env.SDL_JOYSTICK_RAWINPUT = 1 to its settings.\n• Player reports: a game's details page shows how it runs for other players. Report how it runs opens a short GitHub form with the game, your result, your device model, RAM and iOS version, and EmuPC's version filled in. You check it and submit it. Reports show on the Games page.\n\nInstall it over your current EmuPC to keep your games and settings. AltStore and SideStore users get it from the EmuPC source.\n\nSHA-256: 81d9a1d773633b56d279891acae3a1148862e7485694fae9d4d0fdc212a56b18",
+          "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.8/EmuPC-2.0.8.ipa",
+          "size": 180713213,
+          "minOSVersion": "17.0",
+          "sha256": "81d9a1d773633b56d279891acae3a1148862e7485694fae9d4d0fdc212a56b18"
+        },
+        {
           "version": "2.0.7",
           "date": "2026-12-06T03:04:52Z",
           "localizedDescription": "32-bit controller fix and Steam Families labels.\n\nNew\n• Steam Families labels in Download games: games lent by a family member show a Family badge on their card, and their page explains Steam's family rules (one person plays a shared game at a time).\n\nFixed\n• Controllers missing in 32-bit XInput1_4 games such as Hades (#3): rebuilt the 32-bit XInput DLLs (xinput1_4.dll, xinput1_1.dll, xinput1_2.dll, xinputuap.dll) and arm64ec xinputuap.dll with EmuPC's iOS controller bridge. 32-bit games that load XInput1_4.dll now detect controllers out of the box without needing a WINEDLLOVERRIDES config line.\n\nAlready on an earlier EmuPC 2.0 build? Install 2.0.7 over it, or update from the AltStore / SideStore source (https://yabdelsa2862-lab.github.io/EmuPC/source.json). Your games, saves and settings stay.\n\nSHA-256 (EmuPC-2.0.7.ipa): 547d4b11c566876ddcfc3496ec7b32bec2b9f64dbd90ee3077d1a3bdf7e5ecbe",
