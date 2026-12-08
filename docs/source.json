@@ -30,6 +30,15 @@
       ],
       "versions": [
         {
+          "version": "2.0.9",
+          "date": "2026-12-08T04:19:51Z",
+          "localizedDescription": "New in 2.0.9\n\n• Mods: a new Mods tab finds mods for the games in your library on Thunderstore, the Hollow Knight community's mod list and Steam Workshop. Get adds a mod and everything it needs, such as BepInEx. Turn mods on and off or remove them, and the game's own files come back. Adult and outdated mods are hidden, and Hollow Knight files are checked against the list's checksums.\n• Your own mod files: add a .zip, .7z, .dll or folder to any game (Game details › Mods, or the Mods tab). EmuPC puts it in the right folder and keeps any file it replaces.\n• Play with friends: import a profile code from r2modman or the Thunderstore Mod Manager (Export profile as code) to get the same mods, versions and settings as your friend.\n• With a controller: Mods is on the Home row, in the Xbox button menu and on each game's page. A gets or turns a mod on/off, X removes it (or pastes a copied friend's code on Get mods), Y changes the sort.\n\nMods are new: if one doesn't load in a game, please open an issue with the game, the mod and the log. Keep mods out of online games with anti-cheat.\n\nInstall it over your current EmuPC to keep your games and settings. AltStore and SideStore users get it from the EmuPC source.\n\nSHA-256: d714dce1612840754f8cfc60d734a92035639f859edf5f52d71f52a6347e9650",
+          "downloadURL": "https://github.com/yabdelsa2862-lab/EmuPC/releases/download/v2.0.9/EmuPC-2.0.9.ipa",
+          "size": 181372560,
+          "minOSVersion": "17.0",
+          "sha256": "d714dce1612840754f8cfc60d734a92035639f859edf5f52d71f52a6347e9650"
+        },
+        {
           "version": "2.0.8",
           "date": "2026-12-07T21:33:01Z",
           "localizedDescription": "New in 2.0.8\n\n• Amazon Games (Prime Gaming): sign in with your Amazon account in Settings › Amazon Games, then download, update, repair and start your Amazon games, including Prime Gaming claims. EmuPC gives each game what the Amazon Games app normally would, so there's no Amazon launcher to install. This is new: if a game doesn't download or start, please open an issue with the log.\n• Controllers in SDL games (such as Hades): SDL2 and SDL3 games now see your controller. SDL's raw-input mode was skipping EmuPC's pads (#3). If a game needs the old behaviour, add env.SDL_JOYSTICK_RAWINPUT = 1 to its settings.\n• Player reports: a game's details page shows how it runs for other players. Report how it runs opens a short GitHub form with the game, your result, your device model, RAM and iOS version, and EmuPC's version filled in. You check it and submit it. Reports show on the Games page.\n\nInstall it over your current EmuPC to keep your games and settings. AltStore and SideStore users get it from the EmuPC source.\n\nSHA-256: 81d9a1d773633b56d279891acae3a1148862e7485694fae9d4d0fdc212a56b18",
