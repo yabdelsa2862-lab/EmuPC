@@ -153,6 +153,11 @@ struct ControllerHome: View {
     @AppStorage("madeiraShowTabs") private var showTabs = false
     /// The game page's Delete game, waiting for A (delete) or B (keep).
     @State private var confirmDelete: LibraryEntry?
+    /// EmuPC: Mods (ControllerMods.swift), from the home's Mods tile or a game's page.
+    @State private var modsOpen = false
+    @State private var modsStart: LibraryEntry?
+    /// The game Mods starts on (the one focused on Home when opened from the guide).
+    @State private var modsSelect: UUID?
     @ObservedObject private var pads = RemotePadServer.shared
     @ObservedObject private var display = ExternalDisplay.shared
     @AppStorage(InterfaceMode.key) private var interface = InterfaceMode.automatic.rawValue
@@ -232,7 +237,8 @@ struct ControllerHome: View {
 
     private static let storeTileID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     private static let settingsTileID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-    private var homeShelfIDs: [UUID] { games.map(\.id) + phone.sorted.map(\.id) + [Self.storeTileID, Self.settingsTileID] }
+    private static let modsTileID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+    private var homeShelfIDs: [UUID] { games.map(\.id) + phone.sorted.map(\.id) + [Self.storeTileID, Self.modsTileID, Self.settingsTileID] }
     private var currentPhone: PhoneGame? { phone.games.first { $0.id == focusedHomeID } }
     private var focusedHomeID: UUID { focused ?? homeShelfIDs.first ?? Self.storeTileID }
     private var current: LibraryEntry? { games.first { $0.id == focusedHomeID } }
@@ -352,6 +358,12 @@ struct ControllerHome: View {
                 }
                 if let item = downloadPage {
                     downloadDetail(item).transition(.opacity)
+                }
+                if modsOpen {
+                    ControllerModsView(start: modsStart, select: modsSelect, side: side) {
+                        withAnimation(.easeInOut(duration: 0.2)) { modsOpen = false }
+                    }
+                    .transition(.opacity).zIndex(4)
                 }
                 if guide { guidePanel.zIndex(6) }
                 if profilePage { ProfilePage { profilePage = false }.transition(.opacity).zIndex(7) }
@@ -575,6 +587,9 @@ struct ControllerHome: View {
             if id == AnyHashable(Self.storeTileID) {
                 homeAppTile(title: "Store", subtitle: "Steam · GOG · Epic", symbol: "bag.fill",
                             colors: [theme.accent.color.opacity(0.65), Color(red: 0.08, green: 0.16, blue: 0.34)])
+            } else if id == AnyHashable(Self.modsTileID) {
+                homeAppTile(title: "Mods", subtitle: "Thunderstore · Workshop", symbol: "puzzlepiece.extension.fill",
+                            colors: [Color(red: 0.55, green: 0.32, blue: 0.95).opacity(0.75), Color(red: 0.16, green: 0.08, blue: 0.32)])
             } else if id == AnyHashable(Self.settingsTileID) {
                 homeAppTile(title: "Settings", subtitle: "Controls · Theme · System", symbol: "gearshape.fill",
                             colors: [Color(red: 0.24, green: 0.27, blue: 0.34), Color(red: 0.09, green: 0.1, blue: 0.14)])
@@ -672,6 +687,20 @@ struct ControllerHome: View {
                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .homeGlass()
+            } else if focusedHomeID == Self.modsTileID {
+                Text("Mods").font(.title2.weight(.heavy))
+                    .foregroundStyle(.white).shadow(color: .black.opacity(0.65), radius: 10)
+                HStack(spacing: 8) {
+                    Text("APP").font(.caption2.weight(.heavy)).kerning(1)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9).padding(.vertical, 3)
+                        .background(Color.purple.opacity(0.38), in: Capsule())
+                        .overlay(Capsule().stroke(Color.purple.opacity(0.75), lineWidth: 1))
+                    Text("Get and switch mods for your games")
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .homeGlass()
             } else {
                 Text("Settings").font(.title2.weight(.heavy))
                     .foregroundStyle(.white).shadow(color: .black.opacity(0.65), radius: 10)
@@ -702,6 +731,10 @@ struct ControllerHome: View {
             UISound.shared.play(.select)
             storeInSidebar = false
             withAnimation(.easeInOut(duration: 0.2)) { section = .download }
+        } else if focusedHomeID == Self.modsTileID {
+            UISound.shared.play(.select)
+            modsSelect = nil
+            openMods(nil)
         } else if focusedHomeID == Self.settingsTileID {
             UISound.shared.play(.select)
             inOptions = false
@@ -964,8 +997,24 @@ struct ControllerHome: View {
                 update { UnrealFix.toggle(&$0) }
             },
         ] : []) + [
+            Row(title: "Mods", value: modsValue(entry)) { _ in
+                // A Steam game shown without a saved entry gets one, so its mods keep a home.
+                if !model.entries.contains(where: { $0.id == entry.id }) { model.save(entry) }
+                page = nil
+                openMods(entry)
+            },
             Row(title: "Delete game", value: nil) { _ in confirmDelete = entry },
         ]
+    }
+
+    private func modsValue(_ entry: LibraryEntry) -> String {
+        let mods = ModLibrary.shared.mods(entry)
+        return mods.isEmpty ? "None" : "\(mods.filter(\.enabled).count) on"
+    }
+
+    private func openMods(_ entry: LibraryEntry?) {
+        modsStart = entry
+        withAnimation(.easeInOut(duration: 0.2)) { modsOpen = true }
     }
 
     /// EmuPC: games EmuPC can run through Direct3D or OpenGL (GOGLaunchOverride).
@@ -1761,6 +1810,12 @@ struct ControllerHome: View {
         [GuideItem(title: "Profile", symbol: "person.crop.circle.fill") { profilePage = true },
          GuideItem(title: "Home", symbol: "house.fill") { section = .games; page = nil; downloadPage = nil },
          GuideItem(title: "Store", symbol: "bag.fill") { section = .download; page = nil; downloadPage = nil },
+         // EmuPC: Mods, for the game that's focused on Home (or every game).
+         GuideItem(title: "Mods", symbol: "puzzlepiece.extension.fill") {
+             page = nil; downloadPage = nil
+             modsSelect = section == .games ? current?.id : nil
+             openMods(nil)
+         },
          GuideItem(title: "Steam Friends & invites", symbol: "person.2.fill") { steamFriendsPage = true },
          GuideItem(title: "Settings", symbol: "gearshape.fill") { section = .settings; page = nil; downloadPage = nil },
          GuideItem(title: "Music", symbol: "music.note", music: true) { MusicNow.shared.toggle() },
@@ -1857,6 +1912,8 @@ struct ControllerHome: View {
         if controllerTest { return }
         // The layout editor has the pad while it is open (B closes it).
         if layoutEditor.open { layoutEditor.command(command); return }
+        // Mods reads the pad itself while it is open (ControllerMods.swift).
+        if modsOpen { return }
         if command == "guide" {
             pendingLibrary = nil
             UISound.shared.play(guide ? .back : .select)

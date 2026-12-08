@@ -56,6 +56,10 @@
 		A1007D03 /* WineGecko.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2007D03 /* WineGecko.swift */; };
 		A1000E01 /* EpicLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000E01 /* EpicLibrary.swift */; };
 		A1000AA5 /* GameReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA5 /* GameReports.swift */; };
+		A1000AA6 /* GameMods.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA6 /* GameMods.swift */; };
+		A1000AA8 /* ModsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA8 /* ModsTab.swift */; };
+		A1000AA9 /* ControllerMods.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA9 /* ControllerMods.swift */; };
+		A1000AA7 /* ModCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA7 /* ModCatalog.swift */; };
 		A1000AA1 /* AmazonLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA1 /* AmazonLibrary.swift */; };
 		A1000AA2 /* AmazonGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA2 /* AmazonGames.swift */; };
 		A1000AA3 /* SwiftAmazon/AmazonAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000AA3 /* AmazonAPI.swift */; };
@@ -370,6 +374,10 @@
 		A2007D03 /* WineGecko.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WineGecko.swift"; sourceTree = "<group>"; };
 		A2000E01 /* EpicLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EpicLibrary.swift"; sourceTree = "<group>"; };
 		A2000AA5 /* GameReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameReports.swift"; sourceTree = "<group>"; };
+		A2000AA6 /* GameMods.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameMods.swift"; sourceTree = "<group>"; };
+		A2000AA8 /* ModsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModsTab.swift"; sourceTree = "<group>"; };
+		A2000AA9 /* ControllerMods.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ControllerMods.swift"; sourceTree = "<group>"; };
+		A2000AA7 /* ModCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModCatalog.swift"; sourceTree = "<group>"; };
 		A2000AA1 /* AmazonLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AmazonLibrary.swift"; sourceTree = "<group>"; };
 		A2000AA2 /* AmazonGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AmazonGames.swift"; sourceTree = "<group>"; };
 		A2000AA3 /* AmazonAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftAmazon/AmazonAPI.swift"; sourceTree = "<group>"; };
@@ -732,6 +740,10 @@
 				A2007D03 /* WineGecko.swift */,
 				A2000E01 /* EpicLibrary.swift */,
 				A2000AA5 /* GameReports.swift */,
+				A2000AA6 /* GameMods.swift */,
+				A2000AA8 /* ModsTab.swift */,
+				A2000AA9 /* ControllerMods.swift */,
+				A2000AA7 /* ModCatalog.swift */,
 				A2000AA1 /* AmazonLibrary.swift */,
 				A2000AA2 /* AmazonGames.swift */,
 				A2000AA3 /* AmazonAPI.swift */,
@@ -1236,6 +1248,10 @@
 				A1007D03 /* WineGecko.swift in Sources */,
 				A1000E01 /* EpicLibrary.swift in Sources */,
 				A1000AA5 /* GameReports.swift in Sources */,
+				A1000AA6 /* GameMods.swift in Sources */,
+				A1000AA8 /* ModsTab.swift in Sources */,
+				A1000AA9 /* ControllerMods.swift in Sources */,
+				A1000AA7 /* ModCatalog.swift in Sources */,
 				A1000AA1 /* AmazonLibrary.swift in Sources */,
 				A1000AA2 /* AmazonGames.swift in Sources */,
 				A1000AA3 /* SwiftAmazon/AmazonAPI.swift in Sources */,

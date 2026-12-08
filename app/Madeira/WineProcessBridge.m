@@ -1970,6 +1970,18 @@ static void *wine_process_thread(void *arg) {
              * rebuild. Lines starting with # are comments. Logged, so a run's log
              * always says what it ran with. */
             {
+                /* EmuPC mods (GameMods.swift): undo the last launch's mod overrides first, so
+                 * they never pile up when one app run starts several games. */
+                static char g_mods_base[1024], g_mods_done[2048];
+                static int g_mods_had_base;
+                if (g_mods_done[0]) {
+                    const char *now = getenv("WINEDLLOVERRIDES");
+                    if (now && !strcmp(now, g_mods_done)) {
+                        if (g_mods_had_base) setenv("WINEDLLOVERRIDES", g_mods_base, 1);
+                        else unsetenv("WINEDLLOVERRIDES");
+                    }
+                    g_mods_done[0] = 0;
+                }
                 /* ml1095: "env.NAME = value" lines of madeira.cfg; the legacy
                  * madeira-env.txt (KEY=VALUE lines) only when madeira.cfg is absent. */
                 NSString *text = nil;
@@ -2063,6 +2075,21 @@ static void *wine_process_thread(void *arg) {
                     setenv(k.UTF8String, v.UTF8String, 1);
                     LOG("game config env: %{public}s=%{public}s", k.UTF8String, v.UTF8String);
                     fprintf(stderr, "[madeira-env] game %s=%s\n", k.UTF8String, v.UTF8String);
+                }
+                /* EmuPC mods (GameMods.swift): DLL overrides the game's turned-on mods need
+                 * (a BepInEx loader is winhttp.dll beside the game: winhttp=n,b), after the
+                 * config's own WINEDLLOVERRIDES, which they extend. */
+                {
+                    const char *mods = getenv("MADEIRA_MOD_DLLOVERRIDES");
+                    if (mods && *mods) {
+                        const char *cur = getenv("WINEDLLOVERRIDES");
+                        g_mods_had_base = cur != NULL;
+                        snprintf(g_mods_base, sizeof g_mods_base, "%s", cur ? cur : "");
+                        if (cur && *cur) snprintf(g_mods_done, sizeof g_mods_done, "%s;%s", cur, mods);
+                        else snprintf(g_mods_done, sizeof g_mods_done, "%s", mods);
+                        setenv("WINEDLLOVERRIDES", g_mods_done, 1);
+                        fprintf(stderr, "[mods] WINEDLLOVERRIDES=%s\n", g_mods_done);
+                    }
                 }
                 /* Japanese locale (madeira_japanese_prefix above): Wine's system and user
                  * locale ja-JP (ANSI/OEM code page 932) and the extra code page tables. A

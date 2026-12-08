@@ -2867,6 +2867,9 @@ struct ContentView: View {
             if profile != nil { LibraryModel.shared.launchFailed() }
             return
         }
+        // EmuPC mods: turned-on mods back in place after an update, and their DLL overrides
+        // (none for a run without a library entry).
+        if let profile { GameMods.prepareLaunch(profile) } else { unsetenv("MADEIRA_MOD_DLLOVERRIDES") }
         // Steam downloads wait for the session, and the app's own Steam connection closes
         // before Valve's client signs in with the same account (SteamOwnedLibrary).
         SteamOwnedLibrary.shared.sessionChanged(active: true)

@@ -76,6 +76,11 @@ other people find it.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.0.9
+
+- **Mods:** a new Mods tab (and Mods on the controller home and in the Xbox button menu) finds mods for your games on Thunderstore, the Hollow Knight community's mod list and Steam Workshop. **Get** adds a mod and everything it needs, such as BepInEx; turn mods on and off or remove them, and the game's own files come back. You can also add a .zip, .7z, .dll or folder yourself (#3).
+- **Play with friends:** import a profile code from r2modman or the Thunderstore Mod Manager to get the same mods, versions and settings as your friend.
+
 ## New in 2.0.8
 
 - **Amazon Games (Prime Gaming):** sign in with your Amazon account, see your games, and download, update, repair and start them. EmuPC gives each game what the Amazon Games app normally would, so there is no Amazon launcher to install.

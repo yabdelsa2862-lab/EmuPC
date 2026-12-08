@@ -3547,6 +3547,8 @@ struct LibraryView: View {
     @State private var settingsSearch = ""
     /// The Download games tab's search text.
     @State private var downloadSearch = ""
+    /// EmuPC: the Mods tab's search (ModsTab.swift).
+    @State private var modsSearch = ""
     @State private var focused: UUID?
     @ObservedObject private var controller = LibraryController.shared
     @ObservedObject private var input = InputSettings.shared
@@ -3630,6 +3632,11 @@ struct LibraryView: View {
                 .tabItem { Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Download games") }
                 .toolbar(CompactTabs.on ? .hidden : .automatic, for: .tabBar)
                 .tag(2)
+            // EmuPC: mods for the library's games (ModsTab.swift).
+            ModsTabView(search: modsSearch)
+                .tabItem { Image(systemName: "puzzlepiece.extension.fill").accessibilityLabel("Mods") }
+                .toolbar(CompactTabs.on ? .hidden : .automatic, for: .tabBar)
+                .tag(3)
             settingsTab
                 .tabItem { Image(systemName: "gearshape.fill").accessibilityLabel("Settings") }
                 .toolbar(CompactTabs.on ? .hidden : .automatic, for: .tabBar)
@@ -3662,8 +3669,8 @@ struct LibraryView: View {
         .onAppear { CompactTabs.installTouchLog() }
         // The system search field (Liquid Glass on iOS 26) in the title's place, left
         // of the library's buttons, on both tabs; each tab keeps its own text.
-        .background(LibraryNavSearch(text: tab == 0 ? $search : tab == 2 ? $downloadSearch : $settingsSearch,
-                                     placeholder: tab == 0 ? L("Search your library") : tab == 2 ? L("Search games to download") : L("Search settings"))
+        .background(LibraryNavSearch(text: tab == 0 ? $search : tab == 2 ? $downloadSearch : tab == 3 ? $modsSearch : $settingsSearch,
+                                     placeholder: tab == 0 ? L("Search your library") : tab == 2 ? L("Search games to download") : tab == 3 ? "Search your games" : L("Search settings"))
             .frame(width: 0, height: 0))
         // Each tab is hosted by the tab bar controller, so a toolbar set inside a tab
         // would not reach the navigation bar: the library's lives here.
@@ -4468,6 +4475,8 @@ struct LibraryDetail: View {
     /// The pages the details page links to (iOS Settings style), each with its own Form.
     enum Page: Hashable {
         case display, controls, launch, compatibility, steam, cloud, achievements, gog, itch, library, iniFiles, advanced
+        /// EmuPC: the game's mods (GameMods.swift).
+        case mods
         var title: String {
             switch self {
             case .display: return "Display"
@@ -4482,6 +4491,7 @@ struct LibraryDetail: View {
             case .achievements: return "Achievements"
             case .library: return "Library details"
             case .iniFiles: return "Settings files"
+            case .mods: return "Mods"
             case .advanced: return "Advanced"
             }
         }
@@ -4499,6 +4509,7 @@ struct LibraryDetail: View {
             case .achievements: return "trophy"
             case .library: return "info.circle"
             case .iniFiles: return "doc.text"
+            case .mods: return "puzzlepiece.extension"
             case .advanced: return "wrench.and.screwdriver"
             }
         }
@@ -4514,7 +4525,7 @@ struct LibraryDetail: View {
             : (SteamOwnedLibrary.cloudEnabled ? [.steam, .cloud, .achievements] : [.steam, .achievements])
                 + (SteamOwnedLibrary.workshopEnabled && Self.showsWorkshop(entry.steamAppID) ? [.workshop] : [])
         let tuning: [Page] = launch ? [.display, .controls, .launch, .compatibility] : [.display, .controls, .compatibility]
-        let more: [Page] = entry.desktop == true ? [.advanced] : [.library, .iniFiles, .advanced]
+        let more: [Page] = entry.desktop == true ? [.advanced] : [.library, .mods, .iniFiles, .advanced]
         return [tuning, steam, more].filter { !$0.isEmpty }
     }
     /// Steam Workshop is offered unless Steam says the game has none
@@ -4534,6 +4545,10 @@ struct LibraryDetail: View {
         case .iniFiles:
             let count = GameIniFiles.files(entry.windowsPath).count
             return count == 0 ? nil : count == 1 ? "1 file" : "\(count) files"
+        case .mods:
+            let mods = GameMods.list(entry)
+            let on = mods.filter(\.enabled).count
+            return mods.isEmpty ? nil : "\(on) on"
         default: return nil
         }
     }
@@ -4556,6 +4571,7 @@ struct LibraryDetail: View {
             case .achievements: if let appID = entry.steamAppID { SteamAchievementsSection(appID: appID) }
             case .library: libraryPage
             case .iniFiles: GameIniFilesSection(windowsPath: entry.windowsPath, gameFolder: iniGameFolder)
+            case .mods: GameModsSection(entry: entry)
             case .advanced: advancedPage
             }
         }
@@ -7700,7 +7716,7 @@ struct CompactTabBar: View {
     let tab: Int
     let select: (Int) -> Void
     private let items: [(tag: Int, symbol: String, name: String)] = [
-        (0, "square.grid.2x2.fill", "Library"), (2, "arrow.down.circle.fill", "Download games"), (1, "gearshape.fill", "Settings")]
+        (0, "square.grid.2x2.fill", "Library"), (2, "arrow.down.circle.fill", "Download games"), (3, "puzzlepiece.extension.fill", "Mods"), (1, "gearshape.fill", "Settings")]
     var body: some View {
         HStack(spacing: 2) {
             ForEach(items, id: \.tag) { item in
