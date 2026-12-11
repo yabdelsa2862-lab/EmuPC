@@ -11,6 +11,7 @@ REPO = "yabdelsa2862-lab/EmuPC"
 SITE = "https://yabdelsa2862-lab.github.io/EmuPC"
 BUNDLE = "io.github.emupc.EmuPC"
 FIRST = (2, 0, 2)  # older releases used other bundle IDs and setups
+TINT = "#0A84FF"
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "source.json")
 
 
@@ -38,13 +39,61 @@ def plain(md):
     return md.strip()
 
 
+NEWS_SHOTS = ["home.jpg", "store.jpg", "game-card.jpg", "ets2-drive.jpg", "download.jpg", "quake2-action.jpg"]
+
+
+def highlights(md, n=3):
+    """The bold lead-ins of the release's bullet points, e.g. "Balatro and other LÖVE games"."""
+    bold = re.findall(r"^\s*[-*]\s*\*\*(.+?)\*\*", md or "", flags=re.M)
+    if bold:
+        return " · ".join(plain(b).rstrip(":.") for b in bold[:n])
+    first = next((l for l in plain(md).splitlines() if l.strip() and not l.startswith("EmuPC")), "")
+    return first[:180]
+
+
+def news_items(rels):
+    items = []
+    picked = [r for r in rels if not r["draft"] and "-" not in r["tag_name"]
+              and version_tuple(r["tag_name"]) >= FIRST]
+    picked.sort(key=lambda r: r["published_at"], reverse=True)
+    for i, r in enumerate(picked[:5]):
+        ver = r["tag_name"].lstrip("v")
+        beta = r["prerelease"]
+        item = {
+            "title": f"EmuPC {ver} beta: help test" if beta else f"EmuPC {ver} is out",
+            "identifier": f"release-{r['tag_name']}",
+            "caption": (("Beta, install the IPA from GitHub over your current EmuPC. " if beta else "")
+                        + highlights(r.get("body")))[:240],
+            "date": r["published_at"][:10],
+            "tintColor": "#FF9F0A" if beta else TINT,
+            "imageURL": f"{SITE}/screenshots/{NEWS_SHOTS[i % len(NEWS_SHOTS)]}",
+            "url": r["html_url"],
+            "notify": False,
+        }
+        if not beta:
+            item["appID"] = BUNDLE
+        items.append(item)
+    items.append({
+        "title": "New to EmuPC? Start here",
+        "identifier": "start-here",
+        "caption": "Install, turn on JIT, sign in to your stores and play. The setup guide walks you through it.",
+        "date": "2026-11-30",
+        "tintColor": TINT,
+        "imageURL": f"{SITE}/screenshots/guide.jpg",
+        "url": f"{SITE}/setup.html",
+        "notify": False,
+    })
+    return items
+
+
 def version_tuple(tag):
     nums = re.findall(r"\d+", tag.split("-")[0])
     return tuple(int(n) for n in nums[:3]) + (0,) * (3 - len(nums[:3]))
 
 
+ALL = releases()
 versions = []
-for rel in releases():
+for rel in ALL:
     if rel["draft"] or rel["prerelease"]:
         continue
     tag = rel["tag_name"]
@@ -78,7 +127,7 @@ source = {
     "iconURL": f"{SITE}/assets/icon.png",
     "headerURL": f"{SITE}/assets/banner.png",
     "website": SITE + "/",
-    "tintColor": "#0A84FF",
+    "tintColor": TINT,
     "featuredApps": [BUNDLE],
     "apps": [{
         "name": "EmuPC",
@@ -96,7 +145,7 @@ source = {
             "EmuPC needs JIT (StikDebug or the built-in helper). It is free and open source (GPL-3.0), "
             "built on Madeira by Will Faust, FEX-Emu, Wine and DXMT."),
         "iconURL": f"{SITE}/assets/icon.png",
-        "tintColor": "#0A84FF",
+        "tintColor": TINT,
         "category": "games",
         "screenshots": [f"{SITE}/screenshots/{s}" for s in shots],
         "versions": versions,
@@ -117,7 +166,7 @@ source = {
             },
         },
     }],
-    "news": [],
+    "news": news_items(ALL),
 }
 
 with open(OUT, "w") as f:

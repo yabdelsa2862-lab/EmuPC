@@ -120,5 +120,70 @@
       }
     }
   ],
-  "news": []
+  "news": [
+    {
+      "title": "EmuPC 2.0.10 beta: help test",
+      "identifier": "release-v2.0.10",
+      "caption": "Beta, install the IPA from GitHub over your current EmuPC. Balatro and other LÖVE games · Slay the Spire 2, Stardew Valley and other .NET games · \"Graphics card the game sees\"",
+      "date": "2026-12-11",
+      "tintColor": "#FF9F0A",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.10",
+      "notify": false
+    },
+    {
+      "title": "EmuPC 2.0.9 is out",
+      "identifier": "release-v2.0.9",
+      "caption": "Mods · Your own mod files · Play with friends",
+      "date": "2026-12-08",
+      "tintColor": "#0A84FF",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.9",
+      "notify": false,
+      "appID": "io.github.emupc.EmuPC"
+    },
+    {
+      "title": "EmuPC 2.0.8 is out",
+      "identifier": "release-v2.0.8",
+      "caption": "Amazon Games (Prime Gaming) · Controllers in SDL games (such as Hades) · Player reports",
+      "date": "2026-12-07",
+      "tintColor": "#0A84FF",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.8",
+      "notify": false,
+      "appID": "io.github.emupc.EmuPC"
+    },
+    {
+      "title": "EmuPC 2.0.7 is out",
+      "identifier": "release-v2.0.7",
+      "caption": "Steam Families labels · Controllers missing in 32-bit XInput1_4 games such as Hades (#3)",
+      "date": "2026-12-06",
+      "tintColor": "#0A84FF",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.7",
+      "notify": false,
+      "appID": "io.github.emupc.EmuPC"
+    },
+    {
+      "title": "EmuPC 2.0.6 is out",
+      "identifier": "release-v2.0.6",
+      "caption": "StikDebug showed as \"Not detected\" inside LiveContainer",
+      "date": "2026-12-04",
+      "tintColor": "#0A84FF",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.6",
+      "notify": false,
+      "appID": "io.github.emupc.EmuPC"
+    },
+    {
+      "title": "New to EmuPC? Start here",
+      "identifier": "start-here",
+      "caption": "Install, turn on JIT, sign in to your stores and play. The setup guide walks you through it.",
+      "date": "2026-11-30",
+      "tintColor": "#0A84FF",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/guide.jpg",
+      "url": "https://yabdelsa2862-lab.github.io/EmuPC/setup.html",
+      "notify": false
+    }
+  ]
 }
