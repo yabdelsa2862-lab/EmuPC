@@ -11,7 +11,7 @@ REPO = "yabdelsa2862-lab/EmuPC"
 SITE = "https://yabdelsa2862-lab.github.io/EmuPC"
 BUNDLE = "io.github.emupc.EmuPC"
 FIRST = (2, 0, 2)  # older releases used other bundle IDs and setups
-TINT = "#0A84FF"
+TINT = "#AF52DE"
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "source.json")
 
 
