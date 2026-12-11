@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/banner.png" alt="EmuPC: your PC games on iPhone and iPad" width="100%"></p>
+
 # EmuPC: PC emulator for iPhone and iPad
 
 [![Latest release](https://img.shields.io/github/v/release/yabdelsa2862-lab/EmuPC?label=release)](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)
