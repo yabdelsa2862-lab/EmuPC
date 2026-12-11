@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-11T02:57:15Z",
- "reports": 1,
+ "updated": "2026-12-11T10:58:22Z",
+ "reports": 2,
  "games": [
   {
    "game": "Brotato",
@@ -26,6 +26,33 @@
     {
      "number": 18,
      "text": "Sound but no video. Black screen."
+    }
+   ]
+  },
+  {
+   "game": "The Sims™ 3",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPad14,3, 7 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "EA app"
+   ],
+   "latestVersion": "2.0.9",
+   "issues": [
+    {
+     "number": 21,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-11"
+    }
+   ],
+   "notes": [
+    {
+     "number": 21,
+     "text": "[Sims3_EmuPC_GitHub_logs_redacted.zip](https://github.com/user-attachments/files/36211899/Sims3_EmuPC_GitHub_logs_redacted.zip) The Sims 3 (EA App version 1.69.47.024017) fails to launch on EmuPC 2.0."
     }
    ]
   }
