@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-11T10:58:22Z",
- "reports": 2,
+ "updated": "2026-12-12T08:11:00Z",
+ "reports": 3,
  "games": [
   {
    "game": "Brotato",
@@ -26,6 +26,33 @@
     {
      "number": 18,
      "text": "Sound but no video. Black screen."
+    }
+   ]
+  },
+  {
+   "game": "DAVE THE DIVER",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.9",
+   "issues": [
+    {
+     "number": 26,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-12"
+    }
+   ],
+   "notes": [
+    {
+     "number": 26,
+     "text": "DAVE THE DIVER repeatedly stalls after launch on this device. Stea version EmuPC 2.0. (build 33). Tested at 944x664, MetalFX upscale 2x wit env.MADEIRA_GL4ES = 1. Increased Memory Limit enabled.The ca"
     }
    ]
   },
