@@ -122,12 +122,22 @@
   ],
   "news": [
     {
+      "title": "EmuPC 2.0.14 beta: help test",
+      "identifier": "release-v2.0.14",
+      "caption": "Beta, install the IPA from GitHub over your current EmuPC. 32-bit games that reserve a big block of memory · The session summary no longer blames the address space · The extended virtual addressing tip now says it needs a paid Apple develop",
+      "date": "2026-12-12",
+      "tintColor": "#FF9F0A",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.14",
+      "notify": false
+    },
+    {
       "title": "EmuPC 2.0.13 beta: help test",
       "identifier": "release-v2.0.13",
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. OpenGL games through GL4ES · Brotato's missing picture after it switches to borderless fullscreen",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.13",
       "notify": false
     },
@@ -137,7 +147,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. The Sims 3 · Any loopback VPN works for JIT",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.12",
       "notify": false
     },
@@ -147,7 +157,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. Dave the Diver · JIT without LocalDevVPN · Unity 6 games",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.11",
       "notify": false
     },
@@ -157,20 +167,9 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. Balatro and other LÖVE games · Slay the Spire 2, Stardew Valley and other .NET games · \"Graphics card the game sees\"",
       "date": "2026-12-11",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.10",
       "notify": false
-    },
-    {
-      "title": "EmuPC 2.0.9 is out",
-      "identifier": "release-v2.0.9",
-      "caption": "Mods · Your own mod files · Play with friends",
-      "date": "2026-12-08",
-      "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.9",
-      "notify": false,
-      "appID": "io.github.emupc.EmuPC"
     },
     {
       "title": "New to EmuPC? Start here",
