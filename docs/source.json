@@ -122,12 +122,22 @@
   ],
   "news": [
     {
+      "title": "EmuPC 2.0.16 beta: help test",
+      "identifier": "release-v2.0.16",
+      "caption": "Beta, install the IPA from GitHub over your current EmuPC. OpenGL games that grow their render size · The 60 FPS limit no longer halves OpenGL games",
+      "date": "2026-12-12",
+      "tintColor": "#FF9F0A",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.16",
+      "notify": false
+    },
+    {
       "title": "EmuPC 2.0.15 beta: help test",
       "identifier": "release-v2.0.15",
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. 32-bit games' memory stays inside their own 4 GB space · Locks held by threads that already ended are released",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.15",
       "notify": false
     },
@@ -137,7 +147,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. 32-bit games that reserve a big block of memory · The session summary no longer blames the address space · The extended virtual addressing tip now says it needs a paid Apple develop",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.14",
       "notify": false
     },
@@ -147,7 +157,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. OpenGL games through GL4ES · Brotato's missing picture after it switches to borderless fullscreen",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.13",
       "notify": false
     },
@@ -157,18 +167,8 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. The Sims 3 · Any loopback VPN works for JIT",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.12",
-      "notify": false
-    },
-    {
-      "title": "EmuPC 2.0.11 beta: help test",
-      "identifier": "release-v2.0.11",
-      "caption": "Beta, install the IPA from GitHub over your current EmuPC. Dave the Diver · JIT without LocalDevVPN · Unity 6 games",
-      "date": "2026-12-12",
-      "tintColor": "#FF9F0A",
       "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.11",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.12",
       "notify": false
     },
     {
