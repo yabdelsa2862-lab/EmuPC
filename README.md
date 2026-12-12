@@ -22,6 +22,13 @@ console-style home screen built for a controller.
   JIT, getting and playing games, controllers, touch controls, game settings,
   Steam, saves, memory and what to do when a game doesn't work
 
+> [!WARNING]
+> **LocalDevVPN is no longer on the App Store** (Apple removed it in December 2026).
+> JIT needs a loopback VPN. If you had LocalDevVPN before, download it again from
+> App Store › your account › Purchased. Otherwise use **sing-box MT** with the
+> Loopback profile (EmuPC 2.0.11 or later). The [guide](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn)
+> has the steps. Don't install LocalDevVPN IPAs from other sites: a VPN sees all your traffic.
+
 Sideload it with SideStore, AltStore or Sideloadly, and turn on JIT with
 StikDebug or the built-in helper ([how](#faq)). Play with an Xbox, PlayStation
 (DualSense), MFi or Steam Controller, touch controls, or a keyboard and mouse.
@@ -231,8 +238,9 @@ ID, like any other open-source iOS app.
 
 **Why does it need JIT, and how do I turn it on?**
 The x86 emulator translates games to ARM as they run, and iOS only allows that
-with JIT. Use [StikDebug](https://github.com/StikDebug/StikDebug) with
-LocalDevVPN, or EmuPC's built-in helper; see [`docs/JIT.md`](docs/JIT.md).
+with JIT. Use [StikDebug](https://github.com/StikDebug/StikDebug) or EmuPC's
+built-in helper, with a loopback VPN connected; see [`docs/JIT.md`](docs/JIT.md).
+LocalDevVPN has left the App Store: see [getting the loopback VPN](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn).
 
 **Is it on the App Store?**
 No. App Store apps can never use JIT, so a PC emulator this fast can't be
