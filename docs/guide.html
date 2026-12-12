@@ -84,7 +84,7 @@
     <h2>Turn on JIT</h2>
     <p class="sub">Windows games need JIT, and iOS turns it off whenever EmuPC closes. Turning it back on is one tap and a few seconds each time you open EmuPC; after the first setup, no computer is needed.</p>
     <ol class="steps">
-      <li><b>Open EmuPC</b><p>Built-in StikJIT and StikDebug both need LocalDevVPN connected.</p></li>
+      <li><b>Open EmuPC</b><p>Built-in StikJIT and StikDebug both need a loopback VPN connected: LocalDevVPN or sing-box MT (<a href="#vpn">see below</a>).</p></li>
       <li><b>Tap Enable JIT</b><p>Wait for the message that JIT is on, then play.</p></li>
     </ol>
     <ul class="plain">
@@ -92,6 +92,13 @@
       <li><b>Built-in StikJIT</b> needs no other app: pair in EmuPC (iOS 27) or import a pairing file made on a computer.</li>
       <li><b>StikDebug</b> needs the StikDebug app installed, with its own pairing file.</li>
       <li>Change the method in <b>Settings › JIT</b>. More detail in the <a href="https://github.com/yabdelsa2862-lab/EmuPC/blob/main/docs/JIT.md">JIT guide</a>.</li>
+    </ul>
+    <h3 id="vpn">Getting the loopback VPN</h3>
+    <p>LocalDevVPN has been removed from the App Store. Any of these works:</p>
+    <ul class="plain">
+      <li><b>Had it before?</b> Download it again from App Store › your account › Purchased.</li>
+      <li><b>In the EU?</b> It's on the AltStore PAL source.</li>
+      <li><b>Otherwise:</b> install <a href="https://apps.apple.com/app/sing-box-mt/id6785326793">sing-box MT</a> and import the <a href="https://github.com/CelloSerenity/sing-box-MT-loopback">Loopback profile</a> (StikDebug › Settings › Set Up Loopback VPN does it for you). In sing-box MT, pick <b>Loopback</b> and tap Play, then come back to EmuPC. Needs EmuPC 2.0.11 or later.</li>
     </ul>
   </div>
 </section>
