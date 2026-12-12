@@ -122,12 +122,22 @@
   ],
   "news": [
     {
+      "title": "EmuPC 2.0.11 beta: help test",
+      "identifier": "release-v2.0.11",
+      "caption": "Beta, install the IPA from GitHub over your current EmuPC. Dave the Diver · JIT without LocalDevVPN · Unity 6 games",
+      "date": "2026-12-12",
+      "tintColor": "#FF9F0A",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.11",
+      "notify": false
+    },
+    {
       "title": "EmuPC 2.0.10 beta: help test",
       "identifier": "release-v2.0.10",
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. Balatro and other LÖVE games · Slay the Spire 2, Stardew Valley and other .NET games · \"Graphics card the game sees\"",
       "date": "2026-12-11",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.10",
       "notify": false
     },
@@ -137,7 +147,7 @@
       "caption": "Mods · Your own mod files · Play with friends",
       "date": "2026-12-08",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.9",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -148,7 +158,7 @@
       "caption": "Amazon Games (Prime Gaming) · Controllers in SDL games (such as Hades) · Player reports",
       "date": "2026-12-07",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.8",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -159,19 +169,8 @@
       "caption": "Steam Families labels · Controllers missing in 32-bit XInput1_4 games such as Hades (#3)",
       "date": "2026-12-06",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.7",
-      "notify": false,
-      "appID": "io.github.emupc.EmuPC"
-    },
-    {
-      "title": "EmuPC 2.0.6 is out",
-      "identifier": "release-v2.0.6",
-      "caption": "StikDebug showed as \"Not detected\" inside LiveContainer",
-      "date": "2026-12-04",
-      "tintColor": "#AF52DE",
       "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.6",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.7",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
     },
