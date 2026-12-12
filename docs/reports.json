@@ -1,7 +1,32 @@
 {
- "updated": "2026-12-12T08:11:00Z",
- "reports": 3,
+ "updated": "2026-12-12T22:05:56Z",
+ "reports": 4,
  "games": [
+  {
+   "game": "Balatro",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone Duo"
+   ],
+   "stores": [],
+   "latestVersion": "2.0.9",
+   "issues": [
+    {
+     "number": 29,
+     "result": "Doesn't start",
+     "created": "2026-12-12"
+    }
+   ],
+   "notes": [
+    {
+     "number": 29,
+     "text": "MADEIRA HANDOFF Game: Balatro, store Steam (via Madeira Dock), App ID 2379780 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\Balatro\\Balatro.exe, 64-bit, API OpenGL (LOVE engine: love.dll, lua51.d"
+    }
+   ]
+  },
   {
    "game": "Brotato",
    "reports": 1,
