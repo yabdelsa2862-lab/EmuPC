@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-12T22:21:31Z",
- "reports": 3,
+ "updated": "2026-12-13T09:48:35Z",
+ "reports": 4,
  "games": [
   {
    "game": "Brotato",
@@ -28,6 +28,28 @@
      "text": "Sound but no video. Black screen."
     }
    ]
+  },
+  {
+   "game": "Cards & Tankards",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.9",
+   "issues": [
+    {
+     "number": 35,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-13"
+    }
+   ],
+   "notes": []
   },
   {
    "game": "DAVE THE DIVER",
