@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-13T12:47:02Z",
- "reports": 5,
+ "updated": "2026-12-13T20:41:27Z",
+ "reports": 6,
  "games": [
   {
    "game": "Brotato",
@@ -82,6 +82,28 @@
      "text": "DAVE THE DIVER repeatedly stalls after launch on this device. Stea version EmuPC 2.0. (build 33). Tested at 944x664, MetalFX upscale 2x wit env.MADEIRA_GL4ES = 1. Increased Memory Limit enabled.The ca"
     }
    ]
+  },
+  {
+   "game": "Discounty",
+   "reports": 1,
+   "results": {
+    "Plays well": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.17",
+   "issues": [
+    {
+     "number": 37,
+     "result": "Plays well",
+     "created": "2026-12-13"
+    }
+   ],
+   "notes": []
   },
   {
    "game": "Rayman Legends",
