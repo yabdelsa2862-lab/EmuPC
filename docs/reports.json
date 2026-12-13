@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-13T09:48:35Z",
+ "updated": "2026-12-13T09:48:50Z",
  "reports": 4,
  "games": [
   {
@@ -36,7 +36,7 @@
     "Starts, but isn't playable": 1
    },
    "devices": [
-    "iPhone19,4, 11 GB RAM, iOS 27.3"
+    "iPhone Duo,4, 11 GB RAM, iOS 27.3"
    ],
    "stores": [
     "Steam"
