@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-13T20:41:27Z",
- "reports": 6,
+ "updated": "2026-12-14T03:29:21Z",
+ "reports": 7,
  "games": [
   {
    "game": "Brotato",
@@ -104,6 +104,33 @@
     }
    ],
    "notes": []
+  },
+  {
+   "game": "Persona 3 Reload",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone Duo"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.18",
+   "issues": [
+    {
+     "number": 39,
+     "result": "Doesn't start",
+     "created": "2026-12-14"
+    }
+   ],
+   "notes": [
+    {
+     "number": 39,
+     "text": "Game: Persona 3 Reload, store Steam, App ID 2161700 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\P3R\\P3R\\Binaries\\Win64\\P3R.exe, 64-bit, API d3d11/d3d12 (not reached) Build: [build] v2.0.18 (42)"
+    }
+   ]
   },
   {
    "game": "Rayman Legends",
