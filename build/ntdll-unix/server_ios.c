@@ -4035,6 +4035,8 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
         if ((ULONG_PTR)addr == call->virtual_alloc.addr && size == call->virtual_alloc.size &&
             bits == call->virtual_alloc.zero_bits)
         {
+            if (!addr && !bits && ios_wow_base())
+                bits = ios_highest_user_address( TRUE ) | 0x7fffffff;
             result->virtual_alloc.status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, bits, &size,
                                                                     call->virtual_alloc.op_type,
                                                                     call->virtual_alloc.prot );
@@ -4057,13 +4059,16 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
             result->virtual_alloc_ex.status = STATUS_WORKING_SET_LIMIT_RANGE;
             break;
         }
-        if (call->virtual_alloc_ex.limit_low || call->virtual_alloc_ex.limit_high || call->virtual_alloc_ex.align)
+        if (call->virtual_alloc_ex.limit_low || call->virtual_alloc_ex.limit_high ||
+            call->virtual_alloc_ex.align || (!addr && ios_wow_base()))
         {
             SIZE_T limit_low, limit_high, align;
 
             /* madeira-bcd: the real limit, not the reported one (see ios_highest_user_address) */
             limit_low = call->virtual_alloc_ex.limit_low;
             limit_high = min( ios_highest_user_address( is_wow64() ), call->virtual_alloc_ex.limit_high );
+            if (!limit_high && !addr && ios_wow_base())
+                limit_high = ios_highest_user_address( TRUE );
             align = call->virtual_alloc_ex.align;
             if (limit_low != call->virtual_alloc_ex.limit_low || align != call->virtual_alloc_ex.align)
             {
@@ -4189,6 +4194,8 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
             bits == call->map_view.zero_bits)
         {
             LARGE_INTEGER offset;
+            if (!addr && !bits && ios_wow_base())
+                bits = ios_highest_user_address( TRUE ) | 0x7fffffff;
             offset.QuadPart = call->map_view.offset;
             result->map_view.status = NtMapViewOfSection( wine_server_ptr_handle(call->map_view.handle),
                                                           NtCurrentProcess(),
@@ -4219,10 +4226,12 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
             result->map_view_ex.status = STATUS_WORKING_SET_LIMIT_RANGE;
             break;
         }
-        if (call->map_view_ex.limit_low || call->map_view_ex.limit_high)
+        if (call->map_view_ex.limit_low || call->map_view_ex.limit_high || (!addr && ios_wow_base()))
         {
             /* madeira-bcd: the real limit, not the reported one (see ios_highest_user_address) */
             limit_high = min( ios_highest_user_address( is_wow64() ), call->map_view_ex.limit_high );
+            if (!limit_high && !addr && ios_wow_base())
+                limit_high = ios_highest_user_address( TRUE );
             addr_req.LowestStartingAddress = (void *)limit_low;
             addr_req.HighestEndingAddress = (void *)limit_high;
             addr_req.Alignment = 0;

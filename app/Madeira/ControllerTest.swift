@@ -108,7 +108,7 @@ struct ControllerTestView: View {
                 let on = pad.pressed.contains(name)
                 Text(name).font(.caption.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 32)
-                    .background(on ? Color.accentColor : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                    .background(on ? Color.accentColor : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .foregroundStyle(on ? .white : .primary)
                     .animation(.easeOut(duration: 0.08), value: on)
             }

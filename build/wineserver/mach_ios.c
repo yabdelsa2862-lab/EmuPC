@@ -933,6 +933,44 @@ static int ios_ctx_fp_enabled(void)
     return enabled;
 }
 
+/* emupc-avx: with MADEIRA_FEX_AVX=1 (KUSD advertises AVX, so programs ask for
+ * YMM state), a thread running x64 code in FEX keeps YMM0-15's upper halves in
+ * CpuStateFrame.State.avx_high (frame +192, 16 x 16 bytes; no 256-bit SVE on
+ * Apple CPUs), while V16-V31 -- where ARM64EC carries them in a CONTEXT -- are
+ * JIT scratch. The frame is found from the CPU area: SuspendDoorbell (+0x20)
+ * points at frame +1512 (Module.S IOS_FRAME_SUSPEND_DOORBELL). Returns the
+ * address of avx_high for a thread in simulation, else 0. Same once-a-second
+ * config read as ios_ctx_fp_enabled. */
+#define IOS_CPUAREA_DOORBELL_OFF   0x20
+#define IOS_FEX_FRAME_DOORBELL     1512
+#define IOS_FEX_STATE_AVX_HIGH     192
+static int ios_fex_avx_enabled(void)
+{
+    static timeout_t checked_at;
+    static int enabled;
+    char buf[16], kbuf[16];
+    const char *e, *k;
+
+    if (checked_at && monotonic_time - checked_at < TICKS_PER_SEC) return enabled;
+    e = madeira_cfg_get( "env.MADEIRA_FEX_AVX", buf, sizeof(buf) ) ? buf : getenv( "MADEIRA_FEX_AVX" );
+    k = madeira_cfg_get( "env.MADEIRA_KUSD_AVX", kbuf, sizeof(kbuf) ) ? kbuf : getenv( "MADEIRA_KUSD_AVX" );
+    enabled = (e && e[0] == '1' && !(k && k[0] == '0'));
+    checked_at = monotonic_time ? monotonic_time : 1;
+    return enabled;
+}
+
+static uint64_t ios_fex_avx_high_addr( struct thread *thread )
+{
+    uint64_t area = 0, bell = 0;
+    unsigned char insim = 0;
+
+    if (!thread->teb || !ios_fex_avx_enabled()) return 0;
+    if (!ios_safe_read( (uint64_t)thread->teb + IOS_TEB_CHPE_CPUAREA_OFF, &area, 8 ) || !area) return 0;
+    if (!ios_safe_read( area, &insim, 1 ) || !insim) return 0;
+    if (!ios_safe_read( area + IOS_CPUAREA_DOORBELL_OFF, &bell, 8 ) || bell < IOS_FEX_FRAME_DOORBELL) return 0;
+    return bell - IOS_FEX_FRAME_DOORBELL + IOS_FEX_STATE_AVX_HIGH;
+}
+
 int ios_fill_thread_context( struct thread *thread,
                              struct context_data *native,
                              struct context_data *wow )
@@ -995,6 +1033,17 @@ int ios_fill_thread_context( struct thread *thread,
             native->fp.arm64_regs.fpcr = neon.__fpcr;
             native->fp.arm64_regs.fpsr = neon.__fpsr;
             native->flags |= SERVER_CTX_FLOATING_POINT;
+
+            /* emupc-avx: YMM upper halves from FEX's state into V16-V31 */
+            {
+                uint64_t hi_addr = ios_fex_avx_high_addr( thread ), hi[16][2];
+                if (hi_addr && ios_safe_read( hi_addr, hi, sizeof(hi) ))
+                    for (i = 0; i < 16; i++)
+                    {
+                        native->fp.arm64_regs.q[16 + i].low  = hi[i][0];
+                        native->fp.arm64_regs.q[16 + i].high = hi[i][1];
+                    }
+            }
         }
     }
 

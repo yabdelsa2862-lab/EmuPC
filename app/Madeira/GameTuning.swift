@@ -1049,6 +1049,14 @@ enum OpenGLGames {
         guard fm.fileExists(atPath: folder.path, isDirectory: &isDir) else { return false }
         if !isDir.boolValue { folder.deleteLastPathComponent() }
         let programs = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        // Java games (LWJGL: Slay the Spire, Project Zomboid) load opengl32 at run time from a
+        // native library inside a .jar, so no .exe imports it. A bundled JRE or a .jar beside the
+        // program means OpenGL. Without gl4es Slay the Spire's first shader failed with
+        // "Function is not supported" on the plain OpenGL ES driver (EmuPC #32).
+        if programs.contains(where: {
+            let name = $0.lastPathComponent.lowercased()
+            return name == "jre" || name == "jre64" || name.hasPrefix("lwjgl") || $0.pathExtension.lowercased() == "jar"
+        }) { return true }
         return programs.contains {
             guard $0.pathExtension.lowercased() == "exe" else { return false }
             let names = LibraryModel.importNames($0)

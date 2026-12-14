@@ -268,7 +268,7 @@ enum DockStartStatus {
         // address space, and a large 64-bit game (Unity reserves 512 MB blocks)
         // crashes before its window. Say so instead of only "exported the log".
         if !EntitlementStatus.check().extendedVA {
-            return "Madeira Dock exited before a game window appeared. EmuPC is signed without extended virtual addressing, so large 64-bit games often run out of memory space. Add it with GetMoreRam, re-sign EmuPC, then try again."
+            return "Madeira Dock exited before a game window appeared. EmuPC is signed without extended virtual addressing, so large 64-bit games often run out of memory space. With a paid Apple developer account, add it with GetMoreRam, re-sign EmuPC, then try again (free accounts can't get it)."
         }
         return "Madeira Dock exited before a game window appeared. Export the diagnostic log."
     }

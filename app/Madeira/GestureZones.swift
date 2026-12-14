@@ -286,7 +286,7 @@ private struct GestureZoneEditBox: View {
     @State private var base: GestureZone?
 
     private var selected: Bool { z.selected == zone.id }
-    private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: 12) }
+    private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     /// Which edges a handle moves: -1 the left/top edge, 1 the right/bottom edge, 0 neither.
     private static let handles: [(x: Int, y: Int)] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
@@ -425,8 +425,8 @@ struct GestureZonePanel: View {
         .frame(width: min(340, screen.width - 32))
         .foregroundStyle(.white)
         .background(GlassShape())
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.18), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { } // Panel gaps must not dismiss the selection beneath them.
         .position(x: panelX, y: screen.height / 2)

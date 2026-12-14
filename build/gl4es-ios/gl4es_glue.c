@@ -19,5 +19,11 @@ int winios_gl4es_set_mainfbo(unsigned int fbo, unsigned int tex, int width, int 
     glstate->fbo.mainfbo_height = height;
     glstate->fbo.mainfbo_nwidth = width;
     glstate->fbo.mainfbo_nheight = height;
+    glstate->fbowidth = width;
+    glstate->fboheight = height;
+    if (glstate->fbo.fbo_0) {
+        glstate->fbo.fbo_0->width = width;
+        glstate->fbo.fbo_0->height = height;
+    }
     return fbo && glstate->fbo.current_fb == glstate->fbo.fbo_0;
 }

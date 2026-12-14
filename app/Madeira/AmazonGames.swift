@@ -165,7 +165,7 @@ struct StoreSignInCard: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }.buttonStyle(.plain)
     }
 }
@@ -204,29 +204,29 @@ struct AmazonGameCell: View {
         Group {
             if list && dense {
                 HStack(spacing: 10) {
-                    AmazonGameArtwork(item: item).frame(width: 28, height: 42).clipShape(RoundedRectangle(cornerRadius: 5))
+                    AmazonGameArtwork(item: item).frame(width: 28, height: 42).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 6)
                     pills(download, entry).fixedSize()
                 }.padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else if list {
                 HStack(spacing: 14) {
                     AmazonGameArtwork(item: item).frame(width: 48, height: 72)
-                        .overlay { overlay(download) }.clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay { overlay(download) }.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 8) {
                         Text(item.title).font(.headline).lineLimit(2)
                         if let download { EpicDownloadStatus(download: download) } else { pills(nil, entry) }
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     AmazonGameArtwork(item: item).aspectRatio(2.0 / 3.0, contentMode: .fit)
                         .overlay { overlay(download) }
                         .overlay { if item.installed == nil && download == nil { notDownloaded } }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     pills(download, entry)
                 }.padding(4)
@@ -259,7 +259,7 @@ struct AmazonGameCell: View {
     private func badge(_ text: String) -> some View {
         Text(text).font(.caption2.weight(.medium)).lineLimit(1)
             .padding(.horizontal, 5).padding(.vertical, 4)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .foregroundStyle(.secondary)
     }
 
@@ -302,7 +302,7 @@ struct AmazonGameSheet: View {
                 if let item {
                     Section {
                         HStack(spacing: 20) {
-                            AmazonGameArtwork(item: item).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 14))
+                            AmazonGameArtwork(item: item).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(item.title).font(.title2.bold())
                                 primaryAction(item)
@@ -476,7 +476,7 @@ struct AmazonSignInView: View {
                         .overlay {
                             if busy {
                                 ProgressView("Signing in…").padding(20)
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                         }
                 }

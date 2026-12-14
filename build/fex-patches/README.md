@@ -13,6 +13,7 @@ These patches are for Madeira only and are not to be sent to FEX-Emu.
 |---|---|
 | `0001-windows-ios-smc-traps-per-16k-host-page.patch` | Self-modifying-code write traps per 16 KB iOS host page, both modules (The Escapists 2, Project Zomboid) |
 | `0002-windows-ios-smc-straddling-writes.patch` | A write that crosses into the next page untraps that page too; it used to fault forever at one address (R.E.P.O. froze loading a level) |
+| `0003-ios-split-lock-atomics-inline.patch` | An atomic whose operand crosses a 16-byte boundary is done inline instead of trapping, both modules; `MADEIRA_FEX_SPLIT_LOCK=0` keeps the trap (Far Cry 4, Ubisoft Connect) |
 
 A patch must apply on the current FEX pin. When the pin moves, rebase the
 patches onto it (or drop a patch the new pin already covers).

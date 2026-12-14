@@ -208,7 +208,7 @@ static unsigned int get_server_context_flags( const void *context, USHORT machin
         flags = ((const ARM64_NT_CONTEXT *)context)->ContextFlags & ~CONTEXT_ARM64;
         if (flags & CONTEXT_ARM64_CONTROL) ret |= SERVER_CTX_CONTROL;
         if (flags & CONTEXT_ARM64_INTEGER) ret |= SERVER_CTX_INTEGER;
-        if (flags & CONTEXT_ARM64_FLOATING_POINT) ret |= SERVER_CTX_FLOATING_POINT;
+        if (flags & (CONTEXT_ARM64_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW | CONTEXT_ARM64_FLOATING_POINT_HIGH)) ret |= SERVER_CTX_FLOATING_POINT;
         if (flags & CONTEXT_ARM64_DEBUG_REGISTERS) ret |= SERVER_CTX_DEBUG_REGISTERS;
         break;
     }
@@ -604,7 +604,10 @@ static NTSTATUS context_to_server( struct context_data *to, USHORT to_machine, c
             to->flags |= SERVER_CTX_INTEGER;
             for (i = 0; i <= 28; i++) to->integer.arm64_regs.x[i] = from->X[i];
         }
-        if (flags & CONTEXT_ARM64_FLOATING_POINT)
+        /* EmuPC AVX: this server protocol keeps all 32 Q registers in one block, so
+         * FLOATING_POINT_LOW/HIGH (Wine 11.23 ARM64EC) send the whole block, as
+         * FLOATING_POINT did; ARM64EC zeroes or fills V16-V31 before it gets here. */
+        if (flags & (CONTEXT_ARM64_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW | CONTEXT_ARM64_FLOATING_POINT_HIGH))
         {
             to->flags |= SERVER_CTX_FLOATING_POINT;
             for (i = 0; i < 32; i++)
@@ -1025,9 +1028,10 @@ static NTSTATUS context_from_server( void *dst, const struct context_data *from,
             to->ContextFlags |= CONTEXT_ARM64_INTEGER;
             for (i = 0; i <= 28; i++) to->X[i] = from->integer.arm64_regs.x[i];
         }
-        if ((from->flags & SERVER_CTX_FLOATING_POINT) && (to_flags & CONTEXT_ARM64_FLOATING_POINT))
+        if ((from->flags & SERVER_CTX_FLOATING_POINT) &&
+            (to_flags & (CONTEXT_ARM64_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW | CONTEXT_ARM64_FLOATING_POINT_HIGH)))
         {
-            to->ContextFlags |= CONTEXT_ARM64_FLOATING_POINT;
+            to->ContextFlags |= CONTEXT_ARM64 | (to_flags & (CONTEXT_ARM64_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW | CONTEXT_ARM64_FLOATING_POINT_HIGH));
             for (i = 0; i < 32; i++)
             {
                 to->V[i].Low = from->fp.arm64_regs.q[i].low;

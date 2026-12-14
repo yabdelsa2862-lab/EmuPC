@@ -40,7 +40,7 @@ R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TC="$R/toolchains/llvm-mingw-20260421-ucrt-macos-universal/bin"
 export PATH="$TC:$PATH"
 if command -v brew >/dev/null 2>&1; then
-    BISON_BIN="$(brew --prefix bison 2>/dev/null)/bin"
+    BISON_BIN="$(brew --prefix bison 2>/dev/null || true)/bin"
     [ -x "$BISON_BIN/bison" ] && export PATH="$BISON_BIN:$PATH"
 fi
 B="$R/wine/build-arm64ec"

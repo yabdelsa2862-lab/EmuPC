@@ -351,7 +351,7 @@ struct SteamWorkshopItemRow: View {
             }
             .frame(width: 56, height: 56)
             .background(Color(uiColor: .tertiarySystemFill))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.body).lineLimit(2)
@@ -666,7 +666,7 @@ struct SteamWorkshopHub: View {
         } label: {
             HStack(spacing: 12) {
                 SteamGameArtwork(appID: game.id).frame(width: 40, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(game.name)
                     Text(count == 0 ? "No items installed" : count == 1 ? "1 item installed" : "\(count) items installed")

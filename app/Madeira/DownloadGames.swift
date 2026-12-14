@@ -362,6 +362,7 @@ struct DownloadGamesView: View {
     private var source: Source { Source(rawValue: sourceRaw) ?? .steam }
     @ObservedObject private var theme = ThemeSettings.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var sourcePill
 
     var body: some View {
         List {
@@ -380,18 +381,19 @@ struct DownloadGamesView: View {
                                     .padding(.horizontal, 15).padding(.vertical, 8)
                                     .foregroundStyle(on ? theme.accent.onAccent : Color.primary.opacity(0.88))
                                     .background {
+                                        Capsule()
+                                            .fill(.ultraThinMaterial)
+                                            .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.9))
                                         if on {
                                             Capsule()
                                                 .fill(theme.accent.color)
                                                 .overlay(Capsule().stroke(.white.opacity(0.45), lineWidth: 1))
-                                        } else {
-                                            Capsule()
-                                                .fill(.ultraThinMaterial)
-                                                .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.9))
+                                                .matchedGeometryEffect(id: "sourcePill", in: sourcePill)
                                         }
                                     }
                             }
                             .buttonStyle(.plain)
+                            .sensoryFeedback(.selection, trigger: on)
                         }
                     }
                     .padding(.vertical, 4)
@@ -401,7 +403,10 @@ struct DownloadGamesView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             }
             switch source {
-            case .steam: steamSection
+            case .steam:
+                steamFeatured
+                steamDownloading
+                steamSection
             case .gog: GOGGamesSection(search: search, open: { _ in })   // upstream's GOG list: install from each game's sheet
             case .epic: EpicGamesSection(search: search, open: { _ in })   // upstream's Epic list: install from each game's sheet
             case .ea: EAGamesSection(search: search, open: { _ in })
@@ -412,6 +417,8 @@ struct DownloadGamesView: View {
             installToSection
         }
         .listStyle(.insetGrouped)
+        // EmuPC: a game moving into or out of Downloading slides instead of jumping.
+        .animation(.smooth(duration: 0.35), value: steam.downloads.keys.sorted())
         .scrollContentBackground(colorScheme == .dark ? .hidden : .automatic)
         .background {
             if colorScheme == .dark { AmbientGlassBackdrop() }
@@ -581,12 +588,14 @@ struct DownloadGamesView: View {
                                            : "Every Windows game you own is installed.")
                          : "No games match \"\(search)\".").foregroundStyle(.secondary)
                 }
+            } else if steamRest.isEmpty {
+                Text("Everything else you own is installed.").foregroundStyle(.secondary)
             } else {
-                ForEach(steamItems) { item in steamRow(item) }
+                ForEach(steamRest) { item in steamRow(item) }
             }
         } header: {
             HStack {
-                Text("Steam")
+                Text(steam.downloads.isEmpty ? "Steam" : "Not installed")
                 Spacer()
                 if steam.refreshing { ProgressView().controlSize(.mini) }
             }
@@ -597,14 +606,114 @@ struct DownloadGamesView: View {
         }
     }
 
+    // MARK: EmuPC: featured game and download cards
+
+    private var steamDownloadingItems: [SteamGamesRules.Item] { steamItems.filter { steam.downloads[$0.id] != nil } }
+    private var steamRest: [SteamGamesRules.Item] { steamItems.filter { steam.downloads[$0.id] == nil } }
+
+    /// One game you own but haven't installed, big, App Store style. It changes each day.
+    @ViewBuilder private var steamFeatured: some View {
+        let rest = steamRest
+        if SteamOwnedLibrary.enabled, steam.signedIn, search.isEmpty, !rest.isEmpty {
+            let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+            let item = rest[day % rest.count]
+            Section {
+                Button { sheetGame = DownloadGameSelection(id: item.id) } label: { featuredCard(item) }
+                    .buttonStyle(LibraryShelfPress())
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
+        }
+    }
+
+    private func featuredCard(_ item: SteamGamesRules.Item) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        // The art sits behind a fixed-size box: a scaled-to-fill image laid out directly made
+        // the card wider than the screen and pushed the text and Get off its edges.
+        return Color.clear
+            .frame(height: 220).frame(maxWidth: .infinity)
+            .background {
+                AsyncImage(url: SteamCatalog.hero(item.id), transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { SteamGameArtwork(appID: item.id).blur(radius: 20) }
+                }
+            }
+            .overlay { LinearGradient(colors: [.clear, .black.opacity(0.3), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom) }
+            .overlay(alignment: .bottomLeading) {
+            HStack(alignment: .bottom, spacing: 14) {
+                SteamGameArtwork(appID: item.id)
+                    .frame(width: 70, height: 105)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 5)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TODAY'S PICK").font(.caption2.weight(.heavy)).tracking(0.5).foregroundStyle(.white.opacity(0.75))
+                    Text(item.name).font(.title2.weight(.bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
+                    HStack(spacing: 8) {
+                        if let size = item.owned?.diskBytes ?? item.owned?.downloadBytes64 {
+                            Text(downloadBytes(size)).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                        }
+                        CompatibilityPill(appID: item.id)
+                    }
+                }
+                Spacer(minLength: 8)
+                Button { UISound.shared.play(.select); steam.install(item.id) } label: {
+                    Text("Get").font(.headline).frame(minWidth: 50)
+                }
+                .modifier(EmuGlassButton(prominent: true)).tint(theme.accent.color).controlSize(.large)
+                .disabled(!steam.signedIn)
+                .fixedSize()
+            }
+            .padding(16)
+            }
+        .clipShape(shape)
+        .overlay(shape.stroke(.white.opacity(0.14), lineWidth: 0.8))
+        .contentShape(shape)
+    }
+
+    /// Games downloading or updating, each a card with its progress, above the list.
+    @ViewBuilder private var steamDownloading: some View {
+        let items = steamDownloadingItems
+        if SteamOwnedLibrary.enabled, steam.signedIn, !items.isEmpty {
+            Section {
+                ForEach(items) { item in
+                    if let download = steam.downloads[item.id] {
+                        HStack(alignment: .top, spacing: 14) {
+                            Button { sheetGame = DownloadGameSelection(id: item.id) } label: {
+                                SteamGameArtwork(appID: item.id)
+                                    .frame(width: 64, height: 96)
+                                    .overlay { SteamCoverProgress(download: download) }
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(LibraryShelfPress())
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(item.name).font(.headline).lineLimit(2)
+                                    Spacer(minLength: 6)
+                                    steamButton(item.id, download: download)
+                                }
+                                SteamDownloadStatus(download: download)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+            } header: {
+                Label(items.count == 1 ? "Downloading" : "Downloading (\(items.count))", systemImage: "arrow.down.circle.fill")
+            }
+        }
+    }
+
     private func steamRow(_ item: SteamGamesRules.Item) -> some View {
         let download = steam.downloads[item.id]
         return HStack(spacing: 12) {
             Button { sheetGame = DownloadGameSelection(id: item.id) } label: {
                 HStack(spacing: 12) {
                     SteamGameArtwork(appID: item.id)
-                        .frame(width: 48, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(width: 56, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                         if let download {
@@ -648,8 +757,8 @@ struct DownloadGamesView: View {
                     .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
             }
         } else {
-            Button { steam.install(appID) } label: { Text("Get").fontWeight(.semibold).frame(minWidth: 44) }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+            Button { UISound.shared.play(.select); steam.install(appID) } label: { Text("Get").fontWeight(.semibold).frame(minWidth: 44) }
+                .modifier(EmuGlassButton(prominent: true)).tint(theme.accent.color).controlSize(.small)
                 .accessibilityLabel("Download")
         }
     }

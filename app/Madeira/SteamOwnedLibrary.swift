@@ -322,8 +322,50 @@ final class SteamOwnedLibrary: ObservableObject {
         var state: State
         var progress = SteamDownloadProgress()
     }
-    @Published private(set) var downloads: [Int: Download] = [:]
+    @Published private(set) var downloads: [Int: Download] = [:] { didSet { saveUnfinished() } }
     private var queue: [Int] = []
+    /// EmuPC: unfinished downloads survive the app being closed or updated.
+    /// The files and chunk journal were always kept; only the list was forgotten,
+    /// so a relaunch showed Get and the partial files sat unused.
+    private static let unfinishedKey = "steam-unfinished-downloads"
+    private var unfinishedSignature = ""
+    private var unfinishedSaved = Date.distantPast
+    private func saveUnfinished() {
+        let signature = downloads.keys.sorted().map { "\($0):\(String(describing: downloads[$0]!.state))" }.joined(separator: ",")
+        guard signature != unfinishedSignature || Date().timeIntervalSince(unfinishedSaved) > 5 else { return }
+        unfinishedSignature = signature; unfinishedSaved = Date()
+        var saved: [String: [String: Any]] = [:]
+        for (id, item) in downloads {
+            let running = item.state == .active || item.state == .queued
+            saved[String(id)] = ["done": Double(item.progress.doneBytes), "total": Double(item.progress.totalBytes), "running": running]
+        }
+        UserDefaults.standard.set(saved, forKey: Self.unfinishedKey)
+    }
+    /// Puts back the downloads the last run left unfinished: paused with their
+    /// last progress, and the ones that were downloading carry on.
+    private func restoreUnfinished() {
+        let saved = UserDefaults.standard.dictionary(forKey: Self.unfinishedKey) as? [String: [String: Any]] ?? [:]
+        var resume: [Int] = []
+        for (key, value) in saved {
+            guard let id = Int(key), downloads[id] == nil, hasPartialDownload(id) else { continue }
+            var item = Download(state: .paused)
+            item.progress.doneBytes = UInt64(value["done"] as? Double ?? 0)
+            item.progress.totalBytes = UInt64(value["total"] as? Double ?? 0)
+            downloads[id] = item
+            if value["running"] as? Bool == true { resume.append(id) }
+        }
+        // Left by a run before this list existed: shown paused, not started.
+        var folders = Set(targets.values); folders.insert(Self.installLibrary)
+        for library in folders {
+            let dir = Self.drive.appendingPathComponent(library, isDirectory: true).appendingPathComponent("downloading", isDirectory: true)
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
+                guard let id = Int(name), downloads[id] == nil, game(id) != nil, hasPartialDownload(id) else { continue }
+                downloads[id] = Download(state: .paused)
+            }
+        }
+        SteamLog.event("[steam-depot] restored unfinished=\(downloads.count) resuming=\(resume.count)")
+        for id in resume.sorted() { install(id) }
+    }
     private var active: (id: Int, task: Task<Void, Never>)?
     /// A game session runs: downloads wait, and the Steam connection stays closed.
     private var inSession = false
@@ -410,7 +452,7 @@ final class SteamOwnedLibrary: ObservableObject {
         signedIn = SteamSignIn.isSignedIn
         if signedIn { loadCaches() }
         SteamLog.event("[steam-library] start signed-in=\(signedIn ? 1 : 0) cached=\(owned.count)")
-        if signedIn { refreshIfStale() }
+        if signedIn { refreshIfStale(); restoreUnfinished() }
     }
 
     private func refreshIfStale() {

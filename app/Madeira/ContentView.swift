@@ -1370,7 +1370,8 @@ struct ContentView: View {
             // system draws its soft scroll edge effect instead: content scrolls
             // under the title, the buttons and the search field behind a
             // progressive blur (as in the App Store), with no hard edge.
-            .toolbarBackground(library.enabled && !Self.systemScrollEdge ? .visible : .automatic, for: .navigationBar)
+            // EmuPC: on iOS 26 the library's bar is see-through, always: no frosted band over the game art.
+            .toolbarBackground(library.enabled ? (Self.systemScrollEdge ? .hidden : .visible) : .automatic, for: .navigationBar)
             // A second session cannot start in this process; offer to close Madeira.
             .alert("Restart EmuPC", isPresented: Binding(get: { library.restartNotice != nil },
                                                             set: { if !$0 { library.restartNotice = nil } })) {
@@ -1727,7 +1728,7 @@ struct ContentView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(granted ? Color.green.opacity(0.1) : Color.orange.opacity(0.1))
         )
     }
@@ -2870,6 +2871,13 @@ struct ContentView: View {
         // EmuPC mods: turned-on mods back in place after an update, and their DLL overrides
         // (none for a run without a library entry).
         if let profile { GameMods.prepareLaunch(profile) } else { unsetenv("MADEIRA_MOD_DLLOVERRIDES") }
+        // A Unity game that saved a 1×1 screen size starts at its default size instead.
+        UnityScreenRepair.run()
+        // Unity 6 (R.E.P.O. after its update) sizes its screen from QueryDisplayConfig; the
+        // answer "success, 0 displays" made it pick 1x1 and draw one pixel letterboxed. Windows
+        // always lists the display, so the virtual monitor's path is listed by default
+        // (a game config's env.MADEIRA_VDCFG_PATH = 0 still turns it off).
+        if getenv("MADEIRA_VDCFG_PATH") == nil { setenv("MADEIRA_VDCFG_PATH", "1", 0) }
         // Steam downloads wait for the session, and the app's own Steam connection closes
         // before Valve's client signs in with the same account (SteamOwnedLibrary).
         SteamOwnedLibrary.shared.sessionChanged(active: true)
@@ -3209,7 +3217,11 @@ struct ContentView: View {
             // Past DXMT's limit (below) every option is lost; the adapter names (a chosen
             // graphics card's, GPUCards.swift) go first, as the ids are what a game's table
             // reads: DXGI's, then Direct3D 9's (older games read the name more often).
-            for key in GPUCards.nameKeys where dxmtOptions.joined(separator: ";").utf16.count > 259 {
+            // EmuPC #21: the 32-bit DXMT DLLs read a value of any length (dxmt-patches/0006), so a
+            // 32-bit game keeps every option, the card's name included. The 64-bit DLLs still have
+            // the limit until they are rebuilt with that patch.
+            let dxmtLimited = profile?.bits != 32
+            for key in GPUCards.nameKeys where dxmtLimited && dxmtOptions.joined(separator: ";").utf16.count > 259 {
                 let before = dxmtOptions.count
                 dxmtOptions.removeAll { GPUCards.optionKey($0) == key }
                 if dxmtOptions.count != before {
@@ -3221,7 +3233,7 @@ struct ContentView: View {
             // ml1255: DXMT reads the variable into a MAX_PATH buffer (util_env.cpp
             // getEnvVar); from a longer value it gets nothing, and every option is lost.
             let dxmtLength = dxmtOptions.joined(separator: ";").utf16.count
-            if dxmtLength > 259 {
+            if dxmtLimited && dxmtLength > 259 {
                 logStore.log("DXMT config is \(dxmtLength) characters; DXMT reads at most 259 and drops ALL of it -- shorten the dxmt lines of madeira.cfg and the game's config", level: .error)
             }
 
@@ -3726,7 +3738,7 @@ struct ContentView: View {
             // used before; Dock stops at once if Steam names that entry missing.
             let options = await SteamOwnedLibrary.shared.launchOptions(appID: game.id)
             let installFolder = MadeiraDock.drive.appendingPathComponent(game.library + "/common/" + game.installDir)
-            let steamEntry = options.flatMap { SteamDirectStart.choose($0, installFolder: installFolder) }
+            let steamEntry = options.flatMap { SteamDirectStart.choose($0, installFolder: installFolder, appID: game.id) }
             let chosen = steamEntry?.launchIndex
             // madeira-bcd exe-window-mb: measure the game's own fixed-base exe now, so the
             // JIT pool is placed above it (StikJITHelper.allocatePool reads this once).
@@ -3847,6 +3859,14 @@ struct ContentView: View {
                 }
             } else {
                 unsetenv("MADEIRA_MADSYNC_SESSION")
+            }
+            // A game whose install script runs a shared launcher's installer (Ubisoft Connect) runs that
+            // launcher in its session, so it gets the launcher's lines (DockInstallers.sharedLauncherInstallers);
+            // a start without one clears them. madeira.cfg's and the game's own lines are exported later and win.
+            for name in DockInstallers.sharedLauncherSessionNames where DockInstallers.launcherSessionEnv[name] == nil { unsetenv(name) }
+            for (name, value) in DockInstallers.launcherSessionEnv.sorted(by: { $0.key < $1.key }) {
+                setenv(name, value, 1)
+                logStore.log("[dock-installers] the game's install script runs a shared launcher: \(name)=\(value) for this session")
             }
             // A Dock session starts 64-bit (explorer, then the host), but the programs it starts
             // later are often 32-bit: one-time installers and the 32-bit games Valve's client
@@ -5105,8 +5125,8 @@ struct MappingPanel: View {
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .background(GlassShape())
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.18), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { } // Panel gaps must not dismiss the selection beneath them.
         .position(layout.center)
@@ -5260,7 +5280,7 @@ struct MappingPanel: View {
                             .font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.55)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.accentColor.opacity(0.6) : .white.opacity(0.12)))
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? Color.accentColor.opacity(0.6) : .white.opacity(0.12)))
                     }
                     .buttonStyle(.plain)
                 }
@@ -5293,7 +5313,7 @@ struct MappingPanel: View {
                 .minimumScaleFactor(0.55)
                 .foregroundStyle(.white.opacity(action.isPad ? 0.55 : 1.0))
                 .frame(maxWidth: .infinity, minHeight: 30)
-                .background(RoundedRectangle(cornerRadius: 7)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(.white.opacity(on ? 0.36 : 0.12)))
         }
         .buttonStyle(.plain)

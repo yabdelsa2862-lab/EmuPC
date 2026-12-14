@@ -1966,10 +1966,22 @@ CAMetalLayer *winios_metal_layer_for_hwnd(void *hwnd) {
             /* EmuPC: two drawables, not iOS's default three. A game drawing at
              * the display's rate filled all three, so what was shown ran up to two
              * frames (~33 ms at 60 Hz) behind the input. MADEIRA_WINDOW_DRAWABLES=3
-             * restores the default. */
+             * restores the default.
+             * EmuPC #22: on a 60 Hz panel (iPad mini) two drawables turn every frame
+             * slower than 16.7 ms into a 33 ms one, so games sat at 30 fps whatever
+             * the limit. Below 120 Hz the default is three; MADEIRA_WINDOW_DRAWABLES=2
+             * or 3 still decides. */
             {
                 const char *n = getenv("MADEIRA_WINDOW_DRAWABLES");
-                ml.maximumDrawableCount = (n && *n == '3') ? 3 : 2;
+                const NSInteger panelHz = UIScreen.mainScreen.maximumFramesPerSecond;
+                NSUInteger count = panelHz >= 100 ? 2 : 3;
+                if (n && *n == '3') count = 3;
+                else if (n && *n == '2') count = 2;
+                ml.maximumDrawableCount = count;
+                static int logged;
+                if (!logged++)
+                    fprintf(stderr, "[winios] window drawables=%lu panel=%ldHz (MADEIRA_WINDOW_DRAWABLES=2|3 overrides)\n",
+                            (unsigned long)count, (long)panelHz);
             }
             g_metal_layers[key] = ml;
             if (g_external_host) winios_layer_display_sync(ml, NO);
@@ -1990,6 +2002,40 @@ CAMetalLayer *winios_metal_layer_for_hwnd(void *hwnd) {
     if ([NSThread isMainThread]) make();
     else dispatch_sync(dispatch_get_main_queue(), make);
     return result;
+}
+
+/* EmuPC #25 (Brotato): [gl-layer] where a GL4ES window's Metal layer is, at its first swap
+ * and whenever its buffers change size (a borderless-fullscreen switch). Brotato's frames
+ * kept swapping into the layer after that switch but were not seen; this names what the
+ * compositor holds then: the window layer's frame and hidden state, whether the Metal layer
+ * is still its sublayer, its frame, hidden state and drawable size, and the layers above it.
+ * Logging only, at most 32 lines. Any thread. */
+void winios_gl_layer_note(void *hwnd, const char *why) {
+    const char *what = why ? why : "";
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static unsigned n;
+        if (n >= 32) return;
+        n++;
+        NSNumber *key = @((uintptr_t)hwnd);
+        CALayer *l = g_layers[key];
+        CAMetalLayer *ml = g_metal_layers[key];
+        CGRect f = l ? l.frame : CGRectZero, mf = ml ? ml.frame : CGRectZero;
+        NSUInteger index = l && l.superlayer ? [l.superlayer.sublayers indexOfObject:l] : NSNotFound;
+        NSUInteger above = (l && index != NSNotFound) ? l.superlayer.sublayers.count - index - 1 : 0;
+        unsigned shownAbove = 0;
+        if (l && index != NSNotFound)
+            for (NSUInteger i = index + 1; i < l.superlayer.sublayers.count; i++)
+                if (!l.superlayer.sublayers[i].hidden) shownAbove++;   /* the cursor layer counts too */
+        fprintf(stderr, "[gl-layer] hwnd=%p (%s): window layer %s(%.0f,%.0f %.0fx%.0f) hidden=%d in-compositor=%d "
+                        "layers-above=%lu shown-above=%u | metal layer %s(%.0f,%.0f %.0fx%.0f) hidden=%d attached=%d "
+                        "drawable %.0fx%.0f fitted=%d\n",
+                hwnd, what, l ? "" : "none ", f.origin.x, f.origin.y, f.size.width, f.size.height, l ? (int)l.hidden : -1,
+                l && l.superlayer ? 1 : 0, (unsigned long)above, shownAbove, ml ? "" : "none ",
+                mf.origin.x, mf.origin.y, mf.size.width, mf.size.height, ml ? (int)ml.hidden : -1,
+                ml && l && ml.superlayer == l ? 1 : 0, ml ? ml.drawableSize.width : 0, ml ? ml.drawableSize.height : 0,
+                (int)(g_fit_key && [g_fit_key isEqual:key]));
+        fflush(stderr);
+    });
 }
 
 /* Vulkan preserves the Wine client-pixel extent independently of the

@@ -363,8 +363,8 @@ struct StoreAboutSection: View {
                             HStack(spacing: 10) {
                                 ForEach(Array(info.screenshots.enumerated()), id: \.offset) { i, url in
                                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.2) }
-                                        .frame(width: 240, height: 135).clipShape(RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent, lineWidth: focused == i ? 4 : 0))
+                                        .frame(width: 240, height: 135).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(accent, lineWidth: focused == i ? 4 : 0))
                                         .scaleEffect(focused == i ? 1.05 : 1)
                                         .animation(.spring(response: 0.25, dampingFraction: 0.8), value: focused)
                                         .padding(4)

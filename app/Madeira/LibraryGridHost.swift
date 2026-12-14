@@ -101,6 +101,8 @@ final class LibraryGridHostController: UIViewController, UICollectionViewDelegat
         view.backgroundColor = .clear
         layoutObject.host = self
         let collection = UICollectionView(frame: view.bounds, collectionViewLayout: layoutObject)
+        // EmuPC: no frosted band under the status bar while scrolling: the game banner goes up to the edge.
+        if #available(iOS 26.0, *) { collection.topEdgeEffect.isHidden = true }
         collection.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collection.backgroundColor = .clear
         collection.alwaysBounceVertical = true

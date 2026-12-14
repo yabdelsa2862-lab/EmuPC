@@ -1,26 +1,3 @@
-diff --git a/LICENSE-MADEIRA.md b/LICENSE-MADEIRA.md
-index fd2bc64a9a2..60ee828d969 100644
---- a/LICENSE-MADEIRA.md
-+++ b/LICENSE-MADEIRA.md
-@@ -58,6 +58,18 @@ distributes under **LGPL-2.1-or-later**. This branch keeps that licence.
-   - Author spitefulowl, merged on 2026-10-06: `000cac48452` (mscoree iOS:
-     cooperative thread suspend and keep-delegates for Wine Mono, pull request
-     #26).
-+  - opengl32: OpenGL ES contexts for Madeira's winios WGL driver
-+    (`dlls/opengl32/unix_wgl.c`) and the fixed low image base limited to x86
-+    builds (`dlls/opengl32/Makefile.in`). Author: Connor Gow, written with AI
-+    assistance, 2026-09-26. Carried as a patch in the Madeira repository
-+    (`patches/wine-opengl-winios.patch`).
-+  - opengl32: 32-bit (WoW64) callers on iOS. `make_opengl` makes the wow64
-+    thunks convert embedded guest pointers with `ios_wow_host_ptr()`, keeps
-+    handles and callbacks unchanged, and passes pointer-or-offset parameters
-+    unchanged while a buffer is bound (`dlls/opengl32/make_opengl`,
-+    regenerated `unix_thunks.c`, `unix_private.h`, `unix_wgl.c`). Author:
-+    Connor Gow, written with AI assistance, 2026-09-27. Carried in
-+    `patches/wine-opengl-winios.patch`.
- 
- The LGPL permits combining this library with proprietary components (such
- as Apple's Metal Shader Converter) subject to LGPL-2.1 section 6; see the
 diff --git a/dlls/opengl32/Makefile.in b/dlls/opengl32/Makefile.in
 index 66ce5d289f3..0128f9cbf71 100644
 --- a/dlls/opengl32/Makefile.in
@@ -15121,7 +15098,7 @@ index 75a8baf0e55..5c504f3ca3f 100644
  }
  
 diff --git a/dlls/opengl32/unix_wgl.c b/dlls/opengl32/unix_wgl.c
-index 00dfd96a551..fac9d198e2a 100644
+index 00dfd96a551..9a90e298f27 100644
 --- a/dlls/opengl32/unix_wgl.c
 +++ b/dlls/opengl32/unix_wgl.c
 @@ -140,6 +140,9 @@ struct context
@@ -15287,7 +15264,7 @@ index 00dfd96a551..fac9d198e2a 100644
      for (i = 0; legacy_extensions[i]; i++) extensions[count++] = legacy_extensions[i];
      qsort( extensions, count, sizeof(*extensions), string_array_cmp );
      ctx->extension_array = extensions;
-@@ -1293,6 +1397,21 @@ static void make_context_current( TEB *teb, const struct opengl_funcs *funcs, HD
+@@ -1293,6 +1397,34 @@ static void make_context_current( TEB *teb, const struct opengl_funcs *funcs, HD
          }
          ctx->extension_count = j;
      }
@@ -15305,11 +15282,24 @@ index 00dfd96a551..fac9d198e2a 100644
 +                 is_extension_supported( ctx, "GL_ARB_buffer_storage" ) ? "listed" : "hidden",
 +                 is_extension_supported( ctx, "GL_ARB_query_buffer_object" ) ? "listed" : "not listed" );
 +    }
++    /* EmuPC #25/#31: MonoGame (Stardew) threw "requires ARB_framebuffer_object
++     * or EXT_framebuffer_object" and LÖVE (Balatro) sat on its error screen
++     * under gl4es, which lists both. Say, for the first few contexts, what the
++     * program is told: version, extension count and the framebuffer ones. */
++    {
++        static LONG said;
++        if (InterlockedIncrement( &said ) <= 4)
++            ERR( "[winios-gl] context %p: GL_VERSION \"%s\" -> %d.%d%s, %u extensions, ARB_framebuffer_object %s, "
++                 "EXT_framebuffer_object %s\n", ctx, version ? version : "(null)", ctx->major_version, ctx->minor_version,
++                 ctx->is_gles ? " (ES)" : "", (unsigned)ctx->extension_count,
++                 is_extension_supported( ctx, "GL_ARB_framebuffer_object" ) ? "listed" : "MISSING",
++                 is_extension_supported( ctx, "GL_EXT_framebuffer_object" ) ? "listed" : "MISSING" );
++    }
 +#endif
  
      if (TRACE_ON(opengl)) for (i = 0; i < count; i++) TRACE( "++ %s\n", extensions[i] );
  }
-@@ -2127,7 +2246,7 @@ NTSTATUS return_wow64_string( const void *str, PTR32 *wow64_str )
+@@ -2127,7 +2259,7 @@ NTSTATUS return_wow64_string( const void *str, PTR32 *wow64_str )
      else if (wow64_strings[i].wow64_str) *wow64_str = wow64_strings[i].wow64_str;
      else if (*wow64_str)
      {
@@ -15318,7 +15308,7 @@ index 00dfd96a551..fac9d198e2a 100644
          wow64_strings[i].wow64_str = *wow64_str;
      }
  
-@@ -2412,6 +2531,58 @@ static struct buffer *create_buffer_storage( TEB *teb, GLenum target, GLuint nam
+@@ -2412,6 +2544,58 @@ static struct buffer *create_buffer_storage( TEB *teb, GLenum target, GLuint nam
      return buffer;
  }
  
@@ -15377,7 +15367,7 @@ index 00dfd96a551..fac9d198e2a 100644
  static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, GLuint name, GLintptr offset,
                                 size_t length, GLbitfield access, void *ptr )
  {
-@@ -2449,6 +2620,7 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+@@ -2449,6 +2633,7 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
          }
          assert( buffer->host_ptr == buffer->vm_ptr );
          buffer->map_ptr = (char *)buffer->vm_ptr + offset;
@@ -15385,7 +15375,7 @@ index 00dfd96a551..fac9d198e2a 100644
          TRACE( "returning vk mapping %p\n", buffer->map_ptr );
          return buffer->map_ptr;
      }
-@@ -2456,11 +2628,16 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+@@ -2456,11 +2641,16 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
      if (buffer && buffer->pinned)
      {
          buffer->map_ptr = (char *)buffer->vm_ptr + offset;
@@ -15403,7 +15393,7 @@ index 00dfd96a551..fac9d198e2a 100644
  
      if (!buffer)
      {
-@@ -2475,8 +2652,9 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+@@ -2475,8 +2665,9 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
  
      buffer->host_ptr = ptr;
      if (!offset && !length) length = buffer->size;
@@ -15414,7 +15404,7 @@ index 00dfd96a551..fac9d198e2a 100644
          buffer->map_ptr = ptr;
          TRACE( "returning %p\n", buffer->map_ptr );
          return buffer->map_ptr;
-@@ -2484,6 +2662,8 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+@@ -2484,6 +2675,8 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
  
      if (access & GL_MAP_PERSISTENT_BIT)
      {
@@ -15423,7 +15413,7 @@ index 00dfd96a551..fac9d198e2a 100644
          FIXME( "GL_MAP_PERSISTENT_BIT not supported!\n" );
          goto unmap;
      }
-@@ -2859,7 +3039,7 @@ NTSTATUS wow64_get_pixel_formats( void *args )
+@@ -2859,7 +3052,7 @@ NTSTATUS wow64_get_pixel_formats( void *args )
      {
          .teb = get_teb64(params32->teb),
          .hdc = ULongToPtr(params32->hdc),
@@ -15432,3 +15422,94 @@ index 00dfd96a551..fac9d198e2a 100644
          .max_formats = params32->max_formats,
      };
      NTSTATUS status;
+diff --git a/dlls/opengl32/wgl.c b/dlls/opengl32/wgl.c
+index ce98e049a77..59480851f73 100644
+--- a/dlls/opengl32/wgl.c
++++ b/dlls/opengl32/wgl.c
+@@ -71,13 +71,22 @@ static CRITICAL_SECTION_DEBUG wow64_cs_debug =
+ };
+ static CRITICAL_SECTION wow64_cs = { &wow64_cs_debug, -1, 0, 0, 0, 0 };
+ 
+-static void append_wow64_string( char *str )
++/* Keeps one copy of each distinct string for this process and returns it; str is freed when an equal copy is
++ * already kept, so a string asked for again is the same pointer and memory does not grow. */
++static void *intern_wow64_string( char *str )
+ {
+     char **tmp;
++    SIZE_T i;
+ 
+     EnterCriticalSection( &wow64_cs );
+ 
+-    if (!(tmp = realloc( wow64_strings, (wow64_strings_count + 1) * sizeof(*wow64_strings) )))
++    for (i = 0; i < wow64_strings_count; i++) if (!strcmp( wow64_strings[i], str )) break;
++    if (i < wow64_strings_count)
++    {
++        free( str );
++        str = wow64_strings[i];
++    }
++    else if (!(tmp = realloc( wow64_strings, (wow64_strings_count + 1) * sizeof(*wow64_strings) )))
+         ERR( "Failed to allocate memory for wow64 strings\n" );
+     else
+     {
+@@ -87,6 +96,7 @@ static void append_wow64_string( char *str )
+     }
+ 
+     LeaveCriticalSection( &wow64_cs );
++    return str;
+ }
+ 
+ static void cleanup_wow64_strings(void)
+@@ -2011,7 +2021,7 @@ const GLubyte * WINAPI glGetStringi( GLenum name, GLuint index )
+     if ((status = UNIX_CALL( glGetStringi, &args ))) WARN( "glGetStringi returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( (char *)args.ret );
++    else if (args.ret) args.ret = intern_wow64_string( (char *)args.ret );
+ #endif
+     return args.ret;
+ }
+@@ -2035,7 +2045,7 @@ const GLubyte * WINAPI glGetString( GLenum name )
+     if ((status = UNIX_CALL( glGetString, &args ))) WARN( "glGetString returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( (char *)args.ret );
++    else if (args.ret) args.ret = intern_wow64_string( (char *)args.ret );
+ #endif
+     return args.ret;
+ }
+@@ -2056,7 +2066,7 @@ const char * WINAPI wglGetExtensionsStringARB( HDC hdc )
+     if ((status = UNIX_CALL( wglGetExtensionsStringARB, &args ))) WARN( "wglGetExtensionsStringARB returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( wow64_str );
++    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
+ #endif
+     return args.ret;
+ }
+@@ -2077,7 +2087,7 @@ const char * WINAPI wglGetExtensionsStringEXT(void)
+     if ((status = UNIX_CALL( wglGetExtensionsStringEXT, &args ))) WARN( "wglGetExtensionsStringEXT returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( wow64_str );
++    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
+ #endif
+     return args.ret;
+ }
+@@ -2098,7 +2108,7 @@ const GLchar * WINAPI wglQueryCurrentRendererStringWINE( GLenum attribute )
+     if ((status = UNIX_CALL( wglQueryCurrentRendererStringWINE, &args ))) WARN( "wglQueryCurrentRendererStringWINE returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( wow64_str );
++    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
+ #endif
+     return args.ret;
+ }
+@@ -2125,7 +2135,7 @@ const GLchar * WINAPI wglQueryRendererStringWINE( HDC dc, GLint renderer, GLenum
+     if ((status = UNIX_CALL( wglQueryRendererStringWINE, &args ))) WARN( "wglQueryRendererStringWINE returned %#lx\n", status );
+ #ifndef _WIN64
+     if (args.ret != wow64_str) free( wow64_str );
+-    else if (args.ret) append_wow64_string( wow64_str );
++    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
+ #endif
+     return args.ret;
+ }

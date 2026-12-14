@@ -137,6 +137,13 @@ final class DepotDownloader {
         // The logged-on account, for the install record. Read while the session
         // is connected: it idles out during a long download.
         var accountID: UInt64 = 0
+        // The file lists of the build installed before (an update or a branch
+        // switch), read from the manifest cache before the new manifest
+        // replaces it: files they list and the new build does not are removed
+        // once the install is complete, as Valve's client removes them.
+        let previousManifests = SteamInstallFiles.installedManifests(appID: Int(app.appID), steamApps: steamApps)
+        var previousFiles: [String] = []
+        var previousListed = 0
         for depot in depots {
             try Task.checkCancellation()
             guard let gid = depot.manifestID(app.branch) else { continue }
@@ -159,6 +166,11 @@ final class DepotDownloader {
                 throw SteamError.depotKeyNotFound(refused)
             }
             if session.steamID != 0 { accountID = session.steamID }
+            if let before = previousManifests[depot.depotID], before != gid,
+               let old = cachedManifest(depotID: depot.depotID, manifestGID: before, key: key) {
+                previousFiles += old.files.filter { !$0.isDirectory && $0.flags & 0x200 == 0 }.map(\.filename)
+                previousListed += 1
+            }
             let contentAppID = !app.freeToDownload ? (depot.fromApp ?? app.appID) : app.appID
             // A beta's own manifest is requested under its branch name.
             let manifest = try await fetchManifest(depotID: depot.depotID, appID: contentAppID,
@@ -373,6 +385,13 @@ final class DepotDownloader {
                 written += 1
             }
             SteamLog.event("[steam-shared-record] app=\(app.appID) shared=\(shared.count) owners-written=\(written) owners-skipped=\(skipped)")
+        }
+        if !previousFiles.isEmpty, SteamSignIn.flag("MADEIRA_STEAM_REMOVE_STALE", default: true) {
+            let current = plans.filter { $0.installURL == installURL }.flatMap { $0.manifest.files }
+            let removed = await Task.detached(priority: .utility) {
+                Self.removeStale(previousFiles, keeping: current, in: installURL)
+            }.value
+            SteamLog.event("[steam-depot] stale app=\(app.appID) depots=\(previousListed) listed-before=\(previousFiles.count) removed=\(removed)")
         }
         try? FileManager.default.removeItem(at: journalDir)
         SteamLog.event("[steam-depot] install complete app=\(app.appID) bytes=\(prepared.totalUncompressed) seconds=\(Int(Date().timeIntervalSince(started)))")
@@ -895,6 +914,47 @@ final class DepotDownloader {
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
         key.withUnsafeBytes { _ = CC_SHA1($0.baseAddress, CC_LONG(key.count), &digest) }
         return "\(depotID)_\(manifestGID)_\(digest.prefix(4).map { String(format: "%02x", $0) }.joined()).manifest"
+    }
+
+    /// A manifest from the cache only (nil when it is not there or does not parse).
+    private func cachedManifest(depotID: UInt32, manifestGID: UInt64, key: Data) -> DepotManifest? {
+        guard let folder = manifestCacheFolder,
+              let data = try? Data(contentsOf: folder.appendingPathComponent(Self.manifestCacheName(depotID: depotID, manifestGID: manifestGID, key: key))),
+              let manifest = try? DepotManifest.parse(depotID: depotID, manifestGID: manifestGID, data: data, depotKey: key),
+              !manifest.files.isEmpty else { return nil }
+        return manifest
+    }
+
+    /// Removes the files an earlier build listed that the installed build does
+    /// not (names compared as Windows compares them), and folders left empty by
+    /// that. Only regular files inside the install folder; files the game or
+    /// the player made were never listed and stay. Returns how many went.
+    nonisolated static func removeStale(_ previous: [String], keeping current: [DepotManifest.FileEntry], in folder: URL) -> Int {
+        let fm = FileManager.default
+        var folded: [String: String] = [:]
+        var keep: Set<String> = []
+        // Folder spelling as the install wrote it: the current build's first.
+        for file in current {
+            keep.insert(file.filename.replacingOccurrences(of: "\\", with: "/").lowercased())
+            _ = SteamInstallFiles.safeRelativePath(file.filename, folded: &folded)
+        }
+        var removed = 0
+        var parents: Set<String> = []
+        for name in previous where !keep.contains(name.replacingOccurrences(of: "\\", with: "/").lowercased()) {
+            guard let relative = SteamInstallFiles.safeRelativePath(name, folded: &folded) else { continue }
+            let url = folder.appendingPathComponent(relative)
+            guard (try? fm.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeRegular,
+                  (try? fm.removeItem(at: url)) != nil else { continue }
+            removed += 1
+            var parent = (relative as NSString).deletingLastPathComponent
+            while !parent.isEmpty { parents.insert(parent); parent = (parent as NSString).deletingLastPathComponent }
+        }
+        // Deepest first, so a folder whose only content was an emptied folder goes too.
+        for parent in parents.sorted(by: { $0.count > $1.count }) {
+            let url = folder.appendingPathComponent(parent, isDirectory: true)
+            if (try? fm.contentsOfDirectory(atPath: url.path))?.isEmpty == true { try? fm.removeItem(at: url) }
+        }
+        return removed
     }
 
     private func fetchManifest(depotID: UInt32, appID: UInt32, manifestGID: UInt64,

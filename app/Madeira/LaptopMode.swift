@@ -116,8 +116,8 @@ struct LaptopPanel: View {
     }
 
     private var trackpad: some View {
-        RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.08))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.15)))
+        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.08))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.15)))
             .overlay(alignment: .bottom) {
                 HStack(spacing: 8) { MouseCap(label: "Left", right: false); MouseCap(label: "Right", right: true) }.padding(8)
             }
@@ -151,7 +151,7 @@ private struct KeyCap: View {
     var body: some View {
         Text(label).font(.caption.weight(.semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .background(down ? Color.white.opacity(0.35) : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(down ? Color.white.opacity(0.35) : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !down { down = true; winios_post_key(vk, 1) } }
                 .onEnded { _ in if down { down = false; winios_post_key(vk, 0) } })
@@ -166,7 +166,7 @@ private struct MouseCap: View {
     var body: some View {
         Text(label).font(.caption.weight(.semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 36)
-            .background(down ? Color.white.opacity(0.35) : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+            .background(down ? Color.white.opacity(0.35) : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !down { down = true; winios_pointer(0, 0, right ? 0x0008 : 0x0002, 0) } }
                 .onEnded { _ in if down { down = false; winios_pointer(0, 0, right ? 0x0010 : 0x0004, 0) } })

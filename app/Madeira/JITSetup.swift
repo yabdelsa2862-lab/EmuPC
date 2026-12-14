@@ -564,14 +564,16 @@ extension JITCoordinator {
 }
 
 /// LocalDevVPN, which built-in JIT and StikDebug reach the device through: open it to
-/// connect when it is installed, otherwise its App Store page.
+/// connect when it is installed, otherwise the guide's VPN section: LocalDevVPN left the
+/// App Store in Dec 2026 (issue #27), and the guide lists Purchased, AltStore PAL and
+/// sing-box MT's Loopback profile.
 enum LocalDevVPN {
-    static let appStore = URL(string: "https://apps.apple.com/us/app/localdevvpn/id6755608044")!
+    static let appStore = URL(string: "https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn")!
     /// `enable` connects the VPN; `scheme` has LocalDevVPN return to Madeira a second later.
     static let connect = URL(string: "localdevvpn://enable?scheme=madeira")!
 
     static var isInstalled: Bool { UIApplication.shared.canOpenURL(URL(string: "localdevvpn://")!) }
-    static var actionTitle: String { isInstalled ? L("Connect LocalDevVPN") : L("Get LocalDevVPN") }
+    static var actionTitle: String { isInstalled ? L("Connect LocalDevVPN") : L("Get a Loopback VPN") }
 
     static func open() {
         let installed = isInstalled

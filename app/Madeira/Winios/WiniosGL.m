@@ -288,6 +288,15 @@ uint64_t madeira_frame_count(void) {
     return madeira_get_present_count() + atomic_load_explicit(&gl_present_count, memory_order_relaxed);
 }
 
+// EmuPC #25 (Brotato): the GL4ES backend (build/gl4es-ios/winios_gl.m) presents through its
+// own path and counted nothing, so a GL4ES game read presents=0 for its whole session: no FPS
+// readout, no first-frame layout, and the launch checks never saw it draw. It calls this after
+// each present.
+void madeira_gl_count_present(const void *layer) {
+    atomic_fetch_add_explicit(&gl_present_count, 1, memory_order_relaxed);
+    madeira_frame_mark(layer);
+}
+
 // The presenter behind *state, created on first use for hwnd's layer.
 static MadeiraGLPresenter *presenter_get(void **state, void *hwnd) {
     MadeiraGLPresenter *p = (__bridge MadeiraGLPresenter *)*state;

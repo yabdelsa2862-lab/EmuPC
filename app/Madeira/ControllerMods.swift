@@ -54,8 +54,8 @@ struct ControllerModsView: View {
                     .homePanelGlass()
                     .padding(.horizontal, side)
                 } else {
-                    shelf
-                    info.padding(.top, 6)
+                    shelf.frame(maxHeight: .infinity).padding(.vertical, 6)
+                    info.padding(.top, 4)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 22) {
@@ -126,16 +126,17 @@ struct ControllerModsView: View {
     private var backdrop: some View {
         GeometryReader { full in
             ZStack {
-                Color.black
+                // EmuPC: over Home, not in place of it: Home shows through, blurred, with
+                // the focused game's art washed over it.
+                Rectangle().fill(.ultraThinMaterial)
                 if let game = open ?? current {
                     LibraryArtwork(entry: game.entry, backdrop: true, soft: true)
                         .frame(width: full.size.width, height: full.size.height).clipped()
                         .scaleEffect(1.12)
+                        .opacity(0.55)
                         .id(game.id).transition(.opacity)
-                } else {
-                    ThemeBackdrop()
                 }
-                Color.black.opacity(0.42)
+                Color.black.opacity(0.4)
                 LinearGradient(colors: [.black.opacity(0.4), .clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
                 RadialGradient(colors: [.clear, .black.opacity(0.7)], center: .center, startRadius: 160, endRadius: 900)
             }
@@ -145,72 +146,64 @@ struct ControllerModsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
+        // A glass pill like Home's profile pill, not a big title block.
+        HStack(spacing: 10) {
             Image(systemName: "puzzlepiece.extension.fill")
-                .font(.title2.weight(.semibold))
-                .frame(width: 50, height: 50)
-                .background(theme.accent.color.opacity(0.4), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.3), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Mods").font(.title.weight(.heavy))
-                Text("Thunderstore · Hollow Knight list · Steam Workshop").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                .font(.subheadline.weight(.bold))
+                .frame(width: 34, height: 34)
+                .background(theme.accent.color, in: Circle())
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Mods").font(.headline.weight(.bold))
+                Text("Thunderstore · Workshop").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
             }
-            Spacer()
         }
+        .padding(.leading, 6).padding(.trailing, 16).padding(.vertical, 6)
+        .homeGlass()
         .padding(.horizontal, side)
     }
 
+    /// The same 3D cover flow as Home: the focused cover in the middle with a ring just
+    /// outside it, the others turned away and fading.
     private var shelf: some View {
         GeometryReader { geo in
-            let height = min(geo.size.height / 1.25, 280)
-            let width = height * 2 / 3
-            ScrollViewReader { reader in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 22) {
-                        Color.clear.frame(width: max(side - 22, 0) + 6, height: 1).id("mods-start")
-                        ForEach(Array(games.enumerated()), id: \.element.id) { i, game in
-                            let on = i == focus
-                            LibraryArtwork(entry: game.entry)
-                                .frame(width: width, height: height)
-                                .overlay(alignment: .topTrailing) {
-                                    if game.on > 0 {
-                                        Text("\(game.on) ON").font(.caption2.weight(.heavy)).kerning(0.6)
-                                            .padding(.horizontal, 8).padding(.vertical, 4)
-                                            .background(Color.green.opacity(0.85), in: Capsule())
-                                            .padding(8)
-                                    }
+            let ch = min(geo.size.height / 1.06, geo.size.width * 0.42 * 1.5)
+            let cw = ch * 2 / 3
+            ZStack {
+                ForEach(Array(games.enumerated()), id: \.element.id) { i, game in
+                    let o = i - focus
+                    let a = abs(o)
+                    if a <= 4 {
+                        let x = CGFloat(o) * cw * 0.62 + (o == 0 ? 0 : CGFloat(o.signum()) * cw * 0.35)
+                        LibraryArtwork(entry: game.entry)
+                            .frame(width: cw, height: ch)
+                            .background(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom))
+                            .overlay(alignment: .topTrailing) {
+                                if game.on > 0 {
+                                    Text("\(game.on) ON").font(.caption2.weight(.heavy)).kerning(0.6)
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                        .background(Color.green, in: Capsule())
+                                        .padding(8)
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .stroke(on ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.95), theme.accent.color.opacity(0.85), .white.opacity(0.55)],
-                                                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
-                                                   : AnyShapeStyle(Color.white.opacity(0.14)), lineWidth: on ? 2.5 : 1)
-                                )
-                                .shadow(color: on ? theme.accent.color.opacity(0.32) : .clear, radius: on ? 14 : 0, y: on ? 8 : 0)
-                                .scaleEffect(on ? 1.09 : 0.87)
-                                .opacity(on ? 1 : 0.64)
-                                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: on)
-                                .id(game.id)
-                                .onTapGesture {
-                                    if on { UISound.shared.play(.select); withAnimation { open = game } } else { focus = i }
-                                }
-                        }
-                    }
-                    .padding(.trailing, side).padding(.vertical, height * 0.1)
-                    .frame(maxHeight: .infinity)
-                }
-                .scrollClipDisabled()
-                .onAppear { if let id = current?.id { reader.scrollTo(id, anchor: .center) } }
-                .onChange(of: focus) { _, _ in
-                    guard let id = current?.id else { return }
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        if focus == 0 { reader.scrollTo("mods-start", anchor: .leading) } else { reader.scrollTo(id, anchor: .center) }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(theme.accent.color, lineWidth: 2.5).padding(-5).opacity(o == 0 ? 1 : 0))
+                            .shadow(color: .black.opacity(0.45), radius: o == 0 ? 18 : 8, y: 10)
+                            .rotation3DEffect(.degrees(o == 0 ? 0 : Double(-o.signum()) * 45), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+                            .scaleEffect(o == 0 ? 1.06 : 0.82)
+                            .opacity(a > 3 ? 0 : 1 - Double(a) * 0.18)
+                            .zIndex(Double(10 - a))
+                            .position(x: geo.size.width / 2 + x, y: geo.size.height / 2)
+                            .onTapGesture {
+                                if o == 0 { UISound.shared.play(.select); withAnimation { open = game } } else { focus = i }
+                            }
                     }
                 }
             }
+            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45), value: focus)
         }
-        .frame(maxHeight: 340)
     }
 
     private var info: some View {
@@ -253,6 +246,7 @@ private struct ControllerModsGame: View {
     @State private var addedKeys = Set<String>()
     @State private var removing: GameMod?
     @State private var note: String?
+    @Namespace private var tabSpace
 
     init(game: ModLibrary.Game, side: CGFloat, back: @escaping () -> Void) {
         self.game = game
@@ -310,13 +304,20 @@ private struct ControllerModsGame: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if tabs.count > 1 { BumperText("LB") }
-                ForEach(tabs.indices, id: \.self) { i in
-                    Text(tabs[i]).font(.headline.weight(.bold))
-                        .foregroundStyle(i == tab ? theme.accent.onAccent : .white.opacity(0.75))
-                        .padding(.horizontal, 16).padding(.vertical, 7)
-                        .background(i == tab ? AnyShapeStyle(theme.accent.color) : AnyShapeStyle(Color.white.opacity(0.08)), in: Capsule())
-                        .onTapGesture { switchTab(to: i) }
+                HStack(spacing: 2) {
+                    ForEach(tabs.indices, id: \.self) { i in
+                        Text(tabs[i]).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(i == tab ? theme.accent.onAccent : .white.opacity(0.75))
+                            .padding(.horizontal, 16).padding(.vertical, 7)
+                            .background {
+                                if i == tab { Capsule().fill(theme.accent.color).matchedGeometryEffect(id: "modsTab", in: tabSpace) }
+                            }
+                            .contentShape(Capsule())
+                            .onTapGesture { switchTab(to: i) }
+                    }
                 }
+                .padding(3)
+                .background(Color.white.opacity(0.08), in: Capsule())
                 if tabs.count > 1 { BumperText("RB") }
                 Spacer()
                 if tab == 1, browser.source == .thunderstore {
@@ -376,7 +377,7 @@ private struct ControllerModsGame: View {
             }
         }
         .padding(16)
-        .homePanelGlass(cornerRadius: 24)
+        .modifier(GlassPanel(cornerRadius: 24))
     }
 
     private func empty(_ text: String) -> some View {
@@ -388,10 +389,8 @@ private struct ControllerModsGame: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         // Inset strokes and no scale or shadow: the focused row grew past the list and
         // was cut at its edge, and a blurred shadow per row cost every scroll frame.
-        return shape.fill(focused ? theme.accent.color.opacity(0.26) : Color.white.opacity(0.06))
-            .overlay(shape.strokeBorder(focused ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.85), theme.accent.color.opacity(0.7)],
-                                                                               startPoint: .topLeading, endPoint: .bottomTrailing))
-                                                : AnyShapeStyle(Color.white.opacity(0.1)), lineWidth: focused ? 2 : 1))
+        return shape.fill(focused ? Color.white.opacity(0.14) : Color.white.opacity(0.05))
+            .overlay(shape.strokeBorder(focused ? theme.accent.color : Color.clear, lineWidth: 2))
     }
 
     private func addedRow(_ mod: GameMod, focused: Bool) -> some View {
@@ -403,10 +402,14 @@ private struct ControllerModsGame: View {
                 Text(detail(mod)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(mod.enabled ? "ON" : "OFF").font(.caption.weight(.heavy)).kerning(0.8)
-                .foregroundStyle(mod.enabled ? .black : .white.opacity(0.8))
-                .frame(width: 54).padding(.vertical, 6)
-                .background(mod.enabled ? Color.green : Color.white.opacity(0.14), in: Capsule())
+            // Drawn like the system switch (the row is the control: A turns it on or off).
+            Capsule().fill(mod.enabled ? Color.green : Color.white.opacity(0.2))
+                .frame(width: 50, height: 30)
+                .overlay(alignment: mod.enabled ? .trailing : .leading) {
+                    Circle().fill(.white).padding(2.5).shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.75), value: mod.enabled)
+                .accessibilityLabel(mod.enabled ? "On" : "Off")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(rowBackground(focused))
@@ -575,7 +578,7 @@ private struct ControllerModsGame: View {
 }
 
 /// A bumper's key label beside the tabs.
-private struct BumperText: View {
+struct BumperText: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {

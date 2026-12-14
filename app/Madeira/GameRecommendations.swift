@@ -1422,10 +1422,20 @@ extension GameRecommendations {
                    programs: ["norestforthewicked.exe"], steamPrograms: [], list: noRestForTheWicked),
         SteamTitle(appIDs: [641990], folders: ["the escapists 2"],
                    programs: ["theescapists2.exe"], steamPrograms: [], list: escapists2),
+        SteamTitle(appIDs: [47890], folders: ["the sims 3"],
+                   programs: ["ts3w.exe", "ts3.exe", "sims3launcher.exe"], steamPrograms: [], list: sims3),
         SteamTitle(appIDs: [4000], folders: ["garrysmod"],
                    programs: ["gmod.exe"], steamPrograms: [], list: garrysMod),
         SteamTitle(appIDs: [2161700], folders: ["p3r"],
                    programs: ["p3r.exe"], steamPrograms: [], list: persona3Reload),
+        SteamTitle(appIDs: [], folders: [],
+                   programs: ["ubisoftconnect.exe", "upc.exe"], steamPrograms: [], list: ubisoftConnect),
+        SteamTitle(appIDs: [220240], folders: ["far cry 3"],
+                   programs: [], steamPrograms: ["fc3updatersteam.exe"], list: farCry3),
+        SteamTitle(appIDs: [242550], folders: ["rayman legends"],
+                   programs: ["rayman legends.exe"], steamPrograms: [], list: raymanLegends),
+        SteamTitle(appIDs: [298110], folders: ["far cry 4"],
+                   programs: [], steamPrograms: ["farcry4.exe"], list: farCry4),
         SteamTitle(appIDs: [980610], folders: ["quaver"],
                    programs: ["quaver.exe"], steamPrograms: [], list: quaver),
         SteamTitle(appIDs: [239140], folders: ["dying light"],
@@ -1448,6 +1458,10 @@ extension GameRecommendations {
                    programs: [], steamPrograms: ["playgtasanandreas.exe"], list: gtasaDeSteam),
         SteamTitle(appIDs: [2211170], folders: ["unrailed! 2 back on track"],
                    programs: [], steamPrograms: [], list: unrailed2BackOnTrack),
+        SteamTitle(appIDs: [2868840], folders: ["slay the spire 2"],
+                   programs: [], steamPrograms: [], list: slayTheSpire2),
+        SteamTitle(appIDs: [294100], folders: ["rimworld"],
+                   programs: ["rimworld.exe"], steamPrograms: [], list: rimworld),
         SteamTitle(appIDs: [2273430], folders: ["blazblueentropyeffect"],
                    programs: [], steamPrograms: ["blazblueentropyeffect.exe"], list: blazblueEntropyEffect),
         SteamTitle(appIDs: [1817070], folders: ["marvel's spider-man remastered"],
@@ -1575,6 +1589,113 @@ extension GameRecommendations {
         """,
         avx: true, nvidia: false, wineVCRT: false)
 
+    /// Ubisoft Connect (UbisoftConnect.exe, which starts the 32-bit upc.exe), on its own or as the launcher a Ubisoft
+    /// game's Steam install script installs (docs/UBISOFT.md). Device-tested on an iPhone18,2 (2026-11-11): it signs in
+    /// and starts Far Cry 3 and Far Cry 4. It opens only in the Wine desktop with Windows services started first
+    /// (launchMode, startServices). With no game in front, its UplayService.exe and UplayWebCore.exe helpers would take
+    /// full-size code buffers until upc.exe runs out ("JIT pool exhausted"): POOL_CODE_FOREGROUND with
+    /// POOL_CODE_FOREGROUND_PROGRAM = upc.exe keeps the client's budget and holds the others to 16 MB, as behind a game.
+    /// WOA_RECHECK keeps a wake-up the 32-bit client misses from stopping it. env.MADEIRA_SELF_WRITE and
+    /// env.MADEIRA_UBI_CEF, which it needs, are on by default. A game started from its window runs with this list, its
+    /// code buffers held to 16 MB as well.
+    static let ubisoftConnect = GameRecommendation(
+        id: "ubisoft-connect", title: "Ubisoft Connect", version: 1,
+        config: """
+        # Madeira's recommended settings for Ubisoft Connect.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        pool-split = 1
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_WOA_RECHECK = 1
+        env.MADEIRA_POOL_CODE_FOREGROUND = 1
+        env.MADEIRA_POOL_CODE_FOREGROUND_PROGRAM = upc.exe
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """,
+        launchMode: "desktop", startServices: true)
+
+    /// Far Cry 3 (Steam App ID 220240, 32-bit), started through Madeira Dock and Ubisoft Connect (docs/UBISOFT.md).
+    /// Device-tested on an iPhone18,2 (2026-11-11): it signs in and plays. The dxmt line reports an AMD adapter to its
+    /// Direct3D 11 renderer, which with Apple's id draws dark rectangles over the scene (a vendor-dependent clear, DXVK
+    /// issue 3758); set Overall Quality to Custom first, since the Optimal preset reads the detected GPU. pool-split:
+    /// the game and Ubisoft Connect need more code buffers than one pool region holds. No audio lead: its FAudio voices
+    /// break up with it. The rest is for Ubisoft Connect in front: the game keeps its code buffers
+    /// (POOL_CODE_FOREGROUND), its launcher-pipe read completes during a sleep (SLEEP_KERNEL_APC), the client's waits
+    /// are re-checked (WOA_RECHECK), and the copy the game starter ends releases what it held (KILL_REAP).
+    static let farCry3 = GameRecommendation(
+        id: "far-cry-3", title: "Far Cry 3", version: 1,
+        config: """
+        # Madeira's recommended settings for Far Cry 3.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        dxmt = dxgi.customVendorId=1002;dxgi.customDeviceId=7340
+        pool-split = 1
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_AUDIO_LEAD_MS = 0
+        env.MADEIRA_POOL_CODE_FOREGROUND = 1
+        env.MADEIRA_SLEEP_KERNEL_APC = 1
+        env.MADEIRA_WOA_RECHECK = 1
+        env.MADEIRA_KILL_REAP = 1
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """)
+
+    /// Rayman Legends (Steam App ID 242550, 32-bit), started through Madeira Dock and Ubisoft Connect, like Far Cry 3
+    /// (EmuPC #36: upc.exe exited 0xdeadc0de at start before willfaust/Madeira#615). Far Cry 3's launcher lines without
+    /// its AMD adapter and audio-lead lines; not device-tested yet.
+    static let raymanLegends = GameRecommendation(
+        id: "rayman-legends", title: "Rayman Legends", version: 1,
+        config: """
+        # Madeira's recommended settings for Rayman Legends.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        pool-split = 1
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_POOL_CODE_FOREGROUND = 1
+        env.MADEIRA_SLEEP_KERNEL_APC = 1
+        env.MADEIRA_WOA_RECHECK = 1
+        env.MADEIRA_KILL_REAP = 1
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """)
+
+    /// Far Cry 4 (Steam App ID 298110, 64-bit), started through Madeira Dock and Ubisoft Connect (docs/UBISOFT.md).
+    /// Device-tested on an iPhone18,2 (2026-11-11): it signs in and plays at its 40 fps cap. FC64.dll hooks ntdll and
+    /// needs free address space right above it (X64_HOOK_ZONE). The game reads XInput only after it finds an Xbox
+    /// controller among the devices: PAD_MODE = xbox360 adds the device Windows lists beside a wired Xbox 360 pad.
+    /// WOW_HOLD_WINDOWS = 0: the game's folder holds a 32-bit program that never runs, and the 4 GB guest window the
+    /// Dock would hold for it is room the session's 64-bit processes need (with it held, xaudio2_7.dll can fail to
+    /// map and the game crashes opening its first window). pool-split, no audio lead and Ubisoft Connect's lines as
+    /// for Far Cry 3.
+    static let farCry4 = GameRecommendation(
+        id: "far-cry-4", title: "Far Cry 4", version: 1,
+        config: """
+        # Madeira's recommended settings for Far Cry 4.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        pool-split = 1
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_X64_IMAGE_NOCOPY = 1
+        env.MADEIRA_X64_HOOK_ZONE = 1
+        env.MADEIRA_POOL_CODE_FOREGROUND = 1
+        env.MADEIRA_SLEEP_KERNEL_APC = 1
+        env.MADEIRA_WOA_RECHECK = 1
+        env.MADEIRA_KILL_REAP = 1
+        env.MADEIRA_PAD_MODE = xbox360
+        env.MADEIRA_AUDIO_LEAD_MS = 0
+        env.MADEIRA_WOW_HOLD_WINDOWS = 0
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """)
+
     /// Garry's Mod (Steam App ID 4000). Device-tested on an iPhone 17 Pro Max (2026-10-31): multiplayer works on Steam's
     /// x86-64 branch (64-bit gmod.exe, 60 FPS against 17-53 on the 32-bit default branch) with the launch option
     /// -nochromium, since the Chromium menu's helpers don't start yet. The pool lines make room for the 64-bit
@@ -1588,6 +1709,25 @@ extension GameRecommendations {
         pool-split = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
         env.MADEIRA_EC_HOOK_TRACE = 0
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """,
+        avx: false, nvidia: false, wineVCRT: false, display: "fit")
+
+    /// The Sims 3 (Steam App ID 47890). EmuPC issue #21: a 32-bit game with Mono built into TS3W.exe, so the
+    /// automatic Wine Mono switch never saw it; its RWX script memory went through the JIT pool and the loading screen
+    /// crawled on 65 million emulated stores. Plain read/write RWX memory (MADEIRA_WOW_RWX_PLAIN), as for The Escapists 2.
+    /// Not device-tested yet.
+    static let sims3 = GameRecommendation(
+        id: "the-sims-3", title: "The Sims 3", version: 1,
+        config: """
+        # Madeira's recommended settings for The Sims 3.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_WOW_RWX_PLAIN = 1
         # The defaults this list was tested with (upstream's differ).
         env.MADEIRA_FREE_DELAY_MS = 2000
         env.MADEIRA_CTX_CPU_AREA = 2
@@ -1983,6 +2123,46 @@ extension GameRecommendations {
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
         env.MADEIRA_EC_HOOK_TRACE = 0
         env.DOTNET_GCRegionRange = 400000000
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """)
+
+    /// RimWorld (Steam App ID 294100). EmuPC issue #33 (2026-12-13): current RimWorld runs on Ludeon's own CoreCLR
+    /// (.NET 10, coreclr.dll + createdump.exe in the game folder), whose GC asserted on its region table at startup
+    /// (0xf0f0f0f0f0f0f0f0 == *m_pRegionToGenTableImmediate) with the default 256 GB region range. The same two .NET
+    /// lines as Slay the Spire 2; not device-tested here.
+    static let rimworld = GameRecommendation(
+        id: "rimworld", title: "RimWorld", version: 1,
+        config: """
+        # Madeira's recommended settings for RimWorld.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.DOTNET_GCRegionRange = 400000000
+        env.DOTNET_EnableWriteXorExecute = 0
+        # The defaults this list was tested with (upstream's differ).
+        env.MADEIRA_FREE_DELAY_MS = 2000
+        env.MADEIRA_CTX_CPU_AREA = 2
+        env.MADEIRA_WAIT_CHILDREN = 1
+        env.MADEIRA_JIT_DUMP = 0
+        """)
+
+    /// Slay the Spire 2 (Steam App ID 2868840). From EmuPC issue #23 (2026-12-11): a player's list that runs it
+    /// well on an iPhone19,4 with EmuPC 2.0.10; not device-tested here. W^X off and a smaller GC region range are what
+    /// .NET (coreclr) needs under the emulator; the pool lines are the reporter's.
+    static let slayTheSpire2 = GameRecommendation(
+        id: "slay-the-spire-2", title: "Slay the Spire 2", version: 1,
+        config: """
+        # Madeira's recommended settings for Slay the Spire 2.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        pool = 896
+        pool-split = 1
+        env.MADEIRA_X64_IMAGE_NOCOPY = 1
+        env.DOTNET_GCRegionRange = 400000000
+        env.DOTNET_EnableWriteXorExecute = 0
         # The defaults this list was tested with (upstream's differ).
         env.MADEIRA_FREE_DELAY_MS = 2000
         env.MADEIRA_CTX_CPU_AREA = 2

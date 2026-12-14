@@ -988,11 +988,27 @@ static void madeira_link_syswow64_wbem(NSFileManager *fm, NSString *prefix, NSSt
 static BOOL madeira_d3d9_wined3d_wanted(void)
 {
     char v[32] = "";
-    const char *e;
+    const char *e, *backend;
+    BOOL want;
 
-    if (madeira_cfg_get("d3d9", v, sizeof v) && v[0]) return !strcasecmp(v, "wined3d");
-    e = getenv("MADEIRA_D3D9");   /* the d3d9 key's value: emulated (default) or native = DXMT's i386 shim; wined3d = Wine's d3d9 on wined3d/OpenGL for 32- and 64-bit programs */
-    return e && !strcasecmp(e, "wined3d");
+    if (madeira_cfg_get("d3d9", v, sizeof v) && v[0]) want = !strcasecmp(v, "wined3d");
+    else {
+        e = getenv("MADEIRA_D3D9");   /* the d3d9 key's value: emulated (default) or native = DXMT's i386 shim; wined3d = Wine's d3d9 on wined3d/OpenGL for 32- and 64-bit programs */
+        want = e && !strcasecmp(e, "wined3d");
+    }
+    /* EmuPC: wined3d needs desktop OpenGL (gl-backend = zink). Without it
+     * Direct3DCreate9 returns NULL and every Direct3D 9 game sits on a black
+     * window (GTA IV, EmuPC #34: a global d3d9 = wined3d in madeira.cfg). The
+     * setting is ignored then and DXMT's d3d9 stays. */
+    backend = getenv("MADEIRA_GL_BACKEND");
+    if (want && (!backend || strcmp(backend, "zink"))) {
+        dprintf(STDERR_FILENO, "[WineProc] d3d9 = wined3d IGNORED: it needs desktop OpenGL (gl-backend = zink) and this "
+                "session has %s; Direct3D 9 stays on DXMT. Remove d3d9 = wined3d from madeira.cfg to drop this line\n",
+                backend ? backend : "(none)");
+        unsetenv("MADEIRA_D3D9");
+        return NO;
+    }
+    return want;
 }
 
 /* <dir>\d3d9.dll -> <farm>/d3d9-wined3d.dll. 1 linked, 0 link failed, -1 the farm has no such file. */
@@ -2860,6 +2876,14 @@ static void *wine_process_thread(void *arg) {
         g_madeira_srv_fgetpath = 0;
         unsetenv("MADEIRA_FEX_AVX"); unsetenv("MADEIRA_FRAMEGEN");   /* ml1184 */
         unsetenv("FEX_TSOENABLED");            /* EmuPC: Fast CPU mode */
+        unsetenv("MADEIRA_X64_HOOK_ZONE"); unsetenv("MADEIRA_SELF_WRITE");   /* a game's hook-zone and self-write choices end with its session */
+        /* the code-buffer policy and the launched program's folder are per launch */
+        unsetenv("MADEIRA_POOL_CARVE_MERGE"); unsetenv("MADEIRA_POOL_CODE_FOREGROUND"); unsetenv("MADEIRA_GAME_FOLDER");
+        unsetenv("MADEIRA_POOL_CODE_FOREGROUND_PROGRAM");   /* set by a launcher's own list (Ubisoft Connect) */
+        unsetenv("MADEIRA_APC_BUSY_QUEUE");    /* the Dock sets it for a shared launcher's session (ContentView.startDock) */
+        unsetenv("MADEIRA_KILL_REAP"); unsetenv("MADEIRA_UBI_CEF");   /* a game's kill-reap and ubi-cef choices end with its session */
+        unsetenv("MADEIRA_SLEEP_KERNEL_APC"); unsetenv("MADEIRA_WOA_RECHECK");   /* a game's sleep and wait rules end with its session */
+        unsetenv("MADEIRA_FEX_SPLIT_LOCK");    /* a game's 0 must not reach the next game */
         unsetenv("DXMT_ENABLE_NVEXT"); unsetenv("DXMT_WSI_MONITOR_IDENTITY"); unsetenv("DXMT_WSI_MODE_TABLE");
         unsetenv("MADEIRA_DOCK_APPID");         /* per-Dock launch hint only */
         unsetenv("MADEIRA_GPU_VENDOR"); unsetenv("MADEIRA_GPU_DEVICE"); unsetenv("MADEIRA_GPU_NAME");

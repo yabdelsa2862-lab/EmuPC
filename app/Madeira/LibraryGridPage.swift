@@ -41,6 +41,8 @@ enum LibraryGridFixed: Hashable {
     /// The store tabs (LibraryStoreTab), above the Desktop button.
     case storeTabs
     case desktop
+    /// EmuPC: the last game played, edge to edge (LibraryHome); `signature` is what its height follows.
+    case hero(signature: String)
     /// A section or group title; `collapse` names its stored collapsed state
     /// ("others", "installed", "group:<key>"), nil when it does not collapse.
     case header(id: String, title: String, count: Int?, collapse: String?, collapsed: Bool)
@@ -57,6 +59,7 @@ enum LibraryGridFixed: Hashable {
         switch self {
         case .storeTabs: return "storeTabs"
         case .desktop: return "desktop"
+        case .hero: return "hero"
         case .header(let id, _, _, _, _): return "header." + id
         case .signIn: return "signIn"
         case .cloudNotice: return "cloud"
@@ -222,10 +225,13 @@ struct LibraryGridPageModel: Equatable {
         /// The store tabs offered (none: every section) and the one shown (LibraryStoreTab).
         var tabs: [LibraryStoreTab] = []
         var tab: LibraryStoreTab = .all
+        /// LibraryHome's signature; empty: no banner.
+        var hero = ""
     }
 
     @MainActor static func build(_ inputs: Inputs) -> LibraryGridPageModel {
         var page = LibraryGridPageModel()
+        if !inputs.hero.isEmpty { page.append(.fixed(.hero(signature: inputs.hero)), spacing: 0) }
         if inputs.group == "platform" && !inputs.tabs.isEmpty { page.append(.fixed(.storeTabs), spacing: 0) }
         page.append(.fixed(.desktop), spacing: LibraryGridGeometry.sectionSpacing)
         if inputs.group != "platform" {
@@ -461,6 +467,7 @@ struct LibraryGridInputsKey: Hashable {
     var collapsedGroups: String
     var stores: [LibraryGridStore: String]
     var tabs: [LibraryStoreTab], tab: LibraryStoreTab
+    var hero: String
     var otherIDs: [UUID]
     var switches: [Bool]
     /// Sort by size reads the metadata, and sort by added orders by the entries a metadata change can create, so a
@@ -473,6 +480,7 @@ struct LibraryGridInputsKey: Hashable {
         collapsedGroups = i.collapsedGroups
         stores = i.stores
         tabs = i.tabs; tab = i.tab
+        hero = i.hero
         otherIDs = i.others.map(\.id)
         switches = [SteamGamesSection.collapsible, MadeiraDock.enabled, LibraryGridSteamItems.shown, SteamOwnedLibrary.enabled]
         metadataMovesCards = i.sort == "size" || i.sort == "added"
@@ -505,6 +513,7 @@ struct LibraryGridPage: View {
     let focused: UUID?
     let open: (LibraryEntry) -> Void
     let desktop: () -> AnyView
+    var hero: () -> AnyView = { AnyView(EmptyView()) }
 
     @ObservedObject private var library = LibraryModel.shared
     @ObservedObject private var steamGames = SteamGamesModel.shared
@@ -546,7 +555,8 @@ struct LibraryGridPage: View {
                                                  hideOthers: hideOthers, hideInstalled: hideInstalled,
                                                  showUninstalled: showUninstalled, collapsedGroups: collapsedGroups,
                                                  stores: group == "platform" ? LibraryGridStore.signatures(search: search, layout: layout) : [:],
-                                                 tabs: tabs, tab: LibraryStoreTab.current(storeTab, in: tabs))
+                                                 tabs: tabs, tab: LibraryStoreTab.current(storeTab, in: tabs),
+                                                 hero: search.isEmpty ? LibraryHome.signature() : "")
         LibraryGridHostView(
             build: { LibraryGridPageModel.build(inputs) }, inputsKey: LibraryGridInputsKey(inputs),
             otherRevision: LibraryGridOtherChanges.shared.revision, layout: layout, position: position, focused: focused,
@@ -603,6 +613,8 @@ struct LibraryGridPage: View {
             return AnyView(LibraryStoreTabBar(tabs: storeTabs, selection: $storeTab))
         case .desktop:
             return desktop()
+        case .hero:
+            return hero()
         case .header(_, let title, let count, let collapse, _):
             return AnyView(LibraryGridHeader(title: title, count: count, collapse: collapse, hideOthers: $hideOthers))
         case .signIn:

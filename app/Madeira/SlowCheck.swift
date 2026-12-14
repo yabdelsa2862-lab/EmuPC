@@ -172,7 +172,7 @@ struct SlowCheckView: View {
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .disabled(done)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white, lineWidth: focused ? 2 : 0))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.white, lineWidth: focused ? 2 : 0))
                                 }
                             }
                             .padding(.vertical, 4)

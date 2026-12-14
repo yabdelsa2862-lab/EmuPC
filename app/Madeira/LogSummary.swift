@@ -171,7 +171,11 @@ enum LogSummary {
             if line.contains("wineserver crashed") { facts.wineserverCrashed = true }
             if let r = line.range(of: "[alloc-fail] ") {
                 let fields = LogSummary.fields(String(line[r.upperBound...]))
-                if fields["status"] == "c0000017", let size = fields["size"].flatMap({ UInt64($0.dropFirst(2), radix: 16) }),
+                // Only a request with no address hint means the space was really full. A hinted
+                // failure is a program trying preferred spots first (Java tries a dozen low
+                // addresses for its heap, then asks for any address and gets it): EmuPC #28.
+                if fields["status"] == "c0000017", fields["hint"] == "0x0",
+                   let size = fields["size"].flatMap({ UInt64($0.dropFirst(2), radix: 16) }),
                    size >= 256 << 20 {
                     facts.bigReserveFailed += 1
                     facts.bigReserveMB = max(facts.bigReserveMB, LogSummary.mb(size))
@@ -317,12 +321,12 @@ enum LogSummary {
             problems.append("Wine stopped as it started: this device gave EmuPC only a 63 GB address space, too small for the emulator."
                 + (f.extendedVA == true
                     ? " Update to iOS or iPadOS 27; EmuPC is tested there."
-                    : " Update to iOS or iPadOS 27 (EmuPC is tested there), or add extended virtual addressing with GetMoreRam and re-sign EmuPC."))
+                    : " Update to iOS or iPadOS 27 (EmuPC is tested there), or, with a paid Apple developer account, add extended virtual addressing with GetMoreRam and re-sign EmuPC."))
         }
         if f.bigReserveFailed > 0 {
             problems.append("The game could not reserve memory space \(f.bigReserveFailed)x (\(f.bigReserveMB) MB blocks): the address space was full, and the game usually crashes right after."
                 + (f.extendedVA == false
-                    ? " EmuPC is signed without extended virtual addressing, which leaves too little space for large 64-bit games (Unity games reserve 512 MB blocks). Add it with GetMoreRam, then re-sign EmuPC."
+                    ? " EmuPC is signed without extended virtual addressing, which leaves too little space for large 64-bit games (Unity games reserve 512 MB blocks). It needs a paid Apple developer account; with one, add it with GetMoreRam, then re-sign EmuPC."
                     : ""))
         }
         if f.smallPool, let mb = f.poolMB {

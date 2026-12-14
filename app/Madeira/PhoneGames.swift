@@ -208,7 +208,7 @@ struct PhoneGamesRow: View {
                             }
                             .padding(14)
                             .frame(maxWidth: 320, maxHeight: .infinity, alignment: .leading)
-                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -216,7 +216,7 @@ struct PhoneGamesRow: View {
                         Button { model.open(game) } label: {
                             PhoneGameTile(game: game)
                                 .frame(width: 70, height: 105)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
@@ -313,7 +313,7 @@ struct PhoneGameEditor: View {
                         PhoneGameTile(game: game)
                             .overlay { if let cover { Image(uiImage: cover).resizable().scaledToFill() } }
                             .frame(width: 60, height: 90)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         PhotosPicker(selection: $photo, matching: .images) {
                             Label(game.coverFile == nil && cover == nil ? "Choose a cover" : "Change cover", systemImage: "photo")
                         }

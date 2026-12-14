@@ -42,27 +42,52 @@ enum SettingsPages {
             }
         }
 
+        /// EmuPC: each page's own colour, as in iOS Settings.
+        var color: Color {
+            switch self {
+            case .steam: return Color(red: 0.11, green: 0.24, blue: 0.42)
+            case .gog: return .purple
+            case .itch: return Color(red: 0.98, green: 0.36, blue: 0.36)
+            case .epic: return Color(white: 0.22)
+            case .ea: return .red
+            case .amazon: return .orange
+            case .runtimes: return .indigo
+            case .graphics: return .teal
+            case .display: return .blue
+            case .memory: return .green
+            case .pointer: return .cyan
+            case .controllers: return .mint
+            case .jit: return .yellow
+            case .signing: return .pink
+            case .saves: return .brown
+            case .drives: return .gray
+            case .appearance: return .blue
+            case .advanced: return .gray
+            case .credits: return .red
+            }
+        }
+
         var symbol: String {
             switch self {
-            case .steam: return "shippingbox"
-            case .gog: return "bag"
+            case .steam: return "shippingbox.fill"
+            case .gog: return "bag.fill"
             case .itch: return "arrow.down.app"
             case .epic: return "gamecontroller"
             case .ea: return "arrow.down.circle"
             case .amazon: return "shippingbox.circle"
-            case .runtimes: return "puzzlepiece.extension"
+            case .runtimes: return "puzzlepiece.extension.fill"
             case .graphics: return "cpu"
             case .display: return "display"
             case .memory: return "memorychip"
             case .pointer: return "cursorarrow"
             case .controllers: return "gamecontroller.fill"
-            case .jit: return "bolt"
+            case .jit: return "bolt.fill"
             case .signing: return "signature"
             case .saves: return "externaldrive.badge.timemachine"
-            case .drives: return "externaldrive"
-            case .appearance: return "paintpalette"
+            case .drives: return "externaldrive.fill"
+            case .appearance: return "paintpalette.fill"
             case .advanced: return "wrench.and.screwdriver"
-            case .credits: return "heart"
+            case .credits: return "heart.fill"
             }
         }
 
@@ -111,7 +136,7 @@ struct SettingsPagesList: View {
                             NavigationLink { SettingsPageView(page: page, startDock: startDock) } label: { row(page) }
                                 .listRowBackground(colorScheme == .dark ? Color.white.opacity(0.07) : nil)
                         }
-                    } header: { if let title = group.0 { Text(title).font(.caption.weight(.bold)).foregroundStyle(.secondary) } }
+                    } header: { if let title = group.0 { Text(title) } }
                 }
             }
         }
@@ -122,12 +147,16 @@ struct SettingsPagesList: View {
     }
 
     @ViewBuilder private func row(_ page: SettingsPages.Page) -> some View {
+        // iOS Settings' icons: a white glyph on the page's own colour, with a soft top light.
         let icon = Image(systemName: page.symbol)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 28, height: 28)
-            .background(theme.accent.color.opacity(0.28), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(theme.accent.color.opacity(0.55), lineWidth: 0.8))
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(page == .jit ? Color.black.opacity(0.8) : .white)
+            .frame(width: 30, height: 30)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                shape.fill(page.color.gradient)
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center)))
+            }
         if let value = summary(page) {
             LabeledContent { Text(value).lineLimit(1) } label: {
                 HStack(spacing: 12) { icon; Text(page.title) }
@@ -159,10 +188,15 @@ struct SettingsPageView: View {
     @AppStorage(GridZoomHapticPlayer.key) private var zoomHaptics = true
     @AppStorage(TouchControlStyle.key) private var controlStyle = "glass"
     @State private var developerUI = !FrontendChoice.preferNew
+    @State private var gameThemeOn = GameTheme.enabled
     @State private var restartNotice = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form { content }
+            // EmuPC: the same backdrop as the list it opened from, so pushing in doesn't flash to plain grey.
+            .scrollContentBackground(colorScheme == .dark ? .hidden : .automatic)
+            .background { if colorScheme == .dark { AmbientGlassBackdrop() } }
             .navigationTitle(page.title).navigationBarTitleDisplayMode(.inline)
             .alert("Restart EmuPC", isPresented: $restartNotice) {
                 Button("OK", role: .cancel) {}
@@ -249,6 +283,13 @@ struct SettingsPageView: View {
             }
         } footer: {
             Text("Pinch the library's cards to change how many fit across. Off, the cards use the original grid. Zoom haptics click as the pinch crosses a size.")
+        }
+        Section {
+            Toggle("Game music and trailers", isOn: Binding(get: { gameThemeOn }, set: { on in
+                gameThemeOn = on; GameTheme.enabled = on; if !on { GameTheme.shared.stop() }
+            }))
+        } footer: {
+            Text("The last game you played shows its Steam trailer behind its art on Library, and the focused game's in controller mode, with its music. Mute one game with the speaker button next to Play.")
         }
         Section {
             Toggle("Use developer interface", isOn: Binding(get: { developerUI }, set: { on in

@@ -778,6 +778,14 @@ struct LibraryEntry: Codable, Identifiable {
     }
 
     var windowsPath: String { "C:\\" + relativePath.replacingOccurrences(of: "/", with: "\\") }
+    /// The folder of the program the player plays, published for the session as MADEIRA_GAME_FOLDER: a
+    /// Steam game's install folder, else the folder of the entry's program; nil for the Desktop entry.
+    /// With env.MADEIRA_POOL_CODE_FOREGROUND = 1 programs outside it get smaller FEX code buffers
+    /// (virtual_ios.c ios_pool_fg_class).
+    var gameFolder: String? {
+        if desktop == true { return nil }
+        return steamAppID != nil ? windowsPath : Self.folder(of: launchWindowsPath)
+    }
 
     /// The vsync mode to apply: a saved 30 or 40 FPS limit runs as 60 when it is
     /// not offered (DXMT without that cap would present uncapped).
@@ -934,6 +942,9 @@ struct LibraryEntry: Codable, Identifiable {
         // Export both choices: unsetting Directly lets a global env.MADEIRA_DESKTOP=1
         // turn the desktop back on when the bridge applies madeira.cfg.
         setenv("MADEIRA_DESKTOP", desktop == true || runsInDesktop ? "1" : "0", 1)
+        // The folder of the program the player plays, for the session's code-buffer budget
+        // (virtual_ios.c ios_pool_fg_class); a Dock start publishes its game's in MadeiraDock.configure.
+        if let gameFolder { setenv("MADEIRA_GAME_FOLDER", gameFolder, 1) } else { unsetenv("MADEIRA_GAME_FOLDER") }
         if startsSteamGameDirectly, let steamAppID {
             // The game's own Steam identity (SteamAppId, SteamGameId, SteamAppPath = its install
             // folder) instead of the bridge's fixed one.
@@ -3064,10 +3075,19 @@ struct LibraryBadges: View {
     static func sizeText(_ entry: LibraryEntry) -> String? {
         entry.folderBytes.map { String(format: $0 < 1_000_000_000 ? "%.2f GB" : "%.1f GB", Double($0) / 1_000_000_000) }
     }
-    private func badge(_ text: String) -> some View {
-        Text(text).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 5).padding(.vertical, 4)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+    @ViewBuilder private func badge(_ text: String) -> some View {
+        if text == "Update" {
+            // EmuPC: an update stands out (tinted, with an arrow) instead of a grey pill like the size.
+            Label(text, systemImage: "arrow.down.circle.fill").labelStyle(.titleAndIcon)
+                .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .foregroundStyle(Color.accentColor)
+                .background(Color.accentColor.opacity(0.16), in: Capsule())
+        } else {
+            Text(text).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 5).padding(.vertical, 4)
+                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
     }
 }
 
@@ -3104,7 +3124,7 @@ struct LibraryStatus: View {
         }
         .font(.footnote)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background((enabled ? Color.green : Color.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+        .background((enabled ? Color.green : Color.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityElement(children: .ignore).accessibilityLabel("\(label): \(enabled ? "enabled" : "unavailable")")
     }
     private func update() { jit = StikJITHelper.ready; memory = EntitlementStatus.check().increasedMemory }
@@ -3218,6 +3238,7 @@ struct LibraryStoreTabBar: View {
     let tabs: [LibraryStoreTab]
     @Binding var selection: String
     @ObservedObject private var theme = ThemeSettings.shared
+    @Namespace private var pill
 
     private var picked: Binding<LibraryStoreTab> {
         Binding(get: { LibraryStoreTab.current(selection, in: tabs) },
@@ -3235,19 +3256,22 @@ struct LibraryStoreTabBar: View {
                             .lineLimit(1).fixedSize()
                             .padding(.horizontal, 15).padding(.vertical, 8)
                             .foregroundStyle(on ? theme.accent.onAccent : Color.primary.opacity(0.88))
+                            .contentTransition(.interpolate)
                             .background {
+                                // EmuPC: one selection pill that slides between the stores.
+                                Capsule()
+                                    .fill(.ultraThinMaterial)
+                                    .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.9))
                                 if on {
                                     Capsule()
                                         .fill(theme.accent.color)
                                         .overlay(Capsule().stroke(.white.opacity(0.45), lineWidth: 1))
-                                } else {
-                                    Capsule()
-                                        .fill(.ultraThinMaterial)
-                                        .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.9))
+                                        .matchedGeometryEffect(id: "storePill", in: pill)
                                 }
                             }
                     }
                     .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: on)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -3666,12 +3690,18 @@ struct LibraryView: View {
                 .padding(.bottom, 8)
             }
         }
+        // EmuPC: the iOS 26/27 tab bar shrinks while scrolling down and comes back on the way up.
+        .modifier(TabBarMinimizes(on: !CompactTabs.on))
         .onAppear { CompactTabs.installTouchLog() }
         // The system search field (Liquid Glass on iOS 26) in the title's place, left
         // of the library's buttons, on both tabs; each tab keeps its own text.
-        .background(LibraryNavSearch(text: tab == 0 ? $search : tab == 2 ? $downloadSearch : tab == 3 ? $modsSearch : $settingsSearch,
-                                     placeholder: tab == 0 ? L("Search your library") : tab == 2 ? L("Search games to download") : tab == 3 ? "Search your games" : L("Search settings"))
-            .frame(width: 0, height: 0))
+        .background {
+            if tab != 0 {
+                LibraryNavSearch(text: tab == 2 ? $downloadSearch : tab == 3 ? $modsSearch : $settingsSearch,
+                                 placeholder: tab == 2 ? L("Search games to download") : tab == 3 ? "Search your games" : L("Search settings"))
+                    .frame(width: 0, height: 0)
+            }
+        }
         // Each tab is hosted by the tab bar controller, so a toolbar set inside a tab
         // would not reach the navigation bar: the library's lives here.
         // The title is a large leading toolbar item, level with the library's
@@ -3680,7 +3710,8 @@ struct LibraryView: View {
         // which iOS 26 draws as a Liquid Glass morph between the two.
         .navigationTitle("")
         .toolbar {
-            LibraryLargeTitle()
+            // EmuPC: on the Library the title and search sit under the game banner (LibraryTitleSearchRow).
+            if tab != 0 { LibraryLargeTitle() }
             // EmuPC issue #4: on the iPhone Duo these buttons are in the bottom bar instead.
             if !CompactTabs.on { if tab == 0 { libraryToolbar } else if tab == 1 { settingsToolbar } }
         }
@@ -3950,6 +3981,12 @@ struct LibraryView: View {
         ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                // EmuPC: the last game played, edge to edge at the top, then the other recent ones.
+                if search.isEmpty {
+                    LibraryHome(width: viewport.size.width, play: play) { selected = $0 }
+                        .padding(.top, -16)
+                }
+                LibraryTitleSearchRow(search: $search)
                 if !storeTabs.isEmpty { LibraryStoreTabBar(tabs: storeTabs, selection: $storeTab) }
                 desktopButton
                 // Games installed on this iPhone as their own apps (PhoneGames.swift).
@@ -4034,6 +4071,11 @@ struct LibraryView: View {
             // Ambient light behind the grid cards, in the content's own space so it scrolls with them.
             .backgroundPreferenceValue(AmbientGlowKey.self) { AmbientGlowLayer(items: $0) }
             .padding(16).frame(maxWidth: 1100).frame(maxWidth: .infinity)
+            // EmuPC: cards, list, sort, grouping and store tab changes move into place instead of jumping.
+            .animation(UIAccessibility.isReduceMotionEnabled ? nil : .smooth(duration: 0.32), value: layout)
+            .animation(UIAccessibility.isReduceMotionEnabled ? nil : .smooth(duration: 0.32), value: sort)
+            .animation(UIAccessibility.isReduceMotionEnabled ? nil : .smooth(duration: 0.32), value: group)
+            .animation(UIAccessibility.isReduceMotionEnabled ? nil : .smooth(duration: 0.32), value: storeTab)
         }
         .refreshable { await SteamGamesSection.refresh() }
         .onReceive(controller.commands) { command in
@@ -4089,7 +4131,7 @@ struct LibraryView: View {
             }.buttonStyle(.plain)
                 .animation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.4), value: liquidMetal.on)
                 .id(LibraryEntry.desktopID)
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(focused == LibraryEntry.desktopID && controller.connected ? Color.cyan : .clear, lineWidth: 3))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(focused == LibraryEntry.desktopID && controller.connected ? Color.cyan : .clear, lineWidth: 3))
             // ml2021: Valve's client in Big Picture, beside the Desktop, once Steam is installed in the prefix;
             // only in builds with MADEIRA_BIG_PICTURE_UI (LibraryEntry.bigPictureShown).
 #if MADEIRA_BIG_PICTURE_UI
@@ -4123,7 +4165,15 @@ struct LibraryView: View {
         LibraryGridPage(search: search, sort: sort, group: group, layout: $layout, others: entries,
                         hideOthers: $hideOthers, focused: controller.connected ? focused : nil,
                         open: { selected = $0 },
-                        desktop: { AnyView(VStack(alignment: .leading, spacing: 16) { desktopButton; PhoneGamesRow() }) })
+                        desktop: { AnyView(VStack(alignment: .leading, spacing: 16) {
+                            desktopButton; PhoneGamesRow()
+                        }) },
+                        hero: { AnyView(VStack(alignment: .leading, spacing: 18) {
+                            // EmuPC: the last game played, edge to edge at the top (LibraryHome),
+                            // then the title and search, moved off the art.
+                            LibraryHome(width: UIScreen.main.bounds.width, play: play) { selected = $0 }
+                            LibraryTitleSearchRow(search: $search)
+                        }.padding(.bottom, 14)) })
         .onReceive(controller.commands) { command in
             guard tab == 0, selected == nil, !browser, !onboarding.presented else { return }
             let items = focusOrder
@@ -4157,24 +4207,24 @@ struct LibraryView: View {
                 if list && dense {
                     // One short row per game.
                     HStack(spacing: 10) {
-                        LibraryArtwork(entry: entry).frame(width: 28, height: 42).clipShape(RoundedRectangle(cornerRadius: 5))
+                        LibraryArtwork(entry: entry).frame(width: 28, height: 42).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 6)
                         LibraryBadges(entry: entry).foregroundStyle(.secondary).fixedSize()
                     }.padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 } else if list {
                     HStack(spacing: 14) {
-                        LibraryArtwork(entry: entry).frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 8))
+                        LibraryArtwork(entry: entry).frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 8) {
                             Text(entry.title).font(.headline).lineLimit(2); LibraryBadges(entry: entry).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                    }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                    }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        LibraryArtwork(entry: entry).aspectRatio(2.0 / 3.0, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
+                        LibraryArtwork(entry: entry).aspectRatio(2.0 / 3.0, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .modifier(LibraryCardArtworkPress { pressed, bounds in
                                 AmbientGlowItem(id: "entry-\(entry.id)", seed: entry.id.hashValue, art: .library(entry), pressed: pressed, bounds: bounds)
                             })
@@ -4184,7 +4234,7 @@ struct LibraryView: View {
                 }
             }.foregroundStyle(.primary)
         }.libraryCardButtonStyle(grid: !list)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(focused == entry.id && controller.connected ? Color.accentColor : .clear, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(focused == entry.id && controller.connected ? Color.accentColor : .clear, lineWidth: 2))
             .id(entry.id)
             .task(id: entry.id, priority: .utility) { await model.refreshMetadata(entry.id) }
     }
@@ -4207,6 +4257,13 @@ private struct LibrarySheets: ViewModifier {
                 } }
             }
             .sheet(item: $selected) { entry in
+                // EmuPC: a simple game page first; its Advanced settings open the full details page.
+                LibraryGamePage(entry: entry, play: { profile in
+                    play(profile)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                        if selected?.id == entry.id, model.startingJIT != entry.id { selected = nil }
+                    }
+                }, advanced: { entry in
                 // The details page stays up until the session's starting screen takes over (or an error needs the library's alert).
                 LibraryDetail(entry: entry, play: { profile in
                     play(profile)
@@ -4215,6 +4272,7 @@ private struct LibrarySheets: ViewModifier {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
                         if selected?.id == entry.id, model.startingJIT != entry.id { selected = nil }
                     }
+                })
                 })
             }
             .onChange(of: model.current) { _, current in if current != nil { selected = nil } }
@@ -4228,6 +4286,153 @@ private struct LibrarySheets: ViewModifier {
                 model.showDetail = nil
                 selected = model.entries.first { $0.id == id }
             }
+    }
+}
+
+/// EmuPC: the page a game opens to: its art, Play, and what a player wants to know.
+/// Everything technical is one tap away under Advanced settings (LibraryDetail).
+struct LibraryGamePage<Advanced: View>: View {
+    let entry: LibraryEntry
+    var play: (LibraryEntry) -> Void
+    @ViewBuilder var advanced: (LibraryEntry) -> Advanced
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var model = LibraryModel.shared
+    @ObservedObject private var theme = ThemeSettings.shared
+    @ObservedObject private var steam = SteamOwnedLibrary.shared
+    @State private var showAdvanced = false
+    @State private var appeared = false
+    /// The page's own height: the sheet is that tall (a pop-up, not a full-screen page),
+    /// and full height once Advanced settings opens.
+    @State private var pageHeight: CGFloat = 0
+
+    var body: some View {
+        Group {
+            if showAdvanced {
+                advanced(entry).transition(.move(edge: .trailing))
+            } else {
+                page.transition(.move(edge: .leading))
+            }
+        }
+        .presentationDetents(showAdvanced || pageHeight < 100 ? [.large] : [.height(pageHeight)])
+    }
+
+    private var source: String {
+        entry.steamAppID != nil ? "Steam" : entry.gogID != nil ? "GOG" : entry.epicAppName != nil ? "Epic Games"
+            : entry.eaOfferID != nil ? "EA" : entry.itchGameID != nil ? "itch.io" : "PC"
+    }
+
+    private var page: some View {
+        let mods = ModLibrary.shared.mods(entry)
+        let playtime = entry.steamAppID.flatMap { steam.playtime[$0]?.played }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                // The game's wide art, edge to edge, fading into the page; the cover over its edge.
+                ZStack(alignment: .bottomLeading) {
+                    // A fixed-size frame with the art inside it: a fill image as the frame itself
+                    // made the page wider than the screen and pushed everything off its edge.
+                    Color.clear.frame(height: 230).frame(maxWidth: .infinity)
+                        .overlay {
+                            if let id = entry.steamAppID {
+                                AsyncImage(url: SteamCatalog.hero(id)) { $0.resizable().scaledToFill() } placeholder: { LibraryArtwork(entry: entry, backdrop: true) }
+                            } else {
+                                LibraryArtwork(entry: entry, backdrop: true)
+                            }
+                        }
+                        .clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    HStack(alignment: .bottom, spacing: 16) {
+                        LibraryArtwork(entry: entry)
+                            .frame(width: 104, height: 156)
+                            .background(Color(white: 0.15))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                            .scaleEffect(appeared ? 1 : 0.9).opacity(appeared ? 1 : 0)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(source.uppercased()).font(.caption.weight(.heavy)).tracking(0.6).foregroundStyle(.secondary)
+                            Text(entry.title).font(.title2.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                            if let played = entry.lastPlayed {
+                                Text("Played \(played.formatted(.relative(presentation: .named)))").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.bottom, 6)
+                    }
+                    .padding(.horizontal, 20)
+                    .offset(y: 60)
+                }
+                .padding(.bottom, 60)
+
+                Button {
+                    UISound.shared.play(.launch)
+                    play(entry)
+                } label: {
+                    HStack(spacing: 10) {
+                        if model.startingJIT == entry.id { ProgressView().tint(.white); Text("Starting…") }
+                        else { Image(systemName: "play.fill"); Text("Play") }
+                    }
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .modifier(EmuGlassButton(prominent: true)).tint(theme.accent.color)
+                .controlSize(.large)
+                .padding(.horizontal, 20)
+                .sensoryFeedback(.impact(weight: .medium), trigger: model.startingJIT)
+
+                HStack(spacing: 10) {
+                    fact("Played", playtime ?? (entry.lastPlayed.map { $0.formatted(.relative(presentation: .named)) } ?? "Not yet"), "clock.fill")
+                    fact("Size", entry.folderBytes.flatMap { $0 > 0 ? ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) : nil } ?? "—", "internaldrive.fill")
+                    fact("Mods", mods.isEmpty ? "None" : "\(mods.filter(\.enabled).count) on", "puzzlepiece.extension.fill")
+                }
+                .padding(.horizontal, 20)
+
+                VStack(spacing: 0) {
+                    row("Advanced settings", "Graphics, compatibility, files and logs", "slider.horizontal.3", .gray) {
+                        withAnimation(.snappy(duration: 0.3)) { showAdvanced = true }
+                    }
+                }
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.horizontal, 20)
+            }
+            .padding(.bottom, 30)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+        }
+        .ignoresSafeArea(edges: .top)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: { Image(systemName: "xmark").font(.headline) }
+                .modifier(EmuGlassButton(prominent: false))
+                .padding(16)
+                .accessibilityLabel("Close")
+        }
+        .presentationDragIndicator(.visible)
+        .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.05)) { appeared = true } }
+    }
+
+    private func fact(_ label: String, _ value: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(label, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func row(_ title: String, _ subtitle: String, _ symbol: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(color, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -4274,7 +4479,7 @@ private struct LibraryPlayStyle: ButtonStyle {
         configuration.label.padding(.horizontal, 18).padding(.vertical, 10)
             .foregroundStyle(.white)
             .background(pending || configuration.isPressed ? Color(uiColor: .darkGray) : .accentColor,
-                        in: RoundedRectangle(cornerRadius: 14))
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.955 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.5), value: configuration.isPressed)
     }
@@ -4917,7 +5122,7 @@ struct LibraryDetail: View {
             Form {
                 Section {
                     HStack(spacing: 20) {
-                        artwork(backdrop: false).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 14))
+                        artwork(backdrop: false).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 12) {
                             Text(entry.title).font(.title2.bold())
                             LibraryBadges(entry: entry)
@@ -5901,7 +6106,7 @@ struct SessionMenuBackground: ViewModifier {
     static let blur = MadeiraConfig.flag("MADEIRA_MENU_BLUR")   // 0: the in-game menu's solid panel, as before 2026-10-28
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         if Self.blur && !reduceTransparency { content.background(.regularMaterial, in: shape) }
         else { content.background(Color(uiColor: .secondarySystemBackground), in: shape) }
     }
@@ -6094,10 +6299,12 @@ struct LibraryHUD: View {
                 }
                 // EmuPC: with a controller, the in-game guide (SessionDoctor.swift).
                 if model.menu && LibraryController.shared.connected && !guide.fullMenu {
-                    Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { model.menu = false }.transition(.opacity)
+                    // EmuPC: the game stays in view (darker only under the panel, as on Xbox and PS5).
+                    LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.2)], startPoint: .leading, endPoint: .trailing)
+                        .ignoresSafeArea().onTapGesture { model.menu = false }.transition(.opacity)
                     HStack(spacing: 0) {
                         InGameGuideView()
-                            .padding(.leading, max(IslandMargins.current(tight: true).leading - 18, 10))
+                            .padding(.leading, max(IslandMargins.current().leading, 10))   // clear of the Dynamic Island when it is on the left
                         Spacer(minLength: 0)
                     }
                     .ignoresSafeArea()
@@ -6128,8 +6335,8 @@ struct LibraryHUD: View {
                     (bindsPage ? AnyView(bindsMenu) : assistPage ? AnyView(assistMenu) : AnyView(menu))
                         .frame(width: min(460, geo.size.width - 32), height: min(650, geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 24))
                         .modifier(SessionMenuBackground())
-                        .clipShape(RoundedRectangle(cornerRadius: 28))
-                        .overlay(RoundedRectangle(cornerRadius: 28).stroke(.white.opacity(0.15)))
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.15)))
                         .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
@@ -6180,7 +6387,7 @@ struct LibraryHUD: View {
         }
         .onChange(of: model.menu) { _, open in
             LibraryController.shared.configure(enabled: model.enabled, ownsInput: frontendOwnsPad)
-            if !open { bindsPage = false; assistPage = false; guide.fullMenu = false; guide.focus = 0 }
+            if !open { bindsPage = false; assistPage = false; guide.fullMenu = false; guide.reset(model) }
             if !open { model.saveCurrentProfile() }
             if open { eco = madeira_get_eco() != 0; fenceMode = FPSOverlayFenceMode.current }
         }
@@ -6232,7 +6439,7 @@ struct LibraryHUD: View {
         ScrollView {
             VStack(spacing: compact ? 10 : 18) {
                 launchCover(entry).frame(width: compact ? 90 : 120, height: compact ? 135 : 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 14)).shadow(radius: 20)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).shadow(radius: 20)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { coverFrame = $0; LaunchCurtain.shared.track($0) }
                     .opacity(coverLanded ? 1 : 0)
                     .modifier(LaunchEntrance(visible: launchVisible, step: 0, rise: CGSize(width: 0, height: 26), scale: 0.84, still: curtained))
@@ -6665,7 +6872,7 @@ struct LibraryLiveLogs: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: max(0, geo.size.height - 16), alignment: .topLeading)
             }.defaultScrollAnchor(.bottom).padding(8)
-        }.background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
+        }.background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).foregroundStyle(.white)
             .accessibilityLabel(L("Live diagnostic log"))
     }
 }
@@ -7737,5 +7944,416 @@ struct CompactTabBar: View {
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+    }
+}
+
+/// EmuPC: the tab bar shrinks while scrolling down (iOS 26 and later).
+struct TabBarMinimizes: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(on ? .onScrollDown : .never)
+        } else {
+            content
+        }
+    }
+}
+
+/// EmuPC: the top of the Library, App Store style: the last game played as a large
+/// banner with Play and Details, then a shelf of the other games played lately.
+struct LibraryHome: View {
+    let width: CGFloat
+    let play: (LibraryEntry) -> Void
+    let open: (LibraryEntry) -> Void
+    @ObservedObject private var model = LibraryModel.shared
+    @ObservedObject private var theme = ThemeSettings.shared
+
+    @ObservedObject private var steam = SteamOwnedLibrary.shared
+    @ObservedObject private var steamGames = SteamGamesModel.shared
+    @State private var appeared = false
+    @State private var flip: Double = 0
+    @State private var coverFrame: CGRect = .zero
+    @State private var launching: LibraryEntry?
+    @ObservedObject private var gameTheme = GameTheme.shared
+    @State private var heroVisible = true
+
+    /// Games to show, newest play first: games added by hand, and installed Steam games with
+    /// the date Steam keeps. With no play dates at all, installed games ("Ready to play").
+    private var recent: (games: [(entry: LibraryEntry, played: Date?)], played: Bool) { Self.recentGames() }
+
+    @MainActor static func recentGames() -> (games: [(entry: LibraryEntry, played: Date?)], played: Bool) {
+        let model = LibraryModel.shared, steam = SteamOwnedLibrary.shared, steamGames = SteamGamesModel.shared
+        var out: [(entry: LibraryEntry, played: Date?)] = []
+        var seen = Set<Int>()
+        for game in steamGames.games where game.installed {
+            seen.insert(game.id)
+            let steamPlayed = steam.playtime[game.id].flatMap { $0.lastPlayed > 0 ? Date(timeIntervalSince1970: TimeInterval($0.lastPlayed)) : nil }
+            var entry = model.entries.first { $0.steamAppID == game.id }
+                ?? { var e = LibraryEntry(title: game.name, relativePath: game.library + "/common/" + game.installDir, bits: 0)
+                     e.steamAppID = game.id; return e }()
+            entry.relativePath = game.library + "/common/" + game.installDir
+            out.append((entry, [entry.lastPlayed, steamPlayed].compactMap { $0 }.max()))
+        }
+        for entry in model.entries where entry.desktop != true && entry.listedInLibrary && entry.bigPicture != true {
+            if entry.steamAppID != nil { continue }   // Steam games come from the installed list above
+            out.append((entry, entry.lastPlayed))
+        }
+        let dated = out.filter { $0.played != nil }.sorted { $0.played! > $1.played! }
+        if !dated.isEmpty { return (Array(dated.prefix(11)), true) }
+        return (Array(out.sorted { $0.entry.title.localizedCaseInsensitiveCompare($1.entry.title) == .orderedAscending }.prefix(11)), false)
+    }
+
+    /// What the banner's height follows (LibraryGridFixed.hero): empty when there is no banner.
+    @MainActor static func signature() -> String {
+        let list = recentGames()
+        guard !list.games.isEmpty else { return "" }
+        return "\(list.played)|" + list.games.map { $0.entry.title }.joined(separator: "|")
+    }
+
+    /// A Steam game's full entry (size, known fixes) is made when it is opened or played.
+    private func full(_ entry: LibraryEntry) -> LibraryEntry {
+        if let id = entry.steamAppID, let game = steamGames.games.first(where: { $0.id == id }) {
+            return model.steamEntry(game, title: entry.title)
+        }
+        return entry
+    }
+
+    var body: some View {
+        let list = recent
+        let games = Array(list.games.prefix(11))
+        if let hero = games.first {
+            VStack(alignment: .leading, spacing: 18) {
+                banner(hero.entry, played: hero.played, eyebrow: list.played ? "CONTINUE PLAYING" : "READY TO PLAY")
+                if games.count > 1 {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(list.played ? "Played recently" : "Your games").font(.title3.bold())
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(Array(games.dropFirst().enumerated()), id: \.element.entry.relativePath) { i, item in
+                                    shelfItem(item.entry, played: item.played)
+                                        .opacity(appeared ? 1 : 0)
+                                        .offset(y: appeared ? 0 : 28)
+                                        .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.25 + Double(i) * 0.05), value: appeared)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.viewAligned)
+                        .scrollClipDisabled()
+                    }
+                }
+            }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .fullScreenCover(item: $launching) { entry in
+                LibraryLaunchView(entry: entry, from: coverFrame, art: art(entry)) { play(entry) }
+            }
+        }
+    }
+
+    /// Room for the whole 16:9 trailer under the status bar, then the cover's overlap.
+    /// The whole 16:9 trailer across the width, but never more than about half the screen's height (landscape).
+    private var trailerHeight: CGFloat { min((width + 32) * 9 / 16, UIScreen.main.bounds.height * 0.55) }
+    /// Ends just past the trailer: the cover (pulled up 62% of its height) sits half on the
+    /// trailer's lower edge, where the art fades into the page.
+    private var bannerHeight: CGFloat { min(max(Self.topInset + trailerHeight + coverSize.height * 0.12, 230), 480) }
+    static var topInset: CGFloat {
+        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 59
+    }
+    private var coverSize: CGSize { CGSize(width: min(max(width * 0.3, 110), 180), height: min(max(width * 0.3, 110), 180) * 1.5) }
+
+    /// Banner "iii": the game's wide art edge to edge with no frame, fading into the page,
+    /// and its cover sitting over the art's lower edge with the name and Play beside it.
+    /// Pulling down stretches the art; scrolling moves it slower than the page.
+    private func banner(_ entry: LibraryEntry, played: Date?, eyebrow: String) -> some View {
+        let h = bannerHeight
+        let cover = coverSize
+        return VStack(alignment: .leading, spacing: 0) {
+            // Sized by the screen (Color.clear) with the art filling it: the art as the banner
+            // itself let a fill image's width widen the whole touch home, which then sat off
+            // to the left (cover, title and Play off screen).
+            Color.clear
+                .overlay { art(entry) }
+                .overlay {
+                    // EmuPC: the game's trailer, whole (16:9, full width) under the status bar, over its
+                    // art darkened and blurred, with its music (GameTheme), as Plex shows a trailer.
+                    if let player = gameTheme.player, gameTheme.showing, gameTheme.requested == GameTheme.key(appID: entry.steamAppID, title: entry.title) {
+                        ZStack(alignment: .top) {
+                            // The game's still art, enlarged and blurred, fills around the sharp trailer: no bands.
+                            // (A blurred second copy of the playing video cost a full-screen blur every frame
+                            // and made the touch home lag.)
+                            // Sized by the banner (Color.clear), not by the art: a fill image is wider
+                            // than the screen and pushed the whole touch home sideways.
+                            Color.clear
+                                .overlay { art(entry).scaleEffect(1.3).blur(radius: 26) }
+                                .clipped()
+                                .overlay(Color.black.opacity(0.35))
+                                .drawingGroup()
+                            TrailerLayer(player: player, fit: true)
+                                .frame(width: trailerHeight * 16 / 9, height: trailerHeight)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, Self.topInset)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.8), value: gameTheme.showing)
+                .frame(height: h).frame(maxWidth: .infinity)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .visualEffect { content, proxy in
+                    let y = proxy.frame(in: .global).minY
+                    return content
+                        .scaleEffect(y > 0 ? 1 + y / h : 1, anchor: .bottom)
+                        .offset(y: y > 0 ? 0 : -y * 0.4)
+                }
+                .opacity(appeared ? 1 : 0)
+                .scaleEffect(appeared ? 1 : 1.12, anchor: .top)
+                .padding(.horizontal, -16)
+                .contentShape(Rectangle())
+                .onTapGesture { open(full(entry)) }
+            HStack(alignment: .bottom, spacing: 14) {
+                LibraryArtwork(entry: entry)
+                    .frame(width: cover.width, height: cover.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { coverFrame = $0 }
+                    .scaleEffect(appeared ? 1 : 0.82)
+                    .offset(y: appeared ? 0 : 36)
+                    .opacity(appeared ? 1 : 0)
+                    .rotation3DEffect(.degrees(flip), axis: (x: 0, y: 1, z: 0))
+                    .onTapGesture { open(full(entry)) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(eyebrow).font(.caption.weight(.heavy)).tracking(0.6).foregroundStyle(.secondary)
+                    Text(entry.title).font(.title2.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                        .contentTransition(.opacity)
+                    if let played {
+                        Text("Played \(played.formatted(.relative(presentation: .named)))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 10) {
+                        Button { launch(entry) } label: {
+                            // Never squeezed to "P…" by the cover beside it.
+                            Label("Play", systemImage: "play.fill").font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 4)
+                        }
+                        .modifier(EmuGlassButton(prominent: true)).tint(theme.accent.color)
+                        Button { open(full(entry)) } label: { Image(systemName: "ellipsis") .font(.headline) }
+                            .modifier(EmuGlassButton(prominent: false))
+                            .accessibilityLabel("Details")
+                        if GameTheme.enabled, gameTheme.requested == GameTheme.key(appID: entry.steamAppID, title: entry.title),
+                           let id = gameTheme.appID {
+                            Button {
+                                UISound.shared.play(.select)
+                                gameTheme.toggleMute(id)
+                            } label: {
+                                Image(systemName: gameTheme.isMuted(id) ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                    .font(.headline).contentTransition(.symbolEffect(.replace))
+                            }
+                            .modifier(EmuGlassButton(prominent: false))
+                            .accessibilityLabel(gameTheme.isMuted(id) ? "Turn on this game's music" : "Turn off this game's music")
+                            .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .controlSize(width < 500 ? .regular : .large)
+                    .padding(.top, 4)
+                    .sensoryFeedback(.impact(weight: .medium), trigger: launching?.id)
+                }
+                .opacity(appeared ? 1 : 0)
+                .offset(x: appeared ? 0 : -12)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, -cover.height * 0.62)
+        }
+        .id("hero-\(entry.relativePath)")
+        .transition(.opacity)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: gameTheme.appID)
+        .onAppear {
+            GameTheme.shared.focus(appID: entry.steamAppID, title: entry.title, from: "hero-appear")
+            guard !appeared else { return }
+            withAnimation(.easeOut(duration: 0.6)) { appeared = true }
+        }
+        .onDisappear { GameTheme.shared.stop(from: "hero-disappear") }
+        // Scrolled out of sight: the music fades; back in view, it starts again.
+        // Scrolling the banner away lowers the music with it (as in Plex).
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+            GameTheme.shared.setDuck(Float(1 + min(0, y) / (bannerHeight * 0.75)))
+        }
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 120 } action: { visible in
+            heroVisible = visible
+            if visible { GameTheme.shared.focus(appID: entry.steamAppID, title: entry.title, from: "hero-visible") } else { GameTheme.shared.stop(from: "hero-hidden") }
+        }
+        .onChange(of: entry.relativePath) { _, _ in
+            // Another game became the last one played: the cover flips in.
+            flip = 90
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { flip = 0 }
+            if heroVisible { GameTheme.shared.focus(appID: entry.steamAppID, title: entry.title, from: "hero-change") }
+        }
+    }
+
+    private func launch(_ entry: LibraryEntry) {
+        GameTheme.shared.stop()
+        UISound.shared.play(.launch)
+        var noAnimation = Transaction(); noAnimation.disablesAnimations = true
+        withTransaction(noAnimation) { launching = full(entry) }
+    }
+
+    @ViewBuilder private func art(_ entry: LibraryEntry) -> some View {
+        if let id = entry.steamAppID {
+            AsyncImage(url: SteamCatalog.hero(id), transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() }
+                else { LibraryArtwork(entry: entry, backdrop: true) }
+            }
+        } else {
+            LibraryArtwork(entry: entry, backdrop: true)
+        }
+    }
+
+    private func shelfItem(_ entry: LibraryEntry, played: Date?) -> some View {
+        Button { open(full(entry)) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                LibraryArtwork(entry: entry)
+                    .frame(width: 108, height: 162)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 0.7))
+                    .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                Text(entry.title).font(.caption.weight(.semibold)).lineLimit(1).frame(width: 108, alignment: .leading)
+                if let played {
+                    Text(played.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .buttonStyle(LibraryShelfPress())
+        .contextMenu {
+            Button { play(full(entry)) } label: { Label("Play", systemImage: "play.fill") }
+            Button { open(full(entry)) } label: { Label("Details", systemImage: "info.circle") }
+        }
+    }
+}
+
+/// A press that sinks the cover a little, like the App Store's cards.
+struct LibraryShelfPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// EmuPC: Liquid Glass buttons on iOS 26 and later, bordered ones before.
+struct EmuGlassButton: ViewModifier {
+    let prominent: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
+        } else {
+            if prominent { content.buttonStyle(.borderedProminent).buttonBorderShape(.capsule) }
+            else { content.buttonStyle(.bordered).buttonBorderShape(.capsule) }
+        }
+    }
+}
+
+/// EmuPC: Play from the Library's banner. The art fills the screen and dims, the cover
+/// glides from where it was to the middle and grows, a ring turns under it, and the
+/// game starts.
+struct LibraryLaunchView<Art: View>: View {
+    let entry: LibraryEntry
+    let from: CGRect
+    let art: Art
+    let start: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var go = false
+    @State private var spin = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = CGSize(width: min(geo.size.width * 0.42, 200), height: min(geo.size.width * 0.42, 200) * 1.5)
+            let target = CGRect(x: geo.size.width / 2 - size.width / 2, y: geo.size.height * 0.4 - size.height / 2,
+                                width: size.width, height: size.height)
+            let origin = from == .zero ? target.insetBy(dx: size.width * 0.3, dy: size.height * 0.3) : from
+            let r = go ? target : origin
+            ZStack {
+                Color.black.opacity(go ? 1 : 0)
+                art.frame(width: geo.size.width, height: geo.size.height).clipped()
+                    .opacity(go ? 0.5 : 0).scaleEffect(go ? 1.05 : 1.2)
+                LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                    .opacity(go ? 1 : 0)
+                LibraryArtwork(entry: entry)
+                    .frame(width: r.width, height: r.height)
+                    .clipShape(RoundedRectangle(cornerRadius: go ? 18 : 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.6), radius: go ? 30 : 10, y: 12)
+                    .position(x: r.midX, y: r.midY)
+                VStack(spacing: 14) {
+                    Circle().trim(from: 0, to: 0.72)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .frame(width: 34, height: 34)
+                        .rotationEffect(.degrees(spin ? 360 : 0))
+                    Text("Starting \(entry.title)…").font(.headline).foregroundStyle(.white)
+                }
+                .position(x: geo.size.width / 2, y: target.maxY + 64)
+                .opacity(go ? 1 : 0)
+            }
+        }
+        .ignoresSafeArea()
+        .presentationBackground(.clear)
+        .statusBarHidden(go)
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.86)) { go = true }
+            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                start()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// EmuPC: the Library's title and search, under the game banner instead of over its art.
+struct LibraryTitleSearchRow: View {
+    @Binding var search: String
+    @FocusState private var focused: Bool
+    @ObservedObject private var jitState = LibraryJITState.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Your games").font(.title2.bold())
+                Image(systemName: jitState.enabled ? "bolt.fill" : "bolt")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(jitState.enabled ? Color.accentColor : .secondary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .accessibilityLabel(jitState.enabled ? "JIT on" : "JIT off")
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search your library", text: $search)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                if !search.isEmpty {
+                    Button { withAnimation(.smooth(duration: 0.25)) { search = "" }; focused = false } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 44)
+            .modifier(SearchFieldGlass())
+            .animation(.smooth(duration: 0.25), value: search.isEmpty)
+        }
+    }
+}
+
+struct SearchFieldGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.thinMaterial, in: Capsule())
+        }
     }
 }

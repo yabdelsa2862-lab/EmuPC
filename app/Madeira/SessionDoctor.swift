@@ -456,24 +456,46 @@ struct MadeiraShortcuts: AppShortcutsProvider {
 @MainActor
 final class InGameGuide: ObservableObject {
     static let shared = InGameGuide()
-    @Published var focus = 0
+    /// Starts on Resume (the first row, after the four tiles).
+    @Published var focus = 4
     /// The full session menu instead of the guide.
     @Published var fullMenu = false
     /// Presents the Steam Overlay (Friends & invites) sheet over the running game.
     @Published var steamOverlay = false
 
     /// action gets -1 (left), 1 (right) or 0 (A or a tap).
-    struct Item { let title: String; let value: String?; let symbol: String; var music = false; let action: (Int) -> Void }
+    /// EmuPC: the guide is three groups, as on PS5's Control Center and the Xbox guide: quick
+    /// toggle tiles on top (D-pad left/right between them), a short list of actions, and the
+    /// power choices in a footer. `active` lights a tile.
+    enum Kind { case tile, row, power }
+    struct Item { let title: String; let value: String?; let symbol: String; var music = false; var kind: Kind = .row
+        var active = false; let action: (Int) -> Void }
+
+    /// The tile the D-pad goes back up to from the list.
+    private var lastTile = 0
 
     func items(_ model: LibraryModel) -> [Item] {
         let fpsModes = [3, 4, 1, 0]
         let fpsNames = [3: "30", 4: "40", 1: "60", 0: "Max", 2: "Uncapped"]
         let controls = TouchControlsModel.shared
         let inviteCount = SteamFriendsModel.shared.invites.count + SteamFriendsModel.shared.joinableFriends.count
+        let mic = MicControl.shared
         return [
+            // Tiles
+            Item(title: mic.muted ? "Muted" : "Mic", value: nil, symbol: mic.muted ? "mic.slash.fill" : "mic.fill",
+                 kind: .tile, active: !mic.muted && mic.permission != .denied) { _ in mic.toggle() },
+            Item(title: "Touch", value: nil, symbol: "hand.tap.fill", kind: .tile, active: controls.visible) { _ in
+                controls.visible.toggle(); model.saveCurrentProfile()
+            },
+            Item(title: "Stats", value: nil, symbol: "gauge.with.dots.needle.50percent", kind: .tile, active: model.performance) { _ in
+                model.performance.toggle(); model.saveCurrentProfile()
+            },
+            Item(title: "Clip", value: nil, symbol: "film.stack", kind: .tile, active: InstantReplay.on) { _ in
+                model.menu = false
+                MainActor.assumeIsolated { InstantReplay.shared.save() }
+            },
+            // List
             Item(title: "Resume", value: nil, symbol: "play.fill") { _ in model.menu = false },
-            Item(title: "Microphone", value: MicControl.shared.status,
-                 symbol: MicControl.shared.muted ? "mic.slash.fill" : "mic.fill") { _ in MicControl.shared.toggle() },
             Item(title: "Steam Overlay", value: inviteCount > 0 ? "\(inviteCount)" : nil, symbol: "person.2.fill") { _ in
                 model.menu = false
                 self.steamOverlay = true
@@ -482,7 +504,6 @@ final class InGameGuide: ObservableObject {
                 model.menu = false
                 ControllerKeyboard.openForSession()
             },
-            Item(title: "Quit game", value: nil, symbol: "xmark.circle.fill") { _ in model.menu = false; model.stopGame() },
             Item(title: "Music", value: nil, symbol: "music.note", music: true) { d in
                 if d == 0 { MusicNow.shared.toggle() } else { MusicNow.shared.skip(d) }
             },
@@ -490,27 +511,19 @@ final class InGameGuide: ObservableObject {
                 let i = fpsModes.firstIndex(of: model.fpsMode) ?? 2
                 model.setFPS(fpsModes[(i + (d < 0 ? fpsModes.count - 1 : 1)) % fpsModes.count])
             },
-            Item(title: "Why is it slow?", value: nil, symbol: "stethoscope") { _ in SlowCheck.shared.open() },
-            Item(title: "Save last 30 seconds", value: InstantReplay.on ? nil : "Off", symbol: "film.stack") { _ in
-                model.menu = false
-                MainActor.assumeIsolated { InstantReplay.shared.save() }
-            },
-            Item(title: "Performance overlay", value: model.performance ? "On" : "Off", symbol: "gauge.with.dots.needle.50percent") { _ in
-                model.performance.toggle(); model.saveCurrentProfile()
-            },
-            Item(title: "Touch controls", value: controls.visible ? "On" : "Off", symbol: "hand.tap.fill") { _ in
-                controls.visible.toggle(); model.saveCurrentProfile()
-            },
             // EmuPC: touch controls from the game's own key bindings (AutoControls.swift).
-            Item(title: "Set up touch controls for this game", value: nil, symbol: "wand.and.stars") { _ in
+            Item(title: "Set up touch controls", value: nil, symbol: "wand.and.stars") { _ in
                 let message = MainActor.assumeIsolated { AutoControls.applyToCurrentGame() }
                 model.menu = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.sessionMessage = message }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 7) { if model.sessionMessage == message { model.sessionMessage = "" } }
             },
+            Item(title: "Why is it slow?", value: nil, symbol: "stethoscope") { _ in SlowCheck.shared.open() },
             Item(title: "All settings", value: nil, symbol: "slider.horizontal.3") { _ in self.fullMenu = true },
-            Item(title: "Restart EmuPC", value: nil, symbol: "arrow.clockwise") { _ in AppRelaunch.closeAndOffer("in-game guide") },
-            Item(title: "Close EmuPC", value: nil, symbol: "power") { _ in
+            // Power
+            Item(title: "Quit game", value: nil, symbol: "xmark", kind: .power) { _ in model.menu = false; model.stopGame() },
+            Item(title: "Restart", value: nil, symbol: "arrow.clockwise", kind: .power) { _ in AppRelaunch.closeAndOffer("in-game guide") },
+            Item(title: "Close EmuPC", value: nil, symbol: "power", kind: .power) { _ in
                 // Stop the game first so it gets its normal shutdown, then close.
                 model.menu = false; model.stopGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { AppRelaunch.close() }
@@ -522,17 +535,48 @@ final class InGameGuide: ObservableObject {
     func handle(_ command: String, model: LibraryModel) -> Bool {
         guard !fullMenu else { return false }
         let list = items(model)
-        switch command {
-        case "up": focus = max(focus - 1, 0)
-        case "down": focus = min(focus + 1, list.count - 1)
-        case "left": list[focus].action(-1)
-        case "right": list[focus].action(1)
-        case "accept": list[focus].action(0)
-        case "x": MicControl.shared.toggle()   // X: mute or unmute from anywhere in the guide
-        case "back", "menu": model.menu = false
+        let tiles = list.indices.filter { list[$0].kind == .tile }
+        let rows = list.indices.filter { list[$0].kind == .row }
+        let power = list.indices.filter { list[$0].kind == .power }
+        let kind = list[min(focus, list.count - 1)].kind
+        func move(_ to: Int) {
+            guard to != focus else { return }
+            focus = to
+            UISound.shared.play(.move)
+        }
+        switch (command, kind) {
+        case ("left", .tile), ("left", .power):
+            let group = kind == .tile ? tiles : power
+            if let i = group.firstIndex(of: focus), i > 0 { move(group[i - 1]) }
+        case ("right", .tile), ("right", .power):
+            let group = kind == .tile ? tiles : power
+            if let i = group.firstIndex(of: focus), i < group.count - 1 { move(group[i + 1]) }
+        case ("left", .row): list[focus].action(-1)
+        case ("right", .row): list[focus].action(1)
+        case ("down", .tile):
+            lastTile = focus
+            if let first = rows.first { move(first) }
+        case ("down", .row):
+            if let i = rows.firstIndex(of: focus) {
+                if i < rows.count - 1 { move(rows[i + 1]) } else if let p = power.first { move(p) }
+            }
+        case ("up", .row):
+            if let i = rows.firstIndex(of: focus) {
+                if i > 0 { move(rows[i - 1]) } else { move(tiles.contains(lastTile) ? lastTile : tiles.first ?? 0) }
+            }
+        case ("up", .power): if let last = rows.last { move(last) }
+        case ("accept", _): UISound.shared.play(.select); list[focus].action(0)
+        case ("x", _): MicControl.shared.toggle()   // X: mute or unmute from anywhere in the guide
+        case ("back", _), ("menu", _): model.menu = false
         default: break
         }
         return true
+    }
+
+    /// Opens on Resume.
+    func reset(_ model: LibraryModel) {
+        lastTile = 0
+        focus = items(model).firstIndex { $0.kind == .row } ?? 0
     }
 }
 
@@ -545,83 +589,164 @@ struct InGameGuideView: View {
     @State private var now = Date()
     @Namespace private var focusSpace
 
+    private static let spring = Animation.spring(response: 0.28, dampingFraction: 0.82)
+
     var body: some View {
         let items = guide.items(model)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                ProfileAvatar(size: 40)
-                    .overlay(Circle().stroke(.white.opacity(0.32), lineWidth: 1))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.activeEntry?.title ?? "Game").font(.headline).lineLimit(1)
-                    HStack(spacing: 10) {
-                        Text(now.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                        BatteryIndicator(compact: true)
-                    }
-                    .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.72))
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            tiles(items)
+            // The list scrolls only when the screen is too short for it (a phone held sideways).
+            ViewThatFits(in: .vertical) {
+                list(items)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) { list(items) }
+                        .onChange(of: guide.focus) { _, i in
+                            withAnimation(Self.spring) { proxy.scrollTo(i, anchor: .center) }
+                        }
                 }
             }
-            .padding(.bottom, 6)
-            ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 5) {
-                    ForEach(items.indices, id: \.self) { i in
-                        let item = items[i]
-                        let on = i == guide.focus
-                        Group {
-                        if item.music {
-                            MusicGuideRow(focused: on)
-                        } else {
-                        HStack {
-                            Label(item.title, systemImage: item.symbol).font(.subheadline.weight(on ? .bold : .semibold))
-                            Spacer()
-                            if let value = item.value {
-                                HStack(spacing: 6) {
-                                    if on { Image(systemName: "chevron.left").font(.caption.bold()) }
-                                    Text(value).font(.subheadline.weight(.semibold))
-                                    if on { Image(systemName: "chevron.right").font(.caption.bold()) }
-                                }
-                            }
-                        }
-                        }
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background {
-                            if on {
-                                LiquidFocusLens(accent: theme.accent.color, cornerRadius: 14)
-                                    .matchedGeometryEffect(id: "inGameFocusLens", in: focusSpace)
-                            } else {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(Color.white.opacity(0.05))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.7))
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture { guide.focus = i; item.action(0) }
-                        .id(i)
-                    }
-                }
-                .animation(.spring(response: 0.26, dampingFraction: 0.8), value: guide.focus)
-            }
-            .onChange(of: guide.focus) { _, i in
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) { proxy.scrollTo(i, anchor: .center) }
-            }
-            }
-            HStack(spacing: 16) {
+            power(items)
+            HStack(spacing: 14) {
                 ButtonHint(glyph: "a.circle.fill", label: "Select")
                 ButtonHint(glyph: "x.circle.fill", label: mic.muted ? "Unmute" : "Mute")
                 ButtonHint(glyph: "b.circle.fill", label: "Resume")
             }
-            .padding(.top, 6)
+            .font(.caption)
+            .opacity(0.8)
         }
+        .animation(Self.spring, value: guide.focus)
         .foregroundStyle(.white)
-        .padding(18)
-        .frame(width: 316)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .homePanelGlass(cornerRadius: 28)
+        .padding(16)
+        .frame(width: 340)
+        .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .homePanelGlass(cornerRadius: 30)
         .padding(.vertical, 14)
+        .frame(maxHeight: .infinity, alignment: .top)
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            ProfileAvatar(size: 38)
+                .overlay(Circle().stroke(.white.opacity(0.32), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.activeEntry?.title ?? "Game").font(.headline).lineLimit(1)
+                Text("Playing now").font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(now.formatted(date: .omitted, time: .shortened)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                BatteryIndicator(compact: true).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.72))
+            }
+        }
+    }
+
+    /// PS5-style quick tiles: lit when on, the focus lens glides between them.
+    private func tiles(_ items: [InGameGuide.Item]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(items.indices.filter { items[$0].kind == .tile }, id: \.self) { i in
+                let item = items[i]
+                let on = i == guide.focus
+                VStack(spacing: 6) {
+                    Image(systemName: item.symbol).font(.system(size: 19, weight: .semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(height: 22)
+                    Text(item.title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(item.active ? Color.white : Color.white.opacity(0.62))
+                .frame(maxWidth: .infinity).frame(height: 64)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    shape.fill(item.active ? theme.accent.color.opacity(0.34) : Color.white.opacity(0.07))
+                        .overlay(shape.stroke(.white.opacity(item.active ? 0.22 : 0.08), lineWidth: 0.7))
+                }
+                .overlay {
+                    if on {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(.white, lineWidth: 2)
+                            .shadow(color: theme.accent.color.opacity(0.8), radius: 6)
+                            .matchedGeometryEffect(id: "inGameTileRing", in: focusSpace)
+                    }
+                }
+                .scaleEffect(on ? 1.04 : 1)
+                .contentShape(Rectangle())
+                .onTapGesture { guide.focus = i; item.action(0) }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityValue(item.active ? "On" : "Off")
+            }
+        }
+        .animation(Self.spring, value: items.map(\.active))
+    }
+
+    /// The actions: plain rows, only the focused one drawn (the Xbox guide's look).
+    private func list(_ items: [InGameGuide.Item]) -> some View {
+        VStack(spacing: 2) {
+            ForEach(items.indices.filter { items[$0].kind == .row }, id: \.self) { i in
+                let item = items[i]
+                let on = i == guide.focus
+                Group {
+                    if item.music {
+                        MusicGuideRow(focused: on)
+                    } else {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.symbol).font(.system(size: 15, weight: .semibold))
+                                .frame(width: 22).foregroundStyle(on ? .white : .white.opacity(0.75))
+                            Text(item.title).font(.subheadline.weight(on ? .bold : .medium)).lineLimit(1)
+                            Spacer(minLength: 6)
+                            if let value = item.value {
+                                HStack(spacing: 5) {
+                                    if on { Image(systemName: "chevron.left").font(.caption2.bold()).transition(.opacity) }
+                                    Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                        .contentTransition(.numericText())
+                                    if on { Image(systemName: "chevron.right").font(.caption2.bold()).transition(.opacity) }
+                                }
+                                .foregroundStyle(.white.opacity(on ? 1 : 0.6))
+                            }
+                        }
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background {
+                    if on {
+                        LiquidFocusLens(accent: theme.accent.color, cornerRadius: 14)
+                            .matchedGeometryEffect(id: "inGameFocusLens", in: focusSpace)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { guide.focus = i; item.action(0) }
+                .id(i)
+            }
+        }
+    }
+
+    /// Quit game, Restart and Close EmuPC, small and out of the way at the bottom.
+    private func power(_ items: [InGameGuide.Item]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items.indices.filter { items[$0].kind == .power }, id: \.self) { i in
+                let item = items[i]
+                let on = i == guide.focus
+                Label(item.title, systemImage: item.symbol)
+                    .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .labelStyle(.titleAndIcon)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .foregroundStyle(on ? .white : .white.opacity(0.7))
+                    .background {
+                        if on {
+                            Capsule().fill(i == items.firstIndex { $0.kind == .power } ? Color.red.opacity(0.55) : theme.accent.color.opacity(0.5))
+                                .overlay(Capsule().stroke(.white.opacity(0.7), lineWidth: 1))
+                                .matchedGeometryEffect(id: "inGamePowerLens", in: focusSpace)
+                        } else {
+                            Capsule().fill(Color.white.opacity(0.07))
+                        }
+                    }
+                    .contentShape(Capsule())
+                    .onTapGesture { guide.focus = i; item.action(0) }
+            }
+        }
     }
 }
 

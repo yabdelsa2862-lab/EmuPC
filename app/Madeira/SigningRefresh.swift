@@ -875,7 +875,7 @@ struct SigningRefreshOffer: ViewModifier {
         if signing.signInRefused { return SigningRefresh.signInRefusedMessage }
         return LoopbackProbe.vpnInterfaceUp
             ? "EmuPC can renew it for another \(SigningProfile.week) days."
-            : "Connect LocalDevVPN and come back: EmuPC then renews it for another \(SigningProfile.week) days."
+            : "Connect your loopback VPN (LocalDevVPN or another) and come back: EmuPC then renews it for another \(SigningProfile.week) days."
     }
 
     /// What the alert offers besides closing it: a sign-in when Apple turned the last one

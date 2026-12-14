@@ -334,7 +334,7 @@ private struct TVMonitor: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

@@ -261,23 +261,38 @@ enum SteamDirectStart {
     }
 
     /// The launch entry "The game" starts. Candidates are the Windows entries (no
-    /// platform list, or one naming Windows) outside beta branches and of a kind that is
+    /// platform list, or one naming Windows) outside beta branches, plus, when `appID` is
+    /// given and the install record names a beta branch, the entries for that branch,
+    /// which come first, as in Valve's client (EmuPC #33: RimWorld's 1.6 branch starts
+    /// RimWorldWin64.exe from an entry for its branch, the public one names 1.7's
+    /// RimWorld.exe, which that branch does not have), and of a kind that is
     /// the game itself; Steam's default comes first ("default", then no type or "none",
     /// then the other options), each in Steam's order with a 64-bit entry before one
     /// for any architecture before a 32-bit one. The first candidate whose program is a
     /// Windows program (.exe) inside the install folder, and whose working folder (when
     /// it names one) exists there, is taken.
-    static func choose(_ options: [SteamLaunchOption], installFolder root: URL) -> Choice? {
+    static func choose(_ options: [SteamLaunchOption], installFolder root: URL, appID: Int? = nil) -> Choice? {
+        // The install folder is <steamapps>/common/<installdir>.
+        let branch = appID.flatMap {
+            SteamInstallFiles.betaKey(appID: $0, steamApps: root.deletingLastPathComponent().deletingLastPathComponent())
+        }?.lowercased()
+        func forBranch(_ option: SteamLaunchOption) -> Bool? {
+            let keys = option.betaKey.lowercased()
+                .split(whereSeparator: { $0 == " " || $0 == "," || $0 == ";" || $0 == "\t" }).map(String.init)
+            if keys.isEmpty { return false }
+            guard let branch, keys.contains(branch) else { return nil }
+            return true
+        }
         func rank(_ option: SteamLaunchOption) -> Int? {
             let type = option.type.lowercased()
-            guard option.betaKey.isEmpty, !otherKinds.contains(type),
+            guard let branchEntry = forBranch(option), !otherKinds.contains(type),
                   option.requiredDLC == nil || option.requiredDLC == "" || option.requiredDLC == "0",
                   option.oslist.isEmpty || option.oslist.lowercased().contains("windows") else { return nil }
             let kind: Int
             if type == "default" { kind = 0 } else if type.isEmpty || type == "none" { kind = 1 } else { kind = 2 }
             let arch: Int
             if option.osarch == "64" { arch = 0 } else if option.osarch.isEmpty { arch = 1 } else { arch = 2 }
-            return kind * 3 + arch
+            return (branchEntry ? 0 : 9) + kind * 3 + arch
         }
         var ranked: [(rank: Int, index: Int, option: SteamLaunchOption)] = []
         for (index, option) in options.enumerated() {
@@ -665,7 +680,7 @@ struct SteamSignInCard: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }.buttonStyle(.plain)
     }
 }
@@ -770,7 +785,7 @@ private struct ExternalDriveMark: ViewModifier {
                 Image(systemName: "externaldrive.fill")
                     .font(.caption2.weight(.medium))
                     .padding(.horizontal, 5).padding(.vertical, 4)
-                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("On the external drive")
             }
@@ -800,10 +815,10 @@ struct SteamGameCell: View {
                 HStack(spacing: 10) {
                     SteamGameArtwork(appID: item.id, notDownloaded: notDownloaded).frame(width: 28, height: 42)
                         .overlay { if notDownloaded { notDownloadedFace(.caption) } }
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        if let download { SteamDownloadStatus(download: download) }
+                        if let download { SteamDownloadStatus(download: download, compact: true) }
                         else if let summary = steam.playtime[item.id]?.summary {
                             Text(summary).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -811,13 +826,13 @@ struct SteamGameCell: View {
                     Spacer(minLength: 6)
                     pills(status, entry).fixedSize()
                 }.padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else if list {
                 HStack(spacing: 14) {
                     SteamGameArtwork(appID: item.id, notDownloaded: notDownloaded).frame(width: 48, height: 72)
                         .overlay { overlay(download) }
                         .overlay { if notDownloaded { notDownloadedFace(.title3) } }
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 8) {
                         Text(item.name).font(.headline).lineLimit(2)
                         if let download { SteamDownloadStatus(download: download) } else { pills(status, entry) }
@@ -827,13 +842,13 @@ struct SteamGameCell: View {
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     SteamGameArtwork(appID: item.id, notDownloaded: notDownloaded).aspectRatio(2.0 / 3.0, contentMode: .fit)
                         .overlay { overlay(download) }
                         .overlay { if notDownloaded { notDownloadedFace(.largeTitle) } }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .modifier(LibraryCardArtworkPress { pressed, bounds in
                             AmbientGlowItem(id: "steam-\(item.id)", seed: item.id, art: .steam(item.id), dimmed: notDownloaded,
                                             pressed: pressed, bounds: bounds)
@@ -879,7 +894,7 @@ struct SteamGameCell: View {
         Text(text)
             .font(.caption2.weight(.medium)).lineLimit(1)
             .padding(.horizontal, 5).padding(.vertical, 4)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .foregroundStyle(.secondary)
     }
 
@@ -897,35 +912,173 @@ struct SteamGameCell: View {
     }
 
     @ViewBuilder private func overlay(_ download: SteamOwnedLibrary.Download?) -> some View {
-        if let download {
-            ZStack {
-                Color.black.opacity(0.45)
-                switch download.state {
-                case .active:
-                    ProgressView(value: download.progress.fraction).progressViewStyle(.circular).tint(.white)
-                case .queued: Image(systemName: "clock").font(.title2).foregroundStyle(.white)
-                case .paused: Image(systemName: "pause.circle.fill").font(.title).foregroundStyle(.white)
-                case .failed: Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.yellow)
-                }
-            }
-        }
+        if let download { SteamCoverProgress(download: download) }
     }
 }
 
-/// Progress, speed and the state of one download.
+/// Progress, speed and the state of one download or update. EmuPC: a title with the
+/// state's glyph and a large percent, a tinted capsule bar, and the details as small
+/// chips (size, speed, time left) instead of one long line. `compact` is the thin bar
+/// and one short line for dense rows.
 struct SteamDownloadStatus: View {
     let download: SteamOwnedLibrary.Download
+    var compact = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ProgressView(value: download.progress.fraction)
-            Text(caption).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            if let source { source.font(.caption).foregroundStyle(.secondary) }
+        if compact {
+            VStack(alignment: .leading, spacing: 4) {
+                SteamProgressBar(fraction: fraction, tint: tint, moving: moving, height: 4)
+                Text(shortLine).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: glyph).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                        .symbolEffect(.pulse, isActive: moving)
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 6)
+                    if showsPercent {
+                        Text("\(Int(fraction * 100))%")
+                            .font(.subheadline.weight(.bold)).fontDesign(.rounded).monospacedDigit()
+                            .foregroundStyle(tint).contentTransition(.numericText(value: fraction))
+                    }
+                }
+                SteamProgressBar(fraction: fraction, tint: tint, moving: moving, height: 6)
+                if !chips.isEmpty {
+                    // Each chip keeps its full text; on a narrow row they go onto two lines.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { ForEach(chips, id: \.text) { chipView($0) } }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) { ForEach(chips.prefix(2), id: \.text) { chipView($0) } }
+                            HStack(spacing: 6) { ForEach(chips.dropFirst(2), id: \.text) { chipView($0) } }
+                        }
+                        VStack(alignment: .leading, spacing: 6) { ForEach(chips, id: \.text) { chipView($0) } }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(failed ? .red : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let source { source.font(.caption2).foregroundStyle(.secondary) }
+            }
+            .animation(.smooth(duration: 0.35), value: fraction)
+        }
+    }
+
+    private var p: SteamDownloadProgress { download.progress }
+    private var fraction: Double { min(max(p.fraction, 0), 1) }
+    private var failed: Bool { if case .failed = download.state { return true } else { return false } }
+    private var moving: Bool { download.state == .active }
+    private var showsPercent: Bool {
+        switch download.state {
+        case .active: return p.phase == .downloading || p.phase == .checking
+        case .paused: return p.totalBytes > 0
+        default: return false
+        }
+    }
+    /// The bar's fill while files on the drive are checked is that check's share.
+    private var tint: Color {
+        switch download.state {
+        case .failed: return .red
+        case .paused, .queued: return .secondary
+        case .active: return .accentColor
+        }
+    }
+    private var glyph: String {
+        switch download.state {
+        case .queued: return "clock.fill"
+        case .paused: return "pause.circle.fill"
+        case .failed: return "exclamationmark.triangle.fill"
+        case .active:
+            switch p.phase {
+            case .preparing: return "list.bullet.rectangle"
+            case .checking: return "checklist"
+            case .finishing: return "checkmark.seal.fill"
+            case .downloading: return "arrow.down.circle.fill"
+            }
+        }
+    }
+    private var title: String {
+        switch download.state {
+        case .queued: return "Waiting to start"
+        case .paused: return "Paused"
+        case .failed: return "Stopped"
+        case .active:
+            switch p.phase {
+            case .preparing: return "Getting ready"
+            case .checking: return "Checking files"
+            case .finishing: return "Finishing"
+            case .downloading: return "Downloading"
+            }
+        }
+    }
+    /// One line under the bar for what the title and chips leave out.
+    private var detail: String? {
+        switch download.state {
+        case .failed(let message): return message
+        case .active:
+            switch p.phase {
+            case .preparing:
+                switch p.step {
+                case .start: return nil
+                case .fileList: return "Getting the game's file list from Steam…"
+                case .files: return "Looking over the game's files…"
+                }
+            case .checking: return "Files already there are kept; only what changed is downloaded."
+            default: return nil
+            }
+        default: return nil
+        }
+    }
+    private struct Chip { let text: String; let symbol: String }
+    private func chipView(_ chip: Chip) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: chip.symbol).imageScale(.small)
+            Text(chip.text)
+        }
+        .font(.caption2.weight(.medium)).monospacedDigit().lineLimit(1).fixedSize()
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(.secondary.opacity(0.12), in: Capsule())
+    }
+    private var chips: [Chip] {
+        var out: [Chip] = []
+        switch download.state {
+        case .active where p.phase == .checking:
+            if p.checkTotal > 0 { out.append(Chip(text: "\(formatBytes(Int64(p.checkDone))) of \(formatBytes(Int64(p.checkTotal)))", symbol: "internaldrive")) }
+        case .active where p.phase == .downloading, .paused:
+            if p.totalBytes > 0 { out.append(Chip(text: "\(formatBytes(Int64(p.doneBytes))) of \(formatBytes(Int64(p.totalBytes)))", symbol: "shippingbox")) }
+            if moving, p.bytesPerSecond > 0 {
+                out.append(Chip(text: "\(formatBytes(Int64(p.bytesPerSecond)))/s", symbol: "speedometer"))
+                let left = Double(p.totalBytes - min(p.doneBytes, p.totalBytes)) / p.bytesPerSecond
+                // Unknown while files on the drive are still being checked.
+                if left.isFinite, left > 60, p.reusedBytes == 0 { out.append(Chip(text: "\(Int(left / 60) + 1) min", symbol: "clock")) }
+            }
+            if moving, p.reusedBytes > 0, out.count < 3 { out.append(Chip(text: "\(formatBytes(Int64(p.reusedBytes))) kept", symbol: "checkmark")) }
+        default: break
+        }
+        return out
+    }
+    private var shortLine: String {
+        switch download.state {
+        case .queued: return "Waiting…"
+        case .paused: return p.totalBytes > 0 ? "Paused · \(Int(fraction * 100))%" : "Paused"
+        case .failed(let message): return message
+        case .active:
+            switch p.phase {
+            case .preparing: return "Getting ready…"
+            case .checking: return "Checking files · \(Int(fraction * 100))%"
+            case .finishing: return "Finishing…"
+            case .downloading:
+                var parts = ["\(Int(fraction * 100))%"]
+                if p.bytesPerSecond > 0 { parts.append("\(formatBytes(Int64(p.bytesPerSecond)))/s") }
+                return parts.joined(separator: " · ")
+            }
         }
     }
     /// Where the bytes come from while downloading: the PC on this network
     /// (Steam's local network game transfers) or Steam's servers.
     private var source: Label<Text, Image>? {
-        let p = download.progress
         guard case .active = download.state, p.phase == .downloading else { return nil }
         if let pc = p.pcName {
             if p.pcDropped { return Label("From Steam's servers (\(pc) stopped answering)", systemImage: "cloud") }
@@ -934,36 +1087,93 @@ struct SteamDownloadStatus: View {
         }
         return Label("From Steam's servers", systemImage: "cloud")
     }
-    private var caption: String {
-        let p = download.progress
-        switch download.state {
-        case .queued: return "Waiting to start…"
-        case .paused: return p.totalBytes > 0 ? "Paused at \(Int(p.fraction * 100))%" : "Paused"
-        case .failed(let message): return message
-        case .active:
-            switch p.phase {
-            case .preparing:
-                switch p.step {
-                case .start: return "Preparing download…"
-                case .fileList: return "Getting the game's file list from Steam…"
-                case .files: return "Looking over the game's files…"
-                }
-            case .checking:
-                let done = p.checkTotal > 0 ? Int(Double(p.checkDone) / Double(p.checkTotal) * 100) : 0
-                return "Checking files already there: \(done)% · \(formatBytes(Int64(p.checkDone))) of \(formatBytes(Int64(p.checkTotal)))"
-            case .finishing: return "Finishing…"
-            case .downloading:
-                var parts = ["\(Int(p.fraction * 100))%", "\(formatBytes(Int64(p.doneBytes))) of \(formatBytes(Int64(p.totalBytes)))"]
-                // Files already on the drive are checked, not downloaded again.
-                if p.reusedBytes > 0 { parts.append("\(formatBytes(Int64(p.reusedBytes))) already there") }
-                if p.bytesPerSecond > 0 {
-                    parts.append("\(formatBytes(Int64(p.bytesPerSecond)))/s")
-                    let left = Double(p.totalBytes - min(p.doneBytes, p.totalBytes)) / p.bytesPerSecond
-                    // Unknown while files on the drive are still being checked.
-                    if left.isFinite, left > 60, p.reusedBytes == 0 { parts.append("about \(Int(left / 60) + 1) min left") }
-                }
-                return parts.joined(separator: " · ")
+}
+
+/// A capsule progress bar: a soft track, a tinted gradient fill and, while the
+/// download moves, a light sheen that sweeps along the fill.
+struct SteamProgressBar: View {
+    let fraction: Double
+    var tint: Color = .accentColor
+    var moving = false
+    var height: CGFloat = 6
+    @State private var sweep = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width * fraction, fraction > 0 ? height : 0)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.secondary.opacity(0.18))
+                Capsule()
+                    .fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width)
+                    .overlay {
+                        if moving {
+                            LinearGradient(colors: [.clear, .white.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 40)
+                                .offset(x: sweep ? width : -40)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .clipShape(Capsule())
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .shadow(color: tint.opacity(moving ? 0.35 : 0), radius: 4)
             }
+        }
+        .frame(height: height)
+        .onAppear { startSweep() }
+        .onChange(of: moving) { _, _ in startSweep() }
+        .accessibilityElement().accessibilityValue("\(Int(fraction * 100)) percent")
+    }
+    private func startSweep() {
+        sweep = false
+        guard moving else { return }
+        withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { sweep = true }
+    }
+}
+
+/// A download's state on its cover: dimmed art under a progress ring with the percent
+/// in the middle (a glyph when queued, paused or stopped).
+struct SteamCoverProgress: View {
+    let download: SteamOwnedLibrary.Download
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height) * 0.46
+            ZStack {
+                LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                ZStack {
+                    Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                    Circle().stroke(.white.opacity(0.2), lineWidth: max(2, side * 0.07))
+                    Circle().trim(from: 0, to: download.progress.fraction)
+                        .stroke(ringTint, style: StrokeStyle(lineWidth: max(2, side * 0.07), lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.smooth(duration: 0.35), value: download.progress.fraction)
+                    center(side)
+                }
+                .frame(width: side, height: side)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+    private var ringTint: Color {
+        switch download.state {
+        case .failed: return .yellow
+        case .active: return .white
+        default: return .white.opacity(0.6)
+        }
+    }
+    @ViewBuilder private func center(_ side: CGFloat) -> some View {
+        switch download.state {
+        case .active:
+            if download.progress.totalBytes > 0 || download.progress.checkTotal > 0 {
+                Text("\(Int(download.progress.fraction * 100))%")
+                    .font(.system(size: max(9, side * 0.26), weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(.white).minimumScaleFactor(0.5).lineLimit(1).padding(side * 0.12)
+            } else {
+                ProgressView().tint(.white).controlSize(side > 50 ? .regular : .mini)
+            }
+        case .queued: Image(systemName: "clock.fill").font(.system(size: side * 0.36)).foregroundStyle(.white)
+        case .paused: Image(systemName: "pause.fill").font(.system(size: side * 0.34)).foregroundStyle(.white)
+        case .failed: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: side * 0.34)).foregroundStyle(.yellow)
         }
     }
 }
@@ -1200,7 +1410,7 @@ struct SteamGameSheet: View {
                     Section {
                         HStack(spacing: 20) {
                             SteamGameArtwork(appID: appID).frame(width: 120, height: 180)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(item.name).font(.title2.bold())
                                 if let summary = steam.playtime[appID]?.summary {
@@ -1792,7 +2002,7 @@ struct SteamEntrySection: View {
         let options = await steam.launchOptions(appID: appID) ?? []
         resolving = false
         guard entry.startsSteamGameDirectly, entry.steamAppID == appID else { return }
-        let choice = await Task.detached(priority: .userInitiated) { SteamDirectStart.choose(options, installFolder: folder) }.value
+        let choice = await Task.detached(priority: .userInitiated) { SteamDirectStart.choose(options, installFolder: folder, appID: appID) }.value
         if let choice {
             entry.steamProgram = choice.program
             entry.steamProgramArguments = choice.arguments.isEmpty ? nil : choice.arguments

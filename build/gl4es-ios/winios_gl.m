@@ -39,6 +39,9 @@ int winios_gl4es_set_mainfbo(unsigned int fbo, unsigned int tex, int width, int 
 // IOSDisplayShim.m / Winios.m
 CAMetalLayer *madeira_display_layer(void) __attribute__((weak));
 CAMetalLayer *winios_metal_layer_for_hwnd(void *hwnd) __attribute__((weak));
+// Winios: count a GL4ES present (WiniosGL.m) and say where its layer is (Winios.m).
+void madeira_gl_count_present(const void *layer) __attribute__((weak));
+void winios_gl_layer_note(void *hwnd, const char *why) __attribute__((weak));
 void winios_note_game_metal_hwnd(void *hwnd) __attribute__((weak));
 
 // DXMT's FPS limit (winemetal_unix.c): 1 = 60, 4 = 40, 3 = 30, 0 = display maximum, 2 = uncapped.
@@ -94,6 +97,7 @@ struct fbo_slot {
 struct winios_gl_surface {
     void *hwnd;
     int w, h, generation;
+    int noted_w, noted_h;           // size the last [gl-layer] note was written for
     IOSurfaceRef io[BUFFERS];
     GLuint tex[BUFFERS];
     void *mtl[BUFFERS];             // id<MTLTexture>, retained
@@ -419,9 +423,14 @@ static void pace(void)
     if (!tb.denom) mach_timebase_info(&tb);
     uint64_t interval = (uint64_t)(1e9 / hz * tb.denom / tb.numer);
     uint64_t now = mach_absolute_time();
-    if (!next || now > next + interval) next = now;   // late by a frame or more: start over
+    // EmuPC #15: a frame that ran past its slot must not wait at all. The old code
+    // restarted the schedule at "now" and then slept a whole interval, so an 18 ms
+    // frame at 60 FPS took 35 ms: the cap halved or thirded the frame rate of any
+    // game near it (The Binding of Isaac ran at 15-30 FPS; Max was fine).
+    if (!next) next = now;
     next += interval;
     if (next > now) mach_wait_until(next);
+    else if (now - next > interval) next = now;       // late by more than a frame: drop the debt
 }
 
 int winios_gl_swap(void *surf_handle, int w, int h)
@@ -459,6 +468,11 @@ int winios_gl_swap(void *surf_handle, int w, int h)
                 [enc endEncoding];
                 [cb presentDrawable:drawable];
                 [cb commit];
+                if (madeira_gl_count_present) madeira_gl_count_present((__bridge const void *)layer);
+            }
+            if (winios_gl_layer_note && (s->swaps == 0 || s->noted_w != s->w || s->noted_h != s->h)) {
+                s->noted_w = s->w; s->noted_h = s->h;
+                winios_gl_layer_note(s->hwnd, s->swaps ? "buffers resized" : "first swap");
             }
         }
     }

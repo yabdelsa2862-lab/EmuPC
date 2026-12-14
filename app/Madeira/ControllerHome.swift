@@ -3,6 +3,7 @@
 
 import GameController
 import SwiftUI
+import AVFoundation
 
 // Two front ends over the same library: the touch library (LibraryView, cards,
 // tabs, search) and a console-style home for playing with a controller
@@ -165,6 +166,14 @@ struct ControllerHome: View {
     @State private var section = Section.games
     @State private var focused: UUID?
     @State private var downloadFocus = 0
+    // EmuPC Store (P3): the banner is row 0; the shelves follow.
+    @State private var storeRow = 0
+    @State private var storeRowFocus: [Int: Int] = [:]
+    @State private var storeBanner = 0
+    @State private var storeLibraryTab = 0
+    @State private var storeThemeID: Int?
+    @ObservedObject private var friendsModel = SteamFriendsModel.shared
+    @ObservedObject private var freeGames = EpicFreeGames.shared
     @State private var settingsFocus = 0
     /// Settings: the focused category, and whether focus is in its options.
     @State private var settingsCategory = 0
@@ -176,6 +185,11 @@ struct ControllerHome: View {
     /// The game page (Y on a game): its entry and the focused row.
     @State private var page: LibraryEntry?
     @State private var pageFocus = 0
+    /// EmuPC: a game's mods, shown inside the cover flow's details panel (X on Home).
+    @State private var panelMods: LibraryEntry?
+    @State private var panelModsFocus = 0
+    /// So the mods panel redraws when a mod is turned on or off.
+    @ObservedObject private var modLibrary = ModLibrary.shared
     /// EmuPC: the game card that opens in place over the carousel (A), and its
     /// focused button (0 Play, 1 Settings). The cover flies from the shelf into it.
     @State private var card: LibraryEntry?
@@ -193,6 +207,16 @@ struct ControllerHome: View {
     @State private var steamFriendsPage = false
     @ObservedObject private var profile = ProfileSettings.shared
     @State private var guideFocus = 0
+    @ObservedObject private var gameTheme = GameTheme.shared
+    /// EmuPC cover flow: the details panel, shown after resting on a game (dwell).
+    @State private var flowDetails = false
+    @State private var dwellToken = UUID()
+    /// The game being started: the launch screen (cover left, progress right).
+    @State private var launchingGame: LibraryEntry?
+    @State private var launchProgress: Double = 0
+    /// The guide's tab (Profile, Friends, Music, System), LB/RB.
+    @State private var guideTab = 0
+    private static let legacyShelf = false
     @State private var pendingLibrary: UUID?
     /// The full-screen picture viewer: its pictures and the shown one.
     @State private var viewerURLs: [URL] = []
@@ -283,7 +307,7 @@ struct ControllerHome: View {
     }
 
     /// The Store: Steam games, then GOG games, that are not installed.
-    private enum StoreItem: Hashable { case steam(Int), gog(String), epic(String) }
+    fileprivate enum StoreItem: Hashable { case steam(Int), gog(String), epic(String) }
     private var focusedStore: StoreItem? {
         let items = filteredStore
         return items.isEmpty ? nil : items[min(downloadFocus, items.count - 1)]
@@ -343,7 +367,7 @@ struct ControllerHome: View {
                     topBar
                     switch section {
                     case .games: gamesSection(height: geo.size.height)
-                    case .download: downloadSection(height: geo.size.height)
+                    case .download: storeHome(height: geo.size.height)
                     case .settings: settingsSection
                     }
                     hints.padding(.vertical, 14)
@@ -353,11 +377,11 @@ struct ControllerHome: View {
                 if let entry = card {
                     gameCard(entry, size: geo.size).zIndex(3)
                 }
-                if let entry = page {
-                    gamePage(entry).transition(.opacity)
+                if let entry = page, !optionsInPanel {
+                    gamePage(entry).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(2)
                 }
                 if let item = downloadPage {
-                    downloadDetail(item).transition(.opacity)
+                    downloadDetail(item).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(2)
                 }
                 if modsOpen {
                     ControllerModsView(start: modsStart, select: modsSelect, side: side) {
@@ -397,13 +421,17 @@ struct ControllerHome: View {
         .onReceive(clock) { now = $0 }
         .onReceive(LibraryController.shared.commands) { handle($0) }
         .onAppear {
+            GameTheme.shared.controllerOwns = true
             reload()
             steam.refresh()
             LogStore.shared.log("[interface] controller home games=\(games.count)")
         }
         .onReceive(model.$entries) { _ in DispatchQueue.main.async { reload() } }
         .onReceive(steam.$games) { _ in DispatchQueue.main.async { reload() } }
-        .onChange(of: model.current) { _, current in if current != nil { page = nil } }
+        .onChange(of: model.current) { _, current in if current != nil { page = nil; panelMods = nil; GameTheme.shared.stop() } }
+        .onChange(of: section) { _, _ in restartDwell() }
+        .onChange(of: storeInSidebar) { _, _ in restartDwell() }
+        .onDisappear { GameTheme.shared.controllerOwns = false; GameTheme.shared.stop(from: "controller-gone") }
         .sheet(isPresented: $steamFriendsPage) { SteamFriendsView() }
         .sheet(isPresented: $controllerTest) { NavigationStack { ControllerTestView() } }
     }
@@ -416,7 +444,7 @@ struct ControllerHome: View {
                 || (section == .games && current == nil) || (section == .download && focusedStore == nil) {
                 ThemeBackdrop()
             } else if section == .games, let game = current {
-                LibraryArtwork(entry: game, backdrop: true, soft: true).scaleEffect(1.12).id(game.id).transition(.opacity)
+                LibraryArtwork(entry: game, backdrop: true).scaleEffect(1.12).blur(radius: 3).id(game.id).transition(.opacity)
             } else if section == .download, let item = focusedStore {
                 switch item {
                 case .steam(let id):
@@ -430,14 +458,25 @@ struct ControllerHome: View {
                         .blur(radius: 4).id(item).transition(.opacity)
                 }
             }
+            // EmuPC: the focused game's trailer, once it has started (GameTheme).
+            if gameTheme.showing, let player = gameTheme.player, gameTheme.requested == themeKey, section != .settings {
+                // Soft and dim: the trailer sets the mood, the covers stay on top.
+                TrailerLayer(player: player)
+                    .scaleEffect(1.15)
+                    .blur(radius: 8)
+                    .overlay(Color.black.opacity(0.22))
+                    .transition(.opacity)
+            }
             // Dimmed and vignetted, so the art sets the mood and the covers carry the screen.
-            Color.black.opacity(section == .games ? 0.38 : 0.2)
-            LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.85)],
+            // Light enough that the game's art (or trailer) is the room the covers sit in.
+            Color.black.opacity(0.12)
+            LinearGradient(colors: [.black.opacity(0.3), .clear, .black.opacity(0.7)],
                            startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [.clear, .black.opacity(0.7)], center: .center, startRadius: 160, endRadius: 900)
+            RadialGradient(colors: [.clear, .black.opacity(0.45)], center: .center, startRadius: 220, endRadius: 1000)
         }
         .animation(.easeInOut(duration: 0.35), value: current?.id)
         .animation(.easeInOut(duration: 0.35), value: downloadFocus)
+        .animation(.easeInOut(duration: 0.8), value: gameTheme.showing)
     }
 
     // The full bar in landscape; in portrait (or any narrow screen) a compact one
@@ -468,7 +507,7 @@ struct ControllerHome: View {
             .allowsHitTesting(!guide)
             .onTapGesture {
                 UISound.shared.play(.select)
-                guideFocus = 0
+                guideFocus = 0; guideTab = 0
                 withAnimation(Self.guideSpring) { guide = true }
             }
             if showTabs {
@@ -572,7 +611,7 @@ struct ControllerHome: View {
             default:
                 EmptyView()
             }
-            if page != nil || downloadPage != nil { ButtonHint(glyph: "b.circle.fill", label: "Back") }
+            if page != nil || downloadPage != nil || panelMods != nil { ButtonHint(glyph: "b.circle.fill", label: "Back") }
             ButtonHint(glyph: "line.3.horizontal.circle.fill", label: compact ? "Touch" : "Touch library")
                 .onTapGesture { openLibrary() }
         }
@@ -582,8 +621,12 @@ struct ControllerHome: View {
 
     @ViewBuilder private func gamesSection(height: CGFloat) -> some View {
         Spacer(minLength: 8)
-        shelf(ids: homeShelfIDs, focusedID: focusedHomeID, height: min(height * 0.46, 300),
-              wideID: games.first?.lastPlayed != nil ? games.first.map { AnyHashable($0.id) } : nil) { id in
+        coverFlow(ids: homeShelfIDs, focusedID: focusedHomeID, height: min(height * 0.46, 320),
+                  detailsView: current.map { game in
+                      if optionsInPanel, let entry = page { return AnyView(optionsPanel(entry)) }
+                      if let entry = panelMods, entry.id == game.id { return AnyView(modsPanel(entry)) }
+                      return AnyView(flowDetailsPanel(game))
+                  }) { id in
             if id == AnyHashable(Self.storeTileID) {
                 homeAppTile(title: "Store", subtitle: "Steam · GOG · Epic", symbol: "bag.fill",
                             colors: [theme.accent.color.opacity(0.65), Color(red: 0.08, green: 0.16, blue: 0.34)])
@@ -596,7 +639,7 @@ struct ControllerHome: View {
             } else if let phoneGame = phone.games.first(where: { AnyHashable($0.id) == id }) {
                 PhoneGameTile(game: phoneGame)
             } else if let game = games.first(where: { AnyHashable($0.id) == id }) {
-                if game.id == games.first?.id, game.lastPlayed != nil {
+                if Self.legacyShelf, game.id == games.first?.id, game.lastPlayed != nil {
                     // "Jump back in": the last game played, wide, with a SteamOS × visionOS glass badge.
                     LibraryArtwork(entry: game, backdrop: true)
                         .overlay(alignment: .topLeading) {
@@ -632,7 +675,8 @@ struct ControllerHome: View {
             guard let uuid = id.base as? UUID else { return }
             if uuid == focusedHomeID { openHomeSelection() } else { focused = uuid }
         }
-        // The focused tile's name and floating visionOS metadata pill, centred under it.
+        // The focused tile's name and metadata pill at the bottom of the stage, under the covers.
+        .overlay(alignment: .bottom) {
         VStack(spacing: 8) {
             if let game = current {
                 Text(game.title).font(.title2.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
@@ -720,6 +764,11 @@ struct ControllerHome: View {
         .frame(maxWidth: .infinity)
         .id(focusedHomeID).transition(.opacity)
         .animation(.easeInOut(duration: 0.2), value: focusedHomeID)
+        // The details panel says it all once it is out.
+        .opacity(flowDetails && current != nil ? 0 : 1)
+        .animation(.easeInOut(duration: 0.25), value: flowDetails)
+        .padding(.bottom, 4)
+        }
         .alert("Couldn't open the game", isPresented: Binding(get: { phone.failure != nil && section == .games }, set: { if !$0 { phone.failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(phone.failure ?? "") }
@@ -743,8 +792,334 @@ struct ControllerHome: View {
             UISound.shared.play(.launch)
             phone.open(phoneGame)
         } else if let game = current {
-            openCard(game)
+            startLaunch(game)
         }
+    }
+
+    /// EmuPC: A on a game starts it from Home: the other covers fly off, the cover moves
+    /// left and the name and progress come in on its right; the game starts underneath.
+    private func startLaunch(_ game: LibraryEntry) {
+        UISound.shared.play(.launch)
+        GameTheme.shared.stop()
+        launchProgress = 0
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) { flowDetails = false; launchingGame = game }
+        withAnimation(.easeOut(duration: 2.4).delay(0.4)) { launchProgress = 0.85 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            guard launchingGame?.id == game.id else { return }
+            play(game)
+            // Home stays under the session; the screen clears once the game has the display.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { withAnimation(.easeOut(duration: 0.3)) { launchingGame = nil } }
+        }
+    }
+
+    private func restartDwell(keepPanel: Bool = false) {
+        // Moving to the next game keeps the panel out and just changes what it shows.
+        if !(keepPanel && flowDetails) { flowDetails = false }
+        let token = UUID(); dwellToken = token
+        // The focused game's music (its trailer's sound) follows the focus; GameTheme waits a moment itself.
+        GameTheme.shared.focus(appID: themeAppID, title: section == .games && themeAppID == nil ? current?.title : nil, from: "controller")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            guard dwellToken == token, launchingGame == nil, !guide else { return }
+            guard (section == .games && current != nil) || (section == .download && !storeInSidebar && focusedStore != nil) else { return }
+            if !flowDetails { withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { flowDetails = true } }
+        }
+    }
+
+    private var themeKey: String? {
+        if section == .games, let game = current { return GameTheme.key(appID: game.steamAppID, title: game.title) }
+        return GameTheme.key(appID: themeAppID, title: nil)
+    }
+    /// The Steam app whose trailer plays: the focused game on Home or in Get games.
+    private var themeAppID: Int? {
+        switch section {
+        case .games: return current?.steamAppID
+        case .download: if let id = storeThemeID { return id }; if case .steam(let id)? = focusedStore { return id }; return nil
+        case .settings: return nil
+        }
+    }
+
+    /// Get games as a cover flow (landscape): Steam's portrait covers, the other stores' art cropped to fit.
+    private func storeFlow(height: CGFloat) -> some View {
+        let items = filteredStore
+        let i = min(downloadFocus, max(items.count - 1, 0))
+        return coverFlow(ids: items.map { AnyHashable($0) }, focusedID: items.isEmpty || storeInSidebar ? nil : AnyHashable(items[i]),
+                         height: min(height * 0.42, 280),
+                         detailsView: items.isEmpty || storeInSidebar ? nil : AnyView(storeDetailsPanel(items[i])), store: true) { id in
+            if let item = id.base as? StoreItem {
+                let info = storeTileInfo(item)
+                let url: URL? = { if case .steam(let appID) = item { return SteamCatalog.cover(appID) }; return info.image }()
+                Color.clear.overlay {
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: {
+                        ZStack { Color.white.opacity(0.08); Image(systemName: "gamecontroller.fill").font(.title).foregroundStyle(.white.opacity(0.3)) }
+                    }
+                }
+                .onAppear { requestInfo(item) }
+            }
+        } tapped: { id in
+            guard let item = id.base as? StoreItem, let index = items.firstIndex(of: item) else { return }
+            if index == downloadFocus && !storeInSidebar { downloadPageFocus = 0; downloadPage = item }
+            else { downloadFocus = index; storeInSidebar = false }
+        }
+    }
+
+    private func storeDetailsPanel(_ item: StoreItem) -> some View {
+        let info = storeTileInfo(item)
+        let v = verdict(item)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(info.title).font(.title2.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.7)
+            HStack(spacing: 8) {
+                Text(info.source).font(.caption2.weight(.heavy)).kerning(1)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(theme.accent.color.opacity(0.4), in: Capsule())
+                if let v {
+                    Label(v.title, systemImage: v.symbol).font(.caption.weight(.semibold)).foregroundStyle(v.color)
+                }
+            }
+            if let f = info.fraction {
+                ProgressView(value: f).tint(theme.accent.color)
+                Text("Downloading · \(Int(f * 100))%").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+            }
+            HStack(spacing: 16) {
+                ButtonHint(glyph: "a.circle.fill", label: "Details")
+                ButtonHint(glyph: "y.circle.fill", label: info.fraction == nil ? "Get" : "Pause")
+            }
+            .padding(.top, 2)
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(GlassPanel(cornerRadius: 28))
+    }
+
+    /// EmuPC: covers in a 3D row; the middle one is focused (the cover-flow prototype).
+    /// Resting on a game slides the whole row a quarter of the screen left and brings a
+    /// tall details panel in from the right edge, over the covers after it (restartDwell).
+    private func coverFlow<Art: View>(ids: [AnyHashable], focusedID: AnyHashable?, height: CGFloat,
+                                      detailsView: AnyView? = nil, store: Bool = false,
+                                      @ViewBuilder art: @escaping (AnyHashable) -> Art,
+                                      tapped: @escaping (AnyHashable) -> Void) -> some View {
+        let fi = ids.firstIndex { $0 == focusedID } ?? 0
+        let launching = !store && launchingGame != nil
+        return GeometryReader { geo in
+            let details = flowDetails && detailsView != nil && !launching
+            // Covers fill most of the space they are given (62% of the prototype's stage).
+            // The name and its pill take the bottom 84 points; the covers fill everything above
+            // (the focused one is drawn 6% larger, so it is sized to still clear the name).
+            // The name (title + pill, about 76 points) plus a clear gap below the focus ring.
+            let nameRoom: CGFloat = 100
+            // With the panel out the name is hidden: the covers grow into its room.
+            // The ring sits 5 points outside the cover, so 10 more come off the height.
+            let ch = store ? height : min((geo.size.height - (details ? 18 : nameRoom + 10)) / 1.06, geo.size.width * 0.42 * 1.5)
+            let cw = ch * 2 / 3
+            let shift = details ? geo.size.width * 0.24 : 0
+            let centerX = launching ? max(geo.size.width * 0.22, cw * 0.7) : geo.size.width / 2 - shift
+            // Covers a little above the middle, leaving the bottom for the name (prototype: 14%–76%).
+            // With the panel out the name is hidden, so the covers centre in the whole stage.
+            let centerY = store || details ? geo.size.height / 2 : (geo.size.height - nameRoom) / 2
+            let panelW = geo.size.width * 0.40
+            ZStack {
+                ForEach(Array(ids.enumerated()), id: \.element) { i, id in
+                    let o = i - fi
+                    let a = abs(o)
+                    if a <= 4 {
+                        let x = CGFloat(o) * cw * 0.62 + (o == 0 ? 0 : CGFloat(o.signum()) * cw * 0.35)
+                        let fly = launching && o != 0 ? CGFloat(o.signum()) * geo.size.width : 0
+                        art(id)
+                            .frame(width: cw, height: ch)
+                            // A solid card behind, so a game without cover art still reads over the trailer.
+                            .background(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom))
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+                            // The focus ring sits just outside the cover, as in the prototype.
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(theme.accent.color, lineWidth: 2.5).padding(-5)
+                                .opacity(o == 0 && !launching ? 1 : 0))
+                            .shadow(color: .black.opacity(0.45), radius: o == 0 ? 18 : 8, y: 10)
+                            .rotation3DEffect(.degrees(o == 0 ? 0 : Double(-o.signum()) * 45), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+                            .scaleEffect(o == 0 ? (launching ? 1.1 : 1.06) : 0.82)
+                            .opacity(launching && o != 0 ? 0 : (a > 3 ? 0 : 1 - Double(a) * 0.18))
+                            .zIndex(Double(10 - a))
+                            .position(x: centerX + x + fly, y: centerY)
+                            .onTapGesture { tapped(id) }
+                    }
+                }
+                if let detailsView, !launching {
+                    // Tall panel at the right edge; its contents fade up just after it lands.
+                    detailsView
+                        .frame(width: panelW, height: store ? min(ch * 1.22, geo.size.height) : geo.size.height - 6)
+                        .offset(x: details ? 0 : panelW * 1.15)
+                        .opacity(details ? 1 : 0)
+                        // The name is hidden while the panel is out, so the panel may use its room too.
+                        .position(x: geo.size.width * 0.97 - panelW / 2, y: store ? centerY : geo.size.height / 2)
+                        .zIndex(200)
+                        .allowsHitTesting(details)
+                }
+                if launching, let game = launchingGame {
+                    launchInfo(game)
+                        .frame(width: min(geo.size.width * 0.46, 460), alignment: .leading)
+                        .position(x: centerX + cw * 0.65 + min(geo.size.width * 0.46, 460) / 2 + 20, y: centerY)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(200)
+                }
+            }
+            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45), value: fi)
+            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.55), value: details)
+            .animation(.spring(response: 0.6, dampingFraction: 0.86), value: launching)
+        }
+        .frame(height: store ? height * 1.1 : nil)
+        .frame(maxHeight: store ? nil : .infinity)
+        .onAppear { restartDwell() }
+        .onChange(of: focusedID) { _, _ in restartDwell(keepPanel: true) }
+    }
+
+    private func flowDetailsPanel(_ game: LibraryEntry) -> some View {
+        let playtime = game.steamAppID.flatMap { store.playtime[$0]?.played }
+        let mods = ModLibrary.shared.mods(game)
+        let source = game.steamAppID != nil ? "Steam" : game.gogID != nil ? "GOG" : game.epicAppName != nil ? "Epic Games" : "PC"
+        let meta = [source, game.lastPlayed.map { "Played \($0.formatted(.relative(presentation: .named)))" }].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(game.title).font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
+            Text(meta).font(.subheadline).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                .padding(.top, 2).padding(.bottom, 10)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                flowFact(playtime ?? (game.lastPlayed.map { $0.formatted(.relative(presentation: .named)) } ?? "Not yet"), "Played", "clock.fill")
+                flowFact(mods.isEmpty ? "None" : "\(mods.filter(\.enabled).count) on", "Mods", "puzzlepiece.extension.fill")
+                if let bytes = game.folderBytes, bytes > 0 {
+                    flowFact(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), "Size", "internaldrive.fill")
+                }
+                flowFact(GameTheme.enabled ? (gameTheme.isMuted(gameTheme.appID) ? "Muted" : "On") : "Off", "Music", "music.note")
+            }
+            Spacer(minLength: 14)
+            HStack(spacing: 6) {
+                flowPill("a.circle.fill", "Play", filled: true)
+                flowPill("x.circle.fill", "Mods", filled: false)
+                flowPill("y.circle.fill", "Options", filled: false)
+            }
+        }
+        .foregroundStyle(.white)
+        // The contents rise in just after the panel slides in (the prototype's .15s delay).
+        .opacity(flowDetails ? 1 : 0)
+        .offset(y: flowDetails ? 0 : 6)
+        .animation(.easeOut(duration: 0.4).delay(flowDetails ? 0.15 : 0), value: flowDetails)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(GlassPanel(cornerRadius: 24))
+    }
+
+    /// Y on Home: the game's options inside the details panel instead of a full-screen page.
+    private var optionsInPanel: Bool {
+        section == .games && page != nil && page?.id == current?.id
+    }
+
+    private func optionsPanel(_ entry: LibraryEntry) -> some View {
+        let rows = pageRows(entry)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Options").font(.title3.weight(.bold))
+                Spacer()
+                ButtonHint(glyph: "b.circle.fill", label: "Back")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        ForEach(rows.indices, id: \.self) { i in
+                            optionRow(rows[i].title, value: rows[i].value, focused: i == pageFocus, prominent: i == 0)
+                                .id("panel-row-\(i)")
+                                .onTapGesture { pageFocus = i; UISound.shared.play(i == 0 ? .launch : .select); rows[i].action(i == 0 ? 0 : 1) }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .onChange(of: pageFocus) { _, i in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("panel-row-\(i)", anchor: .center) } }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(GlassPanel(cornerRadius: 24))
+        .transition(.opacity)
+    }
+
+    /// X on Home: the game's mods inside the details panel; A turns one on or off.
+    private func modsPanel(_ entry: LibraryEntry) -> some View {
+        let mods = ModLibrary.shared.mods(entry)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Mods").font(.title3.weight(.bold))
+                Spacer()
+                ButtonHint(glyph: "b.circle.fill", label: "Back")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        if mods.isEmpty {
+                            Text("No mods for this game yet.").font(.subheadline).foregroundStyle(.white.opacity(0.65))
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                        }
+                        ForEach(Array(mods.enumerated()), id: \.element.id) { i, mod in
+                            optionRow(mod.name, value: mod.enabled ? "On" : "Off", focused: i == panelModsFocus)
+                                .id("panel-mod-\(i)")
+                                .onTapGesture {
+                                    panelModsFocus = i
+                                    try? GameMods.setEnabled(!mod.enabled, mod, entry); ModLibrary.shared.refresh()
+                                    UISound.shared.play(.select)
+                                }
+                        }
+                        optionRow(mods.isEmpty ? "Find mods" : "Find more mods", value: nil, focused: panelModsFocus == mods.count)
+                            .id("panel-mod-\(mods.count)")
+                            .onTapGesture { panelMods = nil; modsSelect = entry.id; openMods(nil) }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .onChange(of: panelModsFocus) { _, i in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("panel-mod-\(i)", anchor: .center) } }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(GlassPanel(cornerRadius: 24))
+        .transition(.opacity)
+    }
+
+    private func flowPill(_ glyph: String, _ label: String, filled: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: glyph).foregroundStyle(filled ? .white : ButtonHint.tint(glyph))
+            Text(label).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background { if filled { Capsule().fill(theme.accent.color) } }
+        .overlay { if !filled { Capsule().stroke(.white.opacity(0.35), lineWidth: 0.8) } }
+    }
+
+    private func flowFact(_ value: String, _ label: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(label, systemImage: symbol).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
+            Text(value).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func launchInfo(_ game: LibraryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(game.title).font(.largeTitle.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.6)
+            Text(model.launching ? "Loading \(game.title)…" : "Starting…")
+                .font(.headline).foregroundStyle(.white.opacity(0.75))
+                .contentTransition(.opacity)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.18))
+                    Capsule().fill(theme.accent.color).frame(width: g.size.width * launchProgress)
+                        .shadow(color: theme.accent.color.opacity(0.6), radius: 6)
+                }
+            }
+            .frame(height: 6)
+            ButtonHint(glyph: "b.circle.fill", label: "Stop").padding(.top, 4)
+        }
+        .foregroundStyle(.white)
     }
 
     /// Xbox / PS5-style console app tile (Store, Settings) in visionOS Liquid Glass.
@@ -1177,7 +1552,7 @@ struct ControllerHome: View {
             let portrait = geo.size.width < geo.size.height
             let sidebar: CGFloat = min(190, geo.size.width * 0.24)
             let gridWidth = portrait ? geo.size.width : geo.size.width - sidebar - 16
-            let columns = max(2, min(4, Int(gridWidth / 210)))
+            let columns = portrait ? max(2, min(4, Int(gridWidth / 210))) : 1
             let _ = DispatchQueue.main.async { if storeColumns != columns { storeColumns = columns } }
             if portrait {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1195,8 +1570,9 @@ struct ControllerHome: View {
                         .padding(8)
                     }
                     .frame(width: sidebar)
-                    .homePanelGlass(cornerRadius: 22)
-                    storeGrid(columns: columns)
+                    .modifier(GlassPanel(cornerRadius: 24))
+                    storeFlow(height: geo.size.height)
+                        .frame(maxHeight: .infinity)
                 }
             }
         }
@@ -1605,6 +1981,12 @@ struct ControllerHome: View {
                     note: "When iOS closes a game for using too much memory, EmuPC makes that game lighter before the next play: smaller textures, then a lower resolution, then 30 FPS.") { _ in
                 autoFit.toggle()
             },
+            Setting(title: "Game music and trailers", value: GameTheme.enabled ? "On" : "Off",
+                    note: "The focused game's trailer plays behind Home and Get games, with its music. Only Steam games have one.") { _ in
+                GameTheme.enabled.toggle()
+                settingsRevision += 1
+                if !GameTheme.enabled { GameTheme.shared.stop() }
+            },
             Setting(title: "Instant replay", value: instantReplay ? "On" : "Off",
                     note: "Keeps the last 30 seconds of the game; save them to Photos from the in-game guide.") { _ in
                 instantReplay.toggle()
@@ -1770,7 +2152,7 @@ struct ControllerHome: View {
                    let url = pads.joinURL, let qr = RemotePadServer.qrImage(url.absoluteString) {
                     HStack(spacing: 14) {
                         Image(uiImage: qr).interpolation(.none).resizable().frame(width: 110, height: 110)
-                            .padding(6).background(.white, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(6).background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Scan with a phone's Camera to join").font(.headline)
                             ForEach(pads.players) { Text("Player \($0.slot + 1): \($0.name)").foregroundStyle(.secondary) }
@@ -1805,9 +2187,11 @@ struct ControllerHome: View {
         viewerURLs = urls
     }
 
-    private struct GuideItem { let title: String; let symbol: String; var music = false; let action: () -> Void }
+    private struct GuideItem { let title: String; let symbol: String; var music = false; var tab = 0; var value: String? = nil; let action: () -> Void }
+    private static let guideTabs = [("person.crop.circle.fill", "Profile"), ("person.2.fill", "Friends"), ("music.note", "Music"), ("gearshape.fill", "System")]
+    private var visibleGuideItems: [GuideItem] { guideItems.filter { $0.tab == guideTab } }
     private var guideItems: [GuideItem] {
-        [GuideItem(title: "Profile", symbol: "person.crop.circle.fill") { profilePage = true },
+        [GuideItem(title: "My profile", symbol: "person.text.rectangle.fill") { profilePage = true },
          GuideItem(title: "Home", symbol: "house.fill") { section = .games; page = nil; downloadPage = nil },
          GuideItem(title: "Store", symbol: "bag.fill") { section = .download; page = nil; downloadPage = nil },
          // EmuPC: Mods, for the game that's focused on Home (or every game).
@@ -1816,13 +2200,13 @@ struct ControllerHome: View {
              modsSelect = section == .games ? current?.id : nil
              openMods(nil)
          },
-         GuideItem(title: "Steam Friends & invites", symbol: "person.2.fill") { steamFriendsPage = true },
-         GuideItem(title: "Settings", symbol: "gearshape.fill") { section = .settings; page = nil; downloadPage = nil },
-         GuideItem(title: "Music", symbol: "music.note", music: true) { MusicNow.shared.toggle() },
          GuideItem(title: "Touch library", symbol: "hand.tap.fill") { openLibrary() },
-         GuideItem(title: pads.running ? "Wi-Fi controllers: on" : "Wi-Fi controllers: off", symbol: "iphone.radiowaves.left.and.right") { pads.setEnabled(!pads.running) },
-         GuideItem(title: "Restart EmuPC", symbol: "arrow.clockwise") { AppRelaunch.closeAndOffer("guide") },
-         GuideItem(title: "Close EmuPC", symbol: "power") { AppRelaunch.close() }]
+         GuideItem(title: "Steam Friends and invites", symbol: "person.2.fill", tab: 1) { steamFriendsPage = true },
+         GuideItem(title: "Wi-Fi controllers", symbol: "iphone.radiowaves.left.and.right", tab: 1, value: pads.running ? "On" : "Off") { pads.setEnabled(!pads.running) },
+         GuideItem(title: "Music", symbol: "music.note", music: true, tab: 2) { MusicNow.shared.toggle() },
+         GuideItem(title: "Settings", symbol: "gearshape.fill", tab: 3) { section = .settings; page = nil; downloadPage = nil },
+         GuideItem(title: "Restart EmuPC", symbol: "arrow.clockwise", tab: 3) { AppRelaunch.closeAndOffer("guide") },
+         GuideItem(title: "Close EmuPC", symbol: "power", tab: 3) { AppRelaunch.close() }]
     }
 
     private static let guideSpring = Animation.spring(response: 0.32, dampingFraction: 0.86)
@@ -1830,47 +2214,82 @@ struct ControllerHome: View {
     /// EmuPC 2.0: floating visionOS Liquid Glass guide panel, blooming cleanly
     /// out of the top-left Profile corner with a readable dark glass backing.
     private var guidePanel: some View {
-        ZStack(alignment: .leading) {
-            Color.black.opacity(0.52).ignoresSafeArea()
+        let items = visibleGuideItems
+        let totalMinutes = store.playtime.values.reduce(0) { $0 + $1.minutes }
+        return ZStack(alignment: .leading) {
+            Color.black.opacity(0.3).ignoresSafeArea()
                 .onTapGesture { UISound.shared.play(.back); withAnimation(Self.guideSpring) { guide = false } }
                 .transition(.opacity)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    ProfileAvatar(size: 40)
-                        .overlay(Circle().stroke(.white.opacity(0.32), lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ProfileSettings.shared.displayName).font(.headline).lineLimit(1)
-                        HStack(spacing: 10) {
-                            Text(now.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                            BatteryIndicator(compact: true)
-                        }
-                        .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.72))
+            VStack(alignment: .leading, spacing: 14) {
+                // Tabs: a glass lens slides between them (LB / RB).
+                HStack(spacing: 0) {
+                    ForEach(Self.guideTabs.indices, id: \.self) { t in
+                        Image(systemName: Self.guideTabs[t].0)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(t == guideTab ? .white : .white.opacity(0.55))
+                            .frame(maxWidth: .infinity).frame(height: 34)
+                            .background {
+                                if t == guideTab {
+                                    Capsule().fill(.white.opacity(0.22))
+                                        .overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 0.7))
+                                        .matchedGeometryEffect(id: "guideTabLens", in: cardSpace)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) { guideTab = t; guideFocus = 0 } }
+                            .accessibilityLabel(Self.guideTabs[t].1)
                     }
                 }
-                .padding(.bottom, 6)
-                // The rows scroll (and follow the focus) so the panel fits the
-                // landscape height instead of spilling past the top and bottom.
+                .padding(4)
+                .background(.white.opacity(0.08), in: Capsule())
+                .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 0.6))
+                // Profile: picture with the online ring, name, hours played.
+                HStack(spacing: 12) {
+                    ProfileAvatar(size: 50)
+                        .overlay(Circle().stroke(Color.green, lineWidth: 2.5).padding(-3))
+                        .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1).padding(-6))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ProfileSettings.shared.displayName).font(.title3.weight(.bold)).lineLimit(1)
+                        HStack(spacing: 8) {
+                            if totalMinutes > 0 { Text("\(totalMinutes / 60) h played") }
+                            Text("Online").foregroundStyle(.green)
+                        }
+                        .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(now.formatted(date: .omitted, time: .shortened)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        BatteryIndicator(compact: true).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .padding(.horizontal, 4)
+                Text(Self.guideTabs[guideTab].1.uppercased()).font(.caption2.weight(.heavy)).kerning(1).foregroundStyle(.white.opacity(0.5))
+                    .padding(.horizontal, 6).padding(.top, 2)
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 4) {
-                            ForEach(guideItems.indices, id: \.self) { i in
-                                let item = guideItems[i]
+                        VStack(spacing: 2) {
+                            ForEach(items.indices, id: \.self) { i in
+                                let item = items[i]
                                 let on = i == guideFocus
                                 Group {
                                     if item.music { MusicGuideRow(focused: on) }
-                                    else { Label(item.title, systemImage: item.symbol).font(.subheadline.weight(on ? .bold : .semibold)) }
+                                    else {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: item.symbol).font(.system(size: 15, weight: .semibold)).frame(width: 22)
+                                            Text(item.title).font(.subheadline.weight(on ? .bold : .medium)).lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            if let value = item.value { Text(value).font(.subheadline).foregroundStyle(.white.opacity(0.65)) }
+                                        }
+                                    }
                                 }
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .padding(.horizontal, 14).frame(minHeight: 42)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background {
                                     if on {
-                                        LiquidFocusLens(accent: theme.accent.color, cornerRadius: 14)
+                                        Capsule().fill(theme.accent.color.opacity(0.45))
+                                            .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 0.8))
                                             .matchedGeometryEffect(id: "homeGuideFocusLens", in: cardSpace)
-                                    } else {
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(Color.white.opacity(0.05))
-                                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.7))
                                     }
                                 }
                                 .contentShape(Rectangle())
@@ -1878,32 +2297,40 @@ struct ControllerHome: View {
                                 .id(i)
                             }
                         }
-                        .animation(.spring(response: 0.26, dampingFraction: 0.8), value: guideFocus)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.78), value: guideFocus)
                     }
                     .onChange(of: guideFocus) { _, i in
                         UISound.shared.play(.move)
                         withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) { proxy.scrollTo(i, anchor: .center) }
                     }
                 }
-                HStack(spacing: 18) {
+                .id(guideTab)
+                .transition(.opacity)
+                HStack(spacing: 16) {
                     ButtonHint(glyph: "a.circle.fill", label: "Select")
                     ButtonHint(glyph: "b.circle.fill", label: "Close")
+                    Text("LB  RB").font(.caption2.weight(.heavy)).foregroundStyle(.white.opacity(0.6))
                 }
-                .padding(.top, 4)
+                .opacity(0.85)
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: guideTab)
             .foregroundStyle(.white)
-            .padding(18)
-            .frame(width: 316)
+            .padding(16)
+            .frame(width: 340)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .homePanelGlass(cornerRadius: 28)
-            .padding(.leading, max(side, 14))
-            .padding(.vertical, 14)
+            .modifier(GlassPanel(cornerRadius: 34))
+            .padding(.leading, max(side - 4, 12))
+            .padding(.vertical, 12)
         }
-        .transition(.scale(scale: 0.86, anchor: .topLeading).combined(with: .opacity))
+        .transition(.scale(scale: 0.2, anchor: .topLeading).combined(with: .opacity))
     }
 
     private func handle(_ command: String) {
+        // The launch screen: B before the game takes over goes back.
+        if launchingGame != nil {
+            if command == "back" { UISound.shared.play(.back); withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { launchingGame = nil } }
+            return
+        }
         // The photo picker is up: the pad would act on the page behind it.
         if PhotoPick.showing { return }
         // The friends overlay reads the pad itself.
@@ -1918,7 +2345,7 @@ struct ControllerHome: View {
             pendingLibrary = nil
             UISound.shared.play(guide ? .back : .select)
             withAnimation(Self.guideSpring) { guide.toggle() }
-            guideFocus = 0
+            guideFocus = 0; guideTab = 0
             return
         }
         if profilePage {
@@ -1928,10 +2355,16 @@ struct ControllerHome: View {
             return
         }
         if guide {
-            let items = guideItems
+            let items = visibleGuideItems
             switch command {
             case "up": guideFocus = max(guideFocus - 1, 0)
             case "down": guideFocus = min(guideFocus + 1, items.count - 1)
+            case "tab", "tabBack":
+                UISound.shared.play(.move)
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                    guideTab = (guideTab + (command == "tab" ? 1 : Self.guideTabs.count - 1)) % Self.guideTabs.count
+                    guideFocus = 0
+                }
             case "left", "right": if items[guideFocus].music { MusicNow.shared.skip(command == "left" ? -1 : 1) }
             // Music plays or pauses and the guide stays open.
             case "accept" where items[guideFocus].music: UISound.shared.play(.select); items[guideFocus].action()
@@ -2002,6 +2435,28 @@ struct ControllerHome: View {
             }
             return
         }
+        if let entry = panelMods, section == .games {
+            let mods = ModLibrary.shared.mods(entry)
+            let count = mods.count + 1   // the last row opens the full Mods page
+            switch command {
+            case "up": panelModsFocus = max(panelModsFocus - 1, 0); UISound.shared.play(.move)
+            case "down": panelModsFocus = min(panelModsFocus + 1, count - 1); UISound.shared.play(.move)
+            case "accept", "left", "right":
+                if panelModsFocus < mods.count {
+                    let mod = mods[panelModsFocus]
+                    try? GameMods.setEnabled(!mod.enabled, mod, entry)
+                    ModLibrary.shared.refresh()
+                    UISound.shared.play(.select)
+                } else if command == "accept" {
+                    UISound.shared.play(.select); panelMods = nil; modsSelect = entry.id; openMods(nil)
+                }
+            case "back", "x":
+                UISound.shared.play(.back)
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) { panelMods = nil }
+            default: break
+            }
+            return
+        }
         if let entry = page {
             let rows = pageRows(entry)
             switch command {
@@ -2016,6 +2471,10 @@ struct ControllerHome: View {
             return
         }
         switch command {
+        case "tab" where section == .download && storeRowKinds.indices.contains(storeRow - 1) && storeRowKinds[storeRow - 1] == .library:
+            switchLibraryTab(1)
+        case "tabBack" where section == .download && storeRowKinds.indices.contains(storeRow - 1) && storeRowKinds[storeRow - 1] == .library:
+            switchLibraryTab(-1)
         case "tab" where showTabs: section = Section(rawValue: (section.rawValue + 1) % 3) ?? .games
         case "tabBack" where showTabs: section = Section(rawValue: (section.rawValue + 2) % 3) ?? .games
         // Menu alone opens the touch library, a moment later, so pressing View
@@ -2039,10 +2498,19 @@ struct ControllerHome: View {
                 }
                 focused = next
             case "accept": openHomeSelection()
-            case "add": if let game = current { UISound.shared.play(.select); pageFocus = 0; page = game }
+            case "add": if let game = current {
+                UISound.shared.play(.select); pageFocus = 0; panelMods = nil
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) { page = game; flowDetails = true }
+            }
+            case "x": if let game = current {
+                UISound.shared.play(.select); panelModsFocus = 0
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) { panelMods = game; flowDetails = true }
+            }
             default: break
             }
         case .download:
+            handleStore(command)
+        case .settings where false:
             let list = filteredStore
             let cols = max(storeColumns, 1)
             let i = min(downloadFocus, max(list.count - 1, 0))
@@ -2057,7 +2525,7 @@ struct ControllerHome: View {
                 }
             } else {
                 switch command {
-                case "left": if i % cols == 0 { storeInSidebar = true } else { downloadFocus = i - 1 }; UISound.shared.play(.move)
+                case "left": if i == 0 || (cols > 1 && i % cols == 0) { storeInSidebar = true } else { downloadFocus = i - 1 }; UISound.shared.play(.move)
                 case "right": downloadFocus = min(i + 1, max(list.count - 1, 0)); UISound.shared.play(.move)
                 case "up": if i - cols >= 0 { downloadFocus = i - cols; UISound.shared.play(.move) }
                 case "down": if i + cols < list.count { downloadFocus = i + cols; UISound.shared.play(.move) } else if i / cols < (list.count - 1) / cols { downloadFocus = list.count - 1; UISound.shared.play(.move) }
@@ -2110,82 +2578,94 @@ struct DetailPanel<Art: View, Backdrop: View, Content: View>: View {
     var body: some View {
         GeometryReader { geo in
             let portrait = geo.size.width < geo.size.height
-            VStack(spacing: 0) {
-                Group {
+            let margins = IslandMargins.current(tight: false)
+            // EmuPC: a card over Home, not a page of its own (PS5's game hub, the Xbox
+            // "Manage game" panel): Home stays in view behind it, blurred and dimmed,
+            // and B or a tap outside goes back. Portrait: a sheet from the bottom.
+            let cardH = portrait ? min(geo.size.height * 0.78, 760) : min(geo.size.height - 24, 640)
+            let cardW = portrait ? geo.size.width - 20
+                : min(geo.size.width - margins.leading - margins.trailing - 16, max(cardH * 2.05, 620))
+            let shape = RoundedRectangle(cornerRadius: portrait ? 36 : 34, style: .continuous)
+            ZStack(alignment: portrait ? .bottom : .center) {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(0.42))
+                    .ignoresSafeArea()
+                    .onTapGesture { close() }
+                VStack(spacing: 0) {
                     if portrait {
-                        // Portrait: the cover on top, the options below it.
-                        VStack(alignment: .leading, spacing: 18) {
-                            art
-                                .frame(width: geo.size.height * 0.16, height: geo.size.height * 0.24)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
-                                .frame(maxWidth: .infinity)
-                            ScrollViewReader { reader in
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    VStack(alignment: .leading, spacing: 10) { content }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .scrollBounceBehavior(.basedOnSize)
-                                .onChange(of: scrollTo) { _, id in withAnimation { reader.scrollTo(id ?? "top", anchor: .center) } }
+                        Capsule().fill(.white.opacity(0.35)).frame(width: 40, height: 5).padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack(alignment: .bottom, spacing: 14) {
+                                art
+                                    .frame(width: cardH * 0.17, height: cardH * 0.255)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .shadow(color: .black.opacity(0.6), radius: 14, y: 6)
+                                Spacer(minLength: 0)
                             }
+                            scroller(padding: 0)
                         }
-                        .padding(.top, 12)
+                        .padding(.horizontal, 20).padding(.top, 12)
                     } else {
-                        HStack(alignment: .center, spacing: 26) {
+                        let artH = cardH - 96
+                        HStack(alignment: .center, spacing: 22) {
                             art
-                                .frame(width: geo.size.height * 0.4, height: geo.size.height * 0.6)
+                                .frame(width: artH * 2 / 3, height: artH)
                                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 1.2))
-                                .shadow(color: .black.opacity(0.55), radius: 22, y: 10)
-                            // Scrolls cleanly with controller focus and touch, framed in a floating glass panel.
-                            ScrollViewReader { reader in
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    VStack(alignment: .leading, spacing: 9) {
-                                        Color.clear.frame(height: 0).id("top")
-                                        content
-                                    }
-                                    .padding(16)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .scrollBounceBehavior(.basedOnSize)
-                                .onChange(of: scrollTo) { _, id in
-                                    withAnimation(.easeOut(duration: 0.18)) {
-                                        reader.scrollTo(id ?? "top", anchor: id == nil ? .top : .center)
-                                    }
-                                }
-                            }
-                            .frame(maxHeight: geo.size.height - 92)
-                            .homePanelGlass(cornerRadius: 24)
+                                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
+                            scroller(padding: 14)
+                                .frame(maxHeight: artH)
+                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.1), lineWidth: 0.7))
                         }
+                        .padding(.horizontal, 22).padding(.top, 22)
                     }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 22) {
+                        ForEach(hints.indices, id: \.self) { ButtonHint(glyph: hints[$0].0, label: hints[$0].1) }
+                    }
+                    .opacity(0.85)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, portrait ? max(geo.safeAreaInsets.bottom - 8, 0) : 0)
                 }
-                .frame(maxHeight: .infinity)
-                HStack(spacing: 22) {
-                    ForEach(hints.indices, id: \.self) { ButtonHint(glyph: hints[$0].0, label: hints[$0].1) }
-                }
-                .padding(.horizontal, 18).padding(.vertical, 9)
-                .homeGlass()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-            }
-            // Clear of the Dynamic Island completely on its side so the cover art never touches it.
-            .padding(.leading, IslandMargins.current(tight: false).leading)
-            .padding(.trailing, IslandMargins.current(tight: false).trailing)
-            .frame(width: geo.size.width, height: geo.size.height)
-            .foregroundStyle(.white)
-            .background {
-                GeometryReader { full in
+                .frame(width: cardW, height: cardH)
+                .background {
                     ZStack {
                         Color.black
-                        backdrop.frame(width: full.size.width, height: full.size.height).clipped().blur(radius: 24).opacity(0.55)
-                        LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.55)], startPoint: .leading, endPoint: .trailing)
+                        backdrop.frame(width: cardW, height: cardH).clipped().blur(radius: 30).opacity(0.6)
+                        LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
                     }
-                    .onTapGesture { close() }
+                    .clipShape(shape)
                 }
-                .ignoresSafeArea()
+                .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .shadow(color: .black.opacity(0.55), radius: 40, y: 18)
+                .padding(.bottom, portrait ? 10 : 0)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: portrait ? .bottom : .center)
             }
+            .foregroundStyle(.white)
         }
         .ignoresSafeArea(.container, edges: .horizontal)
+    }
+
+    /// The options, scrolled to the controller's focus.
+    private func scroller(padding: CGFloat) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 9) {
+                    Color.clear.frame(height: 0).id("top")
+                    content
+                }
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: scrollTo) { _, id in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    reader.scrollTo(id ?? "top", anchor: id == nil ? .top : .center)
+                }
+            }
+        }
     }
 }
 
@@ -2355,5 +2835,851 @@ private struct BumperKey: View {
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.white.opacity(0.28), lineWidth: 1))
+    }
+}
+
+/// EmuPC: iOS 26 Liquid Glass for the controller panels (the guide, the cover flow's
+/// details): the system glass, dark-tinted so white text reads over any game art.
+struct GlassPanel: ViewModifier {
+    var cornerRadius: CGFloat = 30
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            content
+                .background(Color.black.opacity(0.28), in: shape)
+                .glassEffect(.regular, in: shape)
+        } else {
+            content.homePanelGlass(cornerRadius: cornerRadius)
+        }
+    }
+}
+
+// MARK: - Game music and trailers
+
+/// EmuPC: the focused game's trailer (and so its music) behind the controller Home and
+/// Get games. Steam's store lists each game's trailers (appdetails, movies) as HLS streams
+/// from its servers, the same ones the Steam app plays. It starts after the focus has
+/// rested a moment, fades in quietly, and fades out on the next move. Silent mode mutes it
+/// (ambient audio), and Settings › General turns it off.
+@MainActor
+final class GameTheme: ObservableObject {
+    static let shared = GameTheme()
+    static let key = "emupcGameTheme"
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    @Published private(set) var player: AVPlayer?
+    @Published private(set) var appID: Int?
+    @Published private(set) var showing = false
+    /// Games whose music is off: their trailer still plays, silent.
+    @Published private(set) var muted: Set<Int> = Set(UserDefaults.standard.array(forKey: "emupcGameThemeMuted") as? [Int] ?? [])
+    static let volume: Float = 0.85
+    /// Controller Home is up: the touch library underneath does not start or stop the music.
+    var controllerOwns = false
+    /// The touch banner scrolled partly away: the music gets quieter with it (as in Plex).
+    private var duck: Float = 1
+    func setDuck(_ value: Float) {
+        let v = max(0, min(1, value))
+        guard abs(v - duck) > 0.01 else { return }
+        duck = v
+        if let player, let id = appID, fade == nil || fade?.isValid == false { player.volume = targetVolume(id) }
+    }
+
+    init() {
+        // Nothing plays behind the app's back: going to the background stops the trailer.
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { GameTheme.shared.stop() }
+        }
+    }
+
+    /// Store trailers mostly open on an ESRB/PEGI card: a trailer longer than 40 s starts 5 s in.
+    nonisolated static func skip(_ item: AVPlayerItem) -> CMTime {
+        let d = item.duration.seconds
+        return d.isFinite && d > 40 ? CMTime(seconds: 5, preferredTimescale: 600) : .zero
+    }
+
+    func isMuted(_ id: Int?) -> Bool { id.map { muted.contains($0) } ?? false }
+
+    /// Turns one game's music on or off; the playing trailer follows at once.
+    func toggleMute(_ id: Int) {
+        if muted.contains(id) { muted.remove(id) } else { muted.insert(id) }
+        UserDefaults.standard.set(Array(muted), forKey: "emupcGameThemeMuted")
+        if let player, appID == id { ramp(player, to: targetVolume(id), over: 0.5) }
+    }
+
+    /// Silent when the game is muted or another app is playing audio (its music keeps going).
+    private func targetVolume(_ id: Int) -> Float {
+        if muted.contains(id) || AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint { return 0 }
+        return Self.volume * (controllerOwns ? 1 : duck)
+    }
+
+    private var trailers: [Int: URL] = [:]
+    private var missing = Set<Int>()
+    private var token = UUID()
+    private var loop: NSObjectProtocol?
+    private var ready: NSKeyValueObservation?
+    private var fade: Timer?
+
+    /// What is asked for: a Steam app ("s2320") or, for a GOG/Epic/other game, its name.
+    @Published private(set) var requested: String?
+    static func key(appID: Int?, title: String?) -> String? { appID.map { "s\($0)" } ?? title }
+    private var byTitle: [String: Int] = [:]
+
+    /// Plays the game's Steam trailer and music after a short rest. A game from
+    /// another store borrows its Steam store trailer, found by its name.
+    func focus(appID id: Int?, title: String? = nil, from: String = "") {
+        if from.hasPrefix("hero"), controllerOwns { return }
+        if !from.hasPrefix("hero") { duck = 1 }
+        let wanted = Self.key(appID: id, title: title)
+        LogStore.shared.log("[game-theme] focus \(wanted ?? "-") from=\(from) enabled=\(Self.enabled)")
+        guard wanted != requested || player == nil else { return }
+        token = UUID()
+        let t = token
+        fadeOut()
+        requested = wanted
+        guard Self.enabled, id != nil || title != nil else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1100))
+            guard t == self.token else { return }
+            var appID = id
+            if appID == nil, let title { appID = await self.steamID(title) }
+            guard t == self.token, let appID, !self.missing.contains(appID),
+                  let url = await self.trailer(appID), t == self.token else { return }
+            self.start(url, appID: appID)
+        }
+    }
+
+    /// Steam's store search for a game's name; "(Original)", "GOTY" and the like are dropped.
+    private func steamID(_ title: String) async -> Int? {
+        if let known = byTitle[title] { return known }
+        var name = title.replacingOccurrences(of: "\\s*[\\(\\[].*?[\\)\\]]", with: "", options: .regularExpression)
+        for junk in ["™", "®", " GOTY", " Game of the Year Edition", " - Enhanced Edition"] { name = name.replacingOccurrences(of: junk, with: "") }
+        var c = URLComponents(string: "https://store.steampowered.com/api/storesearch/")!
+        c.queryItems = [.init(name: "term", value: name.trimmingCharacters(in: .whitespaces)), .init(name: "cc", value: "us"), .init(name: "l", value: "en")]
+        guard let url = c.url, let (data, _) = try? await URLSession.shared.data(from: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = root["items"] as? [[String: Any]], let first = items.first,
+              let id = first["id"] as? Int else {
+            LogStore.shared.log("[game-theme] no steam match for name"); return nil
+        }
+        byTitle[title] = id
+        return id
+    }
+
+    func stop(from: String = "") {
+        if from.hasPrefix("hero"), controllerOwns { return }
+        if player != nil { LogStore.shared.log("[game-theme] stop from=\(from)") }
+        requested = nil
+        token = UUID()
+        fadeOut()
+    }
+
+    private func trailer(_ id: Int) async -> URL? {
+        if let known = trailers[id] { return known }
+        guard let url = URL(string: "https://store.steampowered.com/api/appdetails?appids=\(id)&filters=movies"),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let app = root["\(id)"] as? [String: Any], let info = app["data"] as? [String: Any],
+              let movies = info["movies"] as? [[String: Any]] else { missing.insert(id); LogStore.shared.log("[game-theme] no trailer app=\(id)"); return nil }
+        let picked = movies.first { $0["highlight"] as? Bool == true } ?? movies.first
+        let stream = (picked?["hls_h264"] as? String).flatMap(URL.init(string:))
+            ?? ((picked?["mp4"] as? [String: Any])?["max"] as? String).flatMap(URL.init(string:))
+        guard let stream else { missing.insert(id); return nil }
+        trailers[id] = stream
+        return stream
+    }
+
+    private func start(_ url: URL, appID id: Int) {
+        // Playback so the music is heard with the ring switch on silent, as in console
+        // dashboards; mixing, so the player's own music is never stopped.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let item = AVPlayerItem(url: url)
+        item.preferredForwardBufferDuration = 4
+        let next = AVPlayer(playerItem: item)
+        next.volume = 0
+        next.preventsDisplaySleepDuringVideoPlayback = false
+        loop = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak next] _ in
+            next?.seek(to: GameTheme.skip(item)); next?.play()
+        }
+        ready = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .readyToPlay else { return }
+            // Past the rating card most store trailers open with.
+            let skip = GameTheme.skip(item)
+            if skip.seconds > 0, item.currentTime().seconds < skip.seconds { item.seek(to: skip, completionHandler: nil) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.player === next else { return }
+                    self.showing = true
+                    self.ramp(next, to: self.targetVolume(id), over: 1.6)
+                }
+            }
+        }
+        player = next
+        appID = id
+        next.play()
+        LogStore.shared.log("[game-theme] trailer app=\(id)")
+    }
+
+    private func fadeOut() {
+        let old = player
+        player = nil
+        showing = false
+        appID = nil
+        ready = nil
+        if let loop { NotificationCenter.default.removeObserver(loop); self.loop = nil }
+        guard let old else { return }
+        ramp(old, to: 0, over: 0.45) {
+            old.pause()
+            old.replaceCurrentItem(with: nil)
+            if self.player == nil { MusicNow.applyMix() }
+        }
+    }
+
+    private func ramp(_ p: AVPlayer, to target: Float, over seconds: Double, done: (() -> Void)? = nil) {
+        if p === player { fade?.invalidate() }
+        let start = p.volume
+        let steps = max(Int(seconds * 30), 1)
+        var n = 0
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { timer in
+            n += 1
+            p.volume = start + (target - start) * Float(min(Double(n) / Double(steps), 1))
+            if n >= steps { timer.invalidate(); MainActor.assumeIsolated { done?() } }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        if p === player { fade = timer }
+    }
+}
+
+/// The trailer's picture, filling its space.
+struct TrailerLayer: UIViewRepresentable {
+    let player: AVPlayer
+    var fit = false
+    final class View: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> View {
+        let v = View()
+        v.playerLayer.videoGravity = fit ? .resizeAspect : .resizeAspectFill
+        v.playerLayer.player = player
+        v.isUserInteractionEnabled = false
+        return v
+    }
+    func updateUIView(_ v: View, context: Context) {
+        if v.playerLayer.player !== player { v.playerLayer.player = player }
+    }
+}
+
+// MARK: - EmuPC Store (P3)
+//
+// A banner that turns between the game most of your friends are playing and a pick
+// for you, then shelves: Friends are playing, Downloading, In your library (LB/RB:
+// Steam, GOG, Epic) and Free this week. Moving down folds the banner into a slim
+// header and the page scrolls; friends' faces sit on the covers.
+
+private extension ControllerHome {
+    enum StoreRowKind: Equatable { case friends, downloading, library, free }
+
+    /// One friend-played game: its Steam app, the friends in it now.
+    struct FriendGame: Hashable {
+        let appID: Int
+        let name: String
+        let friends: [SteamFriend]
+        static func == (a: FriendGame, b: FriendGame) -> Bool { a.appID == b.appID && a.friends.map(\.id) == b.friends.map(\.id) }
+        func hash(into h: inout Hasher) { h.combine(appID) }
+    }
+
+    var friendGames: [FriendGame] {
+        let playing = friendsModel.friends.values.filter { $0.inGame && $0.appID != 0 }
+        return Dictionary(grouping: playing, by: \.appID).map { id, list in
+            FriendGame(appID: id, name: list.first { !$0.gameName.isEmpty }?.gameName ?? store.game(id)?.name ?? "Steam game",
+                       friends: list.sorted { $0.name < $1.name })
+        }
+        .sorted { $0.friends.count != $1.friends.count ? $0.friends.count > $1.friends.count : $0.name < $1.name }
+    }
+
+    var storeAll: [StoreItem] { filteredStore }
+    var storeDownloading: [StoreItem] { storeAll.filter(isDownloading) }
+    var storeLibrary: [StoreItem] {
+        storeAll.filter { item in
+            guard !isDownloading(item) else { return false }
+            switch (item, storeLibraryTab) {
+            case (.steam, 0), (.gog, 1), (.epic, 2): return true
+            default: return false
+            }
+        }
+    }
+
+    var storeRowKinds: [StoreRowKind] {
+        var rows: [StoreRowKind] = []
+        if !friendGames.isEmpty { rows.append(.friends) }
+        if !storeDownloading.isEmpty { rows.append(.downloading) }
+        rows.append(.library)
+        if !freeGames.items.isEmpty { rows.append(.free) }
+        return rows
+    }
+
+    func storeRowCount(_ kind: StoreRowKind) -> Int {
+        switch kind {
+        case .friends: return friendGames.count
+        case .downloading: return storeDownloading.count
+        case .library: return storeLibrary.count
+        case .free: return freeGames.items.count
+        }
+    }
+
+    /// Banner pages: the friends' game (when anyone is playing), then a pick for you.
+    enum BannerPage: Hashable { case friends(FriendGame), pick(StoreItem) }
+    var bannerPages: [BannerPage] {
+        var pages: [BannerPage] = []
+        if let top = friendGames.first { pages.append(.friends(top)) }
+        let pick = storeAll.first { !isDownloading($0) && [.tested, .likely].contains(verdict($0)) } ?? storeAll.first { !isDownloading($0) }
+        if let pick { pages.append(.pick(pick)) }
+        return pages
+    }
+    var currentBanner: BannerPage? {
+        let pages = bannerPages
+        return pages.isEmpty ? nil : pages[storeBanner % pages.count]
+    }
+
+    func friendColor(_ id: UInt64) -> Color {
+        let palette: [Color] = [Color(red: 0.11, green: 0.62, blue: 0.46), Color(red: 0.83, green: 0.33, blue: 0.49),
+                                Color(red: 0.22, green: 0.54, blue: 0.87), Color(red: 0.94, green: 0.62, blue: 0.15),
+                                Color(red: 0.5, green: 0.47, blue: 0.87), Color(red: 0.85, green: 0.35, blue: 0.19)]
+        return palette[Int(id % UInt64(palette.count))]
+    }
+
+    func friendFace(_ f: SteamFriend, size: CGFloat, border: Color = .black) -> some View {
+        Text(String(f.name.prefix(1)).uppercased())
+            .font(.system(size: size * 0.45, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(friendColor(f.id), in: Circle())
+            .overlay(Circle().stroke(border.opacity(0.9), lineWidth: 2))
+    }
+
+    // MARK: Layout
+
+    @ViewBuilder func storeHome(height: CGFloat) -> some View {
+        let kinds = storeRowKinds
+        GeometryReader { geo in
+            let slim = storeRow > 0
+            let bannerH = slim ? 64 : min(geo.size.height * 0.6, 260)
+            let coverH = min(max(geo.size.height * 0.36, 96), 150)
+            ScrollViewReader { reader in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        storeBannerView(height: bannerH, slim: slim)
+                            .id("store-top")
+                        ForEach(Array(kinds.enumerated()), id: \.offset) { index, kind in
+                            storeShelf(kind, row: index + 1, coverH: coverH).id("store-row-\(index + 1)")
+                        }
+                        Color.clear.frame(height: max(geo.size.height - bannerH - coverH - 60, 0))
+                    }
+                    .padding(.top, 8)
+                }
+                .scrollDisabled(true)
+                .onChange(of: storeRow) { _, row in
+                    withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.5)) {
+                        reader.scrollTo(row <= 1 ? "store-top" : "store-row-\(row)", anchor: .top)
+                    }
+                }
+            }
+        }
+        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.5), value: storeRow > 0)
+        .onAppear {
+            storeFilter = .all
+            freeGames.load()
+            friendsModel.startMonitoring()
+            storeRow = min(storeRow, kinds.count)
+            syncStoreFocus()
+        }
+        .onReceive(Timer.publish(every: 8, on: .main, in: .common).autoconnect()) { _ in
+            // The banner turns on its own while it is in view and no page is open.
+            guard section == .download, storeRow == 0, downloadPage == nil, bannerPages.count > 1 else { return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { storeBanner += 1 }
+            syncStoreFocus()
+        }
+    }
+
+    func storeBannerView(height: CGFloat, slim: Bool) -> some View {
+        let page = currentBanner
+        let appID: Int? = {
+            switch page {
+            case .friends(let g)?: return g.appID
+            case .pick(.steam(let id))?: return id
+            default: return nil
+            }
+        }()
+        let title: String = {
+            switch page {
+            case .friends(let g)?: return g.name
+            case .pick(let item)?: return storeTileInfo(item).title
+            case nil: return "Nothing to show yet"
+            }
+        }()
+        let eyebrow: String = {
+            switch page {
+            case .friends?: return "POPULAR WITH YOUR FRIENDS"
+            case .pick?: return "PICKED FOR YOU"
+            case nil: return "STORE"
+            }
+        }()
+        let focused = storeRow == 0
+        return ZStack(alignment: .leading) {
+            // The game's wide art, and its trailer over it once playing (GameTheme).
+            Color.clear
+                .overlay {
+                    if let appID {
+                        AsyncImage(url: SteamCatalog.hero(appID)) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.05) }
+                    } else if case .pick(let item)? = page, let url = storeTileInfo(item).image {
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.05) }
+                    }
+                }
+                .overlay {
+                    if let player = gameTheme.player, gameTheme.showing, appID != nil, gameTheme.appID == appID {
+                        TrailerLayer(player: player).transition(.opacity)
+                    }
+                }
+                .overlay(LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing))
+                .overlay(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom))
+                .clipped()
+                .opacity(slim ? 0.55 : 1)
+            HStack(alignment: slim ? .center : .center, spacing: slim ? 12 : 20) {
+                storeBannerCover(page, appID: appID)
+                    .frame(width: (slim ? 40 : height * 0.68) * 2 / 3 * 1.0, height: slim ? 40 / 2 * 3 * 0.8 : height * 0.68)
+                    .clipShape(RoundedRectangle(cornerRadius: slim ? 6 : 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: slim ? 9 : 16, style: .continuous)
+                        .stroke(theme.accent.color, lineWidth: 2.5).padding(-4).opacity(focused ? 1 : 0))
+                    .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                    .rotation3DEffect(.degrees(0), axis: (x: 0, y: 1, z: 0))
+                    .id("banner-cover-\(storeBanner)")
+                    .transition(.asymmetric(insertion: .modifier(active: FlipIn(angle: -90), identity: FlipIn(angle: 0)),
+                                            removal: .opacity))
+                VStack(alignment: .leading, spacing: slim ? 2 : 6) {
+                    Text(eyebrow).font(.caption.weight(.heavy)).tracking(0.8).foregroundStyle(.white.opacity(0.7))
+                    Text(title).font(slim ? .headline.weight(.bold) : .title.weight(.heavy)).lineLimit(slim ? 1 : 2).minimumScaleFactor(0.7)
+                    if !slim {
+                        if case .friends(let g)? = page {
+                            HStack(spacing: 10) {
+                                HStack(spacing: -8) {
+                                    ForEach(Array(g.friends.prefix(5).enumerated()), id: \.element.id) { i, f in
+                                        friendFace(f, size: 30)
+                                            .transition(.scale(scale: 0.1).combined(with: .opacity).animation(.spring(response: 0.35, dampingFraction: 0.55).delay(0.25 + Double(i) * 0.09)))
+                                    }
+                                }
+                                Text(friendSentence(g.friends)).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                            }
+                        } else if case .pick(let item)? = page {
+                            HStack(spacing: 8) {
+                                Text(storeTileInfo(item).source).font(.caption2.weight(.heavy)).kerning(1)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(theme.accent.color.opacity(0.45), in: Capsule())
+                                if let v = verdict(item) { Label(v.title, systemImage: v.symbol).font(.caption.weight(.semibold)).foregroundStyle(v.color) }
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            storePill("a.circle.fill", bannerActionTitle(page), filled: true)
+                            if case .friends(let g)? = page, let f = g.friends.first(where: { $0.connect != nil }) {
+                                storePill("x.circle.fill", "Join \(f.name)", filled: false)
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                }
+                .foregroundStyle(.white)
+                .id("banner-text-\(storeBanner)")
+                .transition(.opacity.combined(with: .offset(y: 8)))
+                Spacer(minLength: 0)
+                if !slim, bannerPages.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(0..<bannerPages.count, id: \.self) { i in
+                            Capsule().fill(.white.opacity(i == storeBanner % bannerPages.count ? 1 : 0.4))
+                                .frame(width: i == storeBanner % bannerPages.count ? 16 : 6, height: 6)
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 14)
+                }
+            }
+            .padding(.horizontal, slim ? 14 : 22)
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: slim ? 18 : 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: slim ? 18 : 26, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 0.8))
+        .padding(.horizontal, side)
+        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: storeBanner)
+        .animation(.easeInOut(duration: 0.8), value: gameTheme.showing)
+        .onTapGesture { if storeRow == 0 { bannerAccept() } else { storeRow = 0; syncStoreFocus() } }
+    }
+
+    @ViewBuilder func storeBannerCover(_ page: BannerPage?, appID: Int?) -> some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)
+            if let appID {
+                AsyncImage(url: SteamCatalog.cover(appID)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+            } else if case .pick(let item)? = page {
+                AsyncImage(url: storeTileInfo(item).image) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+            }
+        }
+    }
+
+    func friendSentence(_ friends: [SteamFriend]) -> String {
+        let names = friends.map { $0.name.isEmpty ? "A friend" : $0.name }
+        switch names.count {
+        case 0: return ""
+        case 1: return "\(names[0]) is playing now"
+        case 2: return "\(names[0]) and \(names[1]) are playing now"
+        default: return "\(names[0]), \(names[1]) and \(names.count - 2) more are playing now"
+        }
+    }
+
+    func bannerActionTitle(_ page: BannerPage?) -> String {
+        switch page {
+        case .friends(let g)?:
+            if games.contains(where: { $0.steamAppID == g.appID }) { return "Play" }
+            return storeAll.contains(.steam(g.appID)) ? "Get" : "Details"
+        case .pick?: return "Get"
+        case nil: return "Get"
+        }
+    }
+
+    func storePill(_ glyph: String, _ label: String, filled: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: glyph).foregroundStyle(filled ? .white : ButtonHint.tint(glyph))
+            Text(label).lineLimit(1)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background { if filled { Capsule().fill(theme.accent.color) } else { Capsule().fill(.black.opacity(0.25)) } }
+        .overlay { if !filled { Capsule().stroke(.white.opacity(0.35), lineWidth: 0.8) } }
+    }
+
+    func storeShelf(_ kind: StoreRowKind, row: Int, coverH: CGFloat) -> some View {
+        let focusedRow = storeRow == row
+        let focus = storeRowFocus[row] ?? 0
+        let coverW = coverH * 2 / 3
+        let title: String = {
+            switch kind {
+            case .friends: return "Friends are playing"
+            case .downloading: return "Downloading"
+            case .library: return "In your library · not installed"
+            case .free: return "Free this week on Epic"
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(title).font(.headline.weight(.bold)).foregroundStyle(.white.opacity(focusedRow ? 1 : 0.75))
+                if kind == .library {
+                    HStack(spacing: 2) {
+                        if focusedRow { BumperText("LB") }
+                        ForEach(Array(["Steam", "GOG", "Epic"].enumerated()), id: \.offset) { i, name in
+                            Text(name).font(.caption.weight(.semibold))
+                                .foregroundStyle(i == storeLibraryTab ? theme.accent.onAccent : .white.opacity(0.75))
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background { if i == storeLibraryTab { Capsule().fill(theme.accent.color) } }
+                                .onTapGesture { storeLibraryTab = i; storeRowFocus[row] = 0; syncStoreFocus() }
+                        }
+                        if focusedRow { BumperText("RB") }
+                    }
+                    .padding(3)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .animation(.snappy(duration: 0.2), value: storeLibraryTab)
+                }
+            }
+            .padding(.horizontal, side)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        Color.clear.frame(width: max(side - 14, 0), height: 1).id("start")
+                        if storeRowCount(kind) == 0 {
+                            Text(kind == .library ? "Everything here is installed, or sign in to this store in the touch library." : "Nothing here")
+                                .font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                                .frame(height: coverH)
+                        }
+                        ForEach(0..<storeRowCount(kind), id: \.self) { i in
+                            storeShelfCover(kind, index: i, w: coverW, h: coverH, focused: focusedRow && i == focus)
+                                .id(i)
+                                .onTapGesture {
+                                    if focusedRow && i == focus { storeAccept() } else { storeRow = row; storeRowFocus[row] = i; syncStoreFocus() }
+                                }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.trailing, side)
+                }
+                .scrollClipDisabled()
+                .onChange(of: storeRowFocus[row] ?? 0) { _, i in
+                    withAnimation(.easeInOut(duration: 0.25)) { reader.scrollTo(i <= 2 ? AnyHashable("start") : AnyHashable(i), anchor: i <= 2 ? .leading : .center) }
+                }
+                .onChange(of: storeLibraryTab) { _, _ in if kind == .library { reader.scrollTo("start", anchor: .leading) } }
+            }
+            // The focused game's name and line, under the shelf.
+            if focusedRow, let line = storeFocusLine(kind, index: focus) {
+                Text(line).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    .padding(.horizontal, side)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: focusedRow)
+    }
+
+    @ViewBuilder func storeShelfCover(_ kind: StoreRowKind, index: Int, w: CGFloat, h: CGFloat, focused: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)
+            switch kind {
+            case .friends:
+                let g = friendGames[index]
+                AsyncImage(url: SteamCatalog.cover(g.appID)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                HStack(spacing: -5) {
+                    ForEach(g.friends.prefix(3), id: \.id) { friendFace($0, size: 20) }
+                    // Green: a friend is in this game right now.
+                    Circle().fill(Color(red: 0.36, green: 0.79, blue: 0.65)).frame(width: 9, height: 9)
+                        .overlay(Circle().stroke(.black, lineWidth: 2)).padding(.leading, 8)
+                }
+                .padding(6)
+            case .downloading, .library:
+                let list = kind == .downloading ? storeDownloading : storeLibrary
+                let item = list[index]
+                let info = storeTileInfo(item)
+                let url: URL? = { if case .steam(let id) = item { return SteamCatalog.cover(id) }; return info.image }()
+                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: {
+                    Text(info.title).font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).padding(6)
+                }
+                .onAppear { requestInfo(item) }
+                if let f = info.fraction {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.25))
+                            Capsule().fill(theme.accent.color).frame(width: g.size.width * f)
+                        }
+                    }
+                    .frame(height: 5).padding(6)
+                }
+                if case .steam(let id) = item, kind == .library {
+                    let owners = friendsModel.friends.values.filter { $0.appID == id }
+                    if !owners.isEmpty {
+                        HStack(spacing: -5) { ForEach(owners.prefix(3), id: \.id) { friendFace($0, size: 20) } }.padding(6)
+                    }
+                }
+            case .free:
+                let game = freeGames.items[index]
+                AsyncImage(url: game.image) { $0.resizable().scaledToFill() } placeholder: {
+                    Text(game.title).font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7)).padding(6)
+                }
+                Text("FREE").font(.caption2.weight(.heavy)).kerning(0.8).foregroundStyle(.black)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color(red: 0.98, green: 0.78, blue: 0.46), in: Capsule())
+                    .padding(6)
+            }
+        }
+        .frame(width: w, height: h)
+        .clipShape(shape)
+        .overlay(shape.stroke(.white.opacity(0.14), lineWidth: 0.8))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.accent.color, lineWidth: 2.5).padding(-4).opacity(focused ? 1 : 0))
+        .shadow(color: .black.opacity(0.4), radius: focused ? 12 : 5, y: 6)
+        .scaleEffect(focused ? 1.1 : 1)
+        .zIndex(focused ? 1 : 0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: focused)
+    }
+
+    func storeFocusLine(_ kind: StoreRowKind, index: Int) -> String? {
+        switch kind {
+        case .friends:
+            guard friendGames.indices.contains(index) else { return nil }
+            let g = friendGames[index]
+            return "\(g.name) · \(friendSentence(g.friends))"
+        case .downloading, .library:
+            let list = kind == .downloading ? storeDownloading : storeLibrary
+            guard list.indices.contains(index) else { return nil }
+            let info = storeTileInfo(list[index])
+            var parts = [info.title, info.source.capitalized]
+            if let v = verdict(list[index]) { parts.append(v.title) }
+            if let f = info.fraction { parts.append("\(Int(f * 100))%") }
+            return parts.joined(separator: " · ")
+        case .free:
+            guard freeGames.items.indices.contains(index) else { return nil }
+            return freeGames.items[index].title + " · Free until " + freeGames.items[index].ends.formatted(.dateTime.month().day())
+        }
+    }
+
+    // MARK: Focus and actions
+
+    /// Keeps the shared store focus (the game page, the backdrop and the trailer) on what the store has selected.
+    func syncStoreFocus() {
+        var themeID: Int?
+        var item: StoreItem?
+        if storeRow == 0 {
+            switch currentBanner {
+            case .friends(let g)?: themeID = g.appID; if storeAll.contains(.steam(g.appID)) { item = .steam(g.appID) }
+            case .pick(let p)?: item = p; if case .steam(let id) = p { themeID = id }
+            case nil: break
+            }
+        } else if storeRowKinds.indices.contains(storeRow - 1) {
+            let i = storeRowFocus[storeRow] ?? 0
+            switch storeRowKinds[storeRow - 1] {
+            case .friends: if friendGames.indices.contains(i) { themeID = friendGames[i].appID; if storeAll.contains(.steam(themeID!)) { item = .steam(themeID!) } }
+            case .downloading: if storeDownloading.indices.contains(i) { item = storeDownloading[i] }
+            case .library: if storeLibrary.indices.contains(i) { item = storeLibrary[i] }
+            case .free: break
+            }
+            if themeID == nil, case .steam(let id)? = item { themeID = id }
+        }
+        if let item, let index = storeAll.firstIndex(of: item) { downloadFocus = index }
+        storeThemeID = themeID
+        restartDwell()
+    }
+
+    func switchLibraryTab(_ step: Int) {
+        UISound.shared.play(.move)
+        storeLibraryTab = (storeLibraryTab + step + 3) % 3
+        storeRowFocus[storeRow] = 0
+        syncStoreFocus()
+    }
+
+    func bannerAccept() {
+        switch currentBanner {
+        case .friends(let g)?:
+            if let game = games.first(where: { $0.steamAppID == g.appID }) { startLaunch(game); return }
+            UISound.shared.play(.select)
+            downloadPageFocus = 0; downloadPage = .steam(g.appID)
+        case .pick(let item)?:
+            UISound.shared.play(.select)
+            downloadPageFocus = 0; downloadPage = item
+        case nil: break
+        }
+    }
+
+    func storeAccept() {
+        guard storeRow > 0, storeRowKinds.indices.contains(storeRow - 1) else { bannerAccept(); return }
+        let i = storeRowFocus[storeRow] ?? 0
+        switch storeRowKinds[storeRow - 1] {
+        case .friends:
+            guard friendGames.indices.contains(i) else { return }
+            let g = friendGames[i]
+            if let game = games.first(where: { $0.steamAppID == g.appID }) { startLaunch(game); return }
+            UISound.shared.play(.select); downloadPageFocus = 0; downloadPage = .steam(g.appID)
+        case .downloading:
+            if storeDownloading.indices.contains(i) { UISound.shared.play(.select); downloadPageFocus = 0; downloadPage = storeDownloading[i] }
+        case .library:
+            if storeLibrary.indices.contains(i) { UISound.shared.play(.select); downloadPageFocus = 0; downloadPage = storeLibrary[i] }
+        case .free:
+            if freeGames.items.indices.contains(i) { UISound.shared.play(.select); UIApplication.shared.open(freeGames.items[i].url) }
+        }
+    }
+
+    /// X: join the first friend in the focused game who can be joined.
+    func storeJoin() {
+        let game: FriendGame? = {
+            if storeRow == 0, case .friends(let g)? = currentBanner { return g }
+            if storeRow > 0, storeRowKinds.indices.contains(storeRow - 1), storeRowKinds[storeRow - 1] == .friends {
+                let i = storeRowFocus[storeRow] ?? 0
+                return friendGames.indices.contains(i) ? friendGames[i] : nil
+            }
+            return nil
+        }()
+        guard let g = game, let f = g.friends.first(where: { $0.connect != nil }), let args = f.connect else { return }
+        UISound.shared.play(.launch)
+        _ = friendsModel.join(appID: f.appID, arguments: args, friendID: f.id, lobbyID: f.joinableLobbyID)
+    }
+
+    func handleStore(_ command: String) {
+        let kinds = storeRowKinds
+        switch command {
+        case "up":
+            guard storeRow > 0 else { return }
+            UISound.shared.play(.move)
+            storeRow -= 1
+        case "down":
+            guard storeRow < kinds.count else { return }
+            UISound.shared.play(.move)
+            storeRow += 1
+        case "left", "right":
+            let step = command == "left" ? -1 : 1
+            if storeRow == 0 {
+                let n = bannerPages.count
+                guard n > 1 else { return }
+                UISound.shared.play(.move)
+                storeBanner = (storeBanner + step + n) % n
+            } else if kinds.indices.contains(storeRow - 1) {
+                let n = storeRowCount(kinds[storeRow - 1])
+                let i = storeRowFocus[storeRow] ?? 0
+                let next = max(0, min(n - 1, i + step))
+                guard next != i else { return }
+                UISound.shared.play(.move)
+                storeRowFocus[storeRow] = next
+            }
+        case "accept": storeAccept()
+        case "x": storeJoin()
+        case "add":
+            if let item = focusedStore, storeRow > 0, kinds.indices.contains(storeRow - 1), [.downloading, .library].contains(kinds[storeRow - 1]) {
+                UISound.shared.play(.select); runStoreAction(item)
+            }
+        case "back":
+            if storeRow > 0 { UISound.shared.play(.back); storeRow = 0 }
+            else { UISound.shared.play(.back); withAnimation(.easeInOut(duration: 0.2)) { section = .games } }
+        default: return
+        }
+        syncStoreFocus()
+    }
+}
+
+/// A cover turning in on its vertical axis (the banner's page change).
+struct FlipIn: ViewModifier {
+    let angle: Double
+    func body(content: Content) -> some View {
+        content.rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+    }
+}
+
+/// Epic's free games of the week (its public promotions feed); A opens the game in the Epic store.
+@MainActor
+final class EpicFreeGames: ObservableObject {
+    static let shared = EpicFreeGames()
+    struct Game: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let image: URL?
+        let url: URL
+        let ends: Date
+    }
+    @Published private(set) var items: [Game] = []
+    private var loaded: Date?
+
+    func load() {
+        if let loaded, Date().timeIntervalSince(loaded) < 3600 { return }
+        loaded = Date()
+        Task {
+            guard let url = URL(string: "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=US&allowCountries=US"),
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let elements = (((root["data"] as? [String: Any])?["Catalog"] as? [String: Any])?["searchStore"] as? [String: Any])?["elements"] as? [[String: Any]]
+            else { return }
+            let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let now = Date()
+            var games: [Game] = []
+            for e in elements {
+                guard let promos = (e["promotions"] as? [String: Any])?["promotionalOffers"] as? [[String: Any]],
+                      let offer = (promos.first?["promotionalOffers"] as? [[String: Any]])?.first,
+                      (((offer["discountSetting"] as? [String: Any])?["discountPercentage"]) as? Int) == 0,
+                      let startS = offer["startDate"] as? String, let endS = offer["endDate"] as? String,
+                      let start = iso.date(from: startS), let end = iso.date(from: endS), start <= now, now < end,
+                      let title = e["title"] as? String else { continue }
+                let images = e["keyImages"] as? [[String: Any]] ?? []
+                let tall = images.first { ($0["type"] as? String) == "OfferImageTall" } ?? images.first
+                let slug = (e["productSlug"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? ((e["catalogNs"] as? [String: Any])?["mappings"] as? [[String: Any]])?.first?["pageSlug"] as? String
+                    ?? ""
+                let page = URL(string: "https://store.epicgames.com/p/\(slug)") ?? URL(string: "https://store.epicgames.com/free-games")!
+                games.append(Game(id: (e["id"] as? String) ?? title, title: title,
+                                  image: (tall?["url"] as? String).flatMap(URL.init(string:)), url: page, ends: end))
+            }
+            self.items = games
+        }
     }
 }

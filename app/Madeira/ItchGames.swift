@@ -81,7 +81,7 @@ struct ItchGamesSection: View {
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         }.padding(14)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }.buttonStyle(.plain)
                 }
                 if !mine.isEmpty {
@@ -103,7 +103,7 @@ struct ItchGamesSection: View {
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         }.padding(14)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }.buttonStyle(.plain)
                 }
                 if itch.signedIn && !others.isEmpty {
@@ -212,29 +212,29 @@ struct ItchGameCell: View {
         Group {
             if list && dense {
                 HStack(spacing: 10) {
-                    ItchGameArtwork(item: item).frame(width: 42, height: 33).clipShape(RoundedRectangle(cornerRadius: 5))
+                    ItchGameArtwork(item: item).frame(width: 42, height: 33).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 6)
                     pills(download, entry).fixedSize()
                 }.padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else if list {
                 HStack(spacing: 14) {
                     ItchGameArtwork(item: item).frame(width: 72, height: 57)
-                        .overlay { overlay(download) }.clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay { overlay(download) }.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 8) {
                         Text(item.title).font(.headline).lineLimit(2)
                         if let download { ItchDownloadStatus(download: download) } else { pills(nil, entry) }
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                }.padding(10).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     // itch.io's covers are 315x250.
                     ItchGameArtwork(item: item).aspectRatio(315.0 / 250.0, contentMode: .fit)
                         .overlay { overlay(download) }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     pills(download, entry)
                 }.padding(4)
@@ -259,7 +259,7 @@ struct ItchGameCell: View {
     private func badge(_ text: String) -> some View {
         Text(text).font(.caption2.weight(.medium)).lineLimit(1)
             .padding(.horizontal, 5).padding(.vertical, 4)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .foregroundStyle(.secondary)
     }
 
@@ -342,7 +342,7 @@ struct ItchGameSheet: View {
                 if let item {
                     Section {
                         HStack(spacing: 20) {
-                            ItchGameArtwork(item: item).frame(width: 150, height: 119).clipShape(RoundedRectangle(cornerRadius: 14))
+                            ItchGameArtwork(item: item).frame(width: 150, height: 119).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(item.title).font(.title2.bold())
                                 primaryAction(item)
@@ -537,7 +537,7 @@ struct ItchFindView: View {
         return HStack(spacing: 12) {
             AsyncImage(url: game.cover) { image in image.resizable().aspectRatio(contentMode: .fill) } placeholder: {
                 Color.secondary.opacity(0.15)
-            }.frame(width: 63, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
+            }.frame(width: 63, height: 50).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(game.title).font(.headline).lineLimit(2)
                 Text([game.author, inLibrary != nil ? "In your library" : free ? "Free" : "Paid"]

@@ -1433,6 +1433,89 @@ static int ios_lookup_thread(thread_t mach_thread, uintptr_t *teb_out, void **tr
  * the ml404 __ulock_wait signature (WAITING + x0==0x1000001) — lock address
  * (x1), lock word (owner name for os_unfair_lock), and an 8-frame fp walk.
  * Each thread reported once (dedupe by port), 60 reports max. */
+/* True when `teb` belongs to an exited pseudo-process (checked via
+ * mach_vm_read_overwrite so a stale or torn-down TEB never faults). */
+static int ios_teb_peb_is_dead( uintptr_t teb )
+{
+    extern int ios_peb_is_dead( const void *peb );
+    void *peb = NULL;
+    mach_vm_size_t got = 0;
+
+    if (teb < 0x10000) return 0;
+    return mach_vm_read_overwrite( mach_task_self(),
+                                   (mach_vm_address_t)(teb + offsetof(TEB, Peb)),
+                                   sizeof(peb), (mach_vm_address_t)&peb, &got ) == KERN_SUCCESS &&
+           got == sizeof(peb) && peb && ios_peb_is_dead( peb );
+}
+
+/* Reap any leaked FEX shared (Instrumentation[8], +0x16f8) or exclusive SRW
+ * (Instrumentation[6], +0x16e8) lock held by a thread whose Mach port is gone
+ * or whose pseudo-process has exited while the thread stays permanently
+ * suspended (iOS refuses thread_terminate on pthreads, so [zombie], [redeliv]
+ * and [wow-reap] park them with thread_suspend).  Clears the TEB stamps after
+ * reaping so [census-hold] stops repeating and ios_thread_registry_reclaim can
+ * recycle the slot once the port/window is retired. */
+static int ios_reap_dead_thread_fex_locks( uintptr_t cteb, int skip_idx, thread_t cand,
+                                           unsigned int ctid, const char *why )
+{
+    extern void ios_wpm_reap_shared( unsigned long long mutex_addr, unsigned int depth,
+                                     unsigned long long dead_teb );
+    extern void ios_srw_reap_exclusive( unsigned long long lock_addr, unsigned long long dead_teb );
+    int count = ios_thread_registry_count(), r;
+    uint64_t srw_stamp = 0, held = 0, zero_stamps[3] = { 0, 0, 0 };
+    uint32_t depth = 1;
+    mach_vm_size_t mgot = 0;
+
+    if (cteb < 0x10000) return 0;
+    if (mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x16f8), 8,
+                                (mach_vm_address_t)&held, &mgot ) != KERN_SUCCESS || mgot != 8)
+        held = 0;
+    mgot = 0;
+    if (mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x16e8), 8,
+                                (mach_vm_address_t)&srw_stamp, &mgot ) != KERN_SUCCESS || mgot != 8)
+        srw_stamp = 0;
+    if (!held && !srw_stamp) return 0;
+
+    /* Recycling guard: if ANY live (non-zombie-parked) registry row uses this
+     * TEB, the stamp belongs to the live generation — do NOT touch it. */
+    for (r = 0; r < count; r++)
+    {
+        struct thread_basic_info lbi;
+        mach_msg_type_number_t lcnt = THREAD_BASIC_INFO_COUNT;
+        thread_t lport = ios_thread_registry[r].mach_thread;
+
+        if (r == skip_idx || !lport || lport == cand) continue;
+        if ((uintptr_t)ios_thread_registry[r].teb != cteb) continue;
+        memset( &lbi, 0, sizeof(lbi) );
+        if (thread_info( lport, THREAD_BASIC_INFO, (thread_info_t)&lbi, &lcnt ) == KERN_SUCCESS &&
+            !(lbi.suspend_count > 0 && ios_teb_peb_is_dead( cteb )))
+        {
+            dprintf( 2, "[lock-reap] %s port=0x%x teb=0x%llx stamp=0x%llx SKIPPED (teb recycled to live thread) rev=ml445\n",
+                     why, cand, (unsigned long long)cteb, (unsigned long long)held );
+            return 0;
+        }
+    }
+
+    mgot = 0;
+    mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x16f0), 4,
+                            (mach_vm_address_t)&depth, &mgot );
+    if (!depth) depth = 1;
+    if (!ctid)
+    {
+        mgot = 0;
+        mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x48), 4,
+                                (mach_vm_address_t)&ctid, &mgot );
+    }
+    dprintf( 2, "[lock-reap] %s port=0x%x tid=%04x teb=0x%llx stamp=0x%llx depth=%u srw=0x%llx — reaping rev=ml446\n",
+             why, cand, ctid, (unsigned long long)cteb, (unsigned long long)held, depth,
+             (unsigned long long)srw_stamp );
+    if (held) ios_wpm_reap_shared( held, depth, (unsigned long long)cteb );
+    if (srw_stamp) ios_srw_reap_exclusive( srw_stamp, (unsigned long long)cteb );
+    mach_vm_write( mach_task_self(), (mach_vm_address_t)(cteb + 0x16e8),
+                   (vm_offset_t)(uintptr_t)zero_stamps, sizeof(zero_stamps) );
+    return 1;
+}
+
 static void ios_lock_census(void)
 {
     static int total_logged;
@@ -1503,51 +1586,16 @@ static void ios_lock_census(void)
             memset( &bi, 0, sizeof(bi) );
             {
                 kern_return_t ti_kr = thread_info( cand, THREAD_BASIC_INFO, (thread_info_t)&bi, &bcnt );
-                /* ml445 (#74): DEAD port + live TEB stamp = a cross-terminated
-                 * thread ([thr-term] CROSS-TERM) died holding the FEX shared
-                 * lock — the leak that stalls the world.  Recycling guard: if
-                 * ANY live registry row uses this TEB, the stamp belongs to
-                 * the live generation — do NOT touch it. */
-                if (ti_kr != KERN_SUCCESS && held)
+                int zombie_parked = (ti_kr == KERN_SUCCESS && bi.suspend_count > 0 &&
+                                     ios_teb_peb_is_dead( cteb ));
+                /* ml445 (#74): DEAD port (or permanently suspended zombie thread
+                 * of an exited PEB) + live TEB stamp = a cross-terminated thread
+                 * died holding a FEX lock. */
+                if ((ti_kr != KERN_SUCCESS || zombie_parked) && (held || srw_held))
                 {
-                    static uint64_t reaped_tebs[16];
-                    static int reaped_n;
-                    int r, live = 0, already = 0;
-                    for (r = 0; r < reaped_n; r++) if (reaped_tebs[r] == (uint64_t)cteb) already = 1;
-                    for (r = 0; r < count && !live; r++)
-                    {
-                        struct thread_basic_info lbi;
-                        mach_msg_type_number_t lcnt = THREAD_BASIC_INFO_COUNT;
-                        if (r == i || (uintptr_t)ios_thread_registry[r].teb != cteb) continue;
-                        if (ios_thread_registry[r].mach_thread &&
-                            thread_info( ios_thread_registry[r].mach_thread, THREAD_BASIC_INFO,
-                                         (thread_info_t)&lbi, &lcnt ) == KERN_SUCCESS)
-                            live = 1;
-                    }
-                    if (!already && !live && reaped_n < 16)
-                    {
-                        extern void ios_wpm_reap_shared( unsigned long long mutex_addr, unsigned int depth,
-                                                         unsigned long long dead_teb );
-                        extern void ios_srw_reap_exclusive( unsigned long long lock_addr, unsigned long long dead_teb );
-                        uint32_t depth = 1;
-                        uint64_t srw_stamp = 0;
-                        mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x16f0), 4,
-                                                (mach_vm_address_t)&depth, &mgot );
-                        if (!depth) depth = 1;
-                        /* ml446: slot 6 = &CodeBufferWriteMutex while the JIT
-                         * emission section holds it (JIT.cpp stamp) */
-                        mach_vm_read_overwrite( mach_task_self(), (mach_vm_address_t)(cteb + 0x16e8), 8,
-                                                (mach_vm_address_t)&srw_stamp, &mgot );
-                        reaped_tebs[reaped_n++] = (uint64_t)cteb;
-                        dprintf(2, "[lock-reap] dead port=0x%x tid=%04x teb=0x%llx stamp=0x%llx depth=%u srw=0x%llx — reaping rev=ml446\n",
-                                cand, ctid, (unsigned long long)cteb, (unsigned long long)held, depth,
-                                (unsigned long long)srw_stamp);
-                        ios_wpm_reap_shared( held, depth, (unsigned long long)cteb );
-                        if (srw_stamp) ios_srw_reap_exclusive( srw_stamp, (unsigned long long)cteb );
-                    }
-                    else if (!already && live)
-                        dprintf(2, "[lock-reap] dead port=0x%x teb=0x%llx stamp=0x%llx SKIPPED (teb recycled to live thread) rev=ml445\n",
-                                cand, (unsigned long long)cteb, (unsigned long long)held);
+                    if (ios_reap_dead_thread_fex_locks( cteb, i, cand, ctid,
+                                                        ti_kr != KERN_SUCCESS ? "dead" : "parked-zombie" ))
+                        continue;
                 }
             }
             if (thread_get_state( cand, ARM_THREAD_STATE64, (thread_state_t)&st, &cnt ) != KERN_SUCCESS)
@@ -2890,6 +2938,7 @@ int ios_thread_registry_end_dead_range( uintptr_t base, uintptr_t size, void *de
         kr = thread_terminate( port );
         /* a refused terminate leaves the thread suspended: it never runs again, and
          * ios_thread_registry_range_busy no longer counts it, so the window can go too */
+        ios_reap_dead_thread_fex_locks( teb, i, port, 0, "wow-reap" );
         ended++;
         if (said++ < 16)
             dprintf( 2, "[wow-reap] teb=%p of exited peb=%p in %s (pc=0x%llx): %s (kr=%d)\n", (void *)teb, dead_peb, where,
@@ -3050,6 +3099,7 @@ int ios_store_split_crossing( uint32_t insn, arm_thread_state64_t *st,
 {
     extern uintptr_t ios_jit_anon_alias_lookup( uintptr_t fault_addr );
     extern void ios_jit_anon_alias_note_write( unsigned long long );
+    extern int ios_virtual_service_write_watch( const void *addr );
     const unsigned rt = insn & 31, rn = (insn >> 5) & 31, size = insn >> 30, v = (insn >> 26) & 1;
     const unsigned opc = (insn >> 22) & 3;
     const uint64_t base = rn == 31 ? st->__sp : rn == 30 ? st->__lr : rn == 29 ? st->__fp : st->__x[rn];
@@ -3132,6 +3182,17 @@ int ios_store_split_crossing( uint32_t insn, arm_thread_state64_t *st,
         if (part_rw[parts] && (ios_write_alias( a + len - 1 ) != part_rw[parts] + len - 1 ||
             (honor_guest_prot && (ios_alias_write_is_trapped( a ) || ios_alias_write_is_trapped( a + len - 1 )))))
             return -1;
+        if (!part_rw[parts] && parts && ios_virtual_service_write_watch( (const void *)(uintptr_t)a ))
+        {
+            /* EmuPC #21: the next page was write-watched and is serviced now, as its own
+             * fault would have; it has its alias (or is plain writable) from here on. */
+            static int ww_logs;
+            if (ww_logs < 8)
+                dprintf( STDERR_FILENO, "[split-store] #%d write-watched next page 0x%llx serviced for a crossing store\n",
+                         ++ww_logs, (unsigned long long)(a & ~(uint64_t)0x3fff) );
+            part_rw[parts] = ios_write_alias( (uintptr_t)a );
+            if (part_rw[parts] && ios_write_alias( a + len - 1 ) != part_rw[parts] + len - 1) return -1;
+        }
         if (!part_rw[parts])
         {
             /* A page with no alias that is plain writable memory (the aliased page is
@@ -5410,7 +5471,7 @@ static void *ios_mach_exception_thread( void *arg )
                         emulated = ios_alias_write( fault_addr, &value, sizeof(value), &alias_fault, honor_guest_prot );
                     }
                     /* STR (immediate, post/pre-index, 64-bit): 1111 1000 00 0imm9 0[10]1 Rn Rt */
-                    else if ((insn & 0xffe00000) == 0xf8000000 && (insn & 0x800) == 0)
+                    else if ((insn & 0xffe00000) == 0xf8000000)  /* all 9-bit modes: STUR, post, STTR, pre (issue #26: pre-index strh was skipped) */
                     {
                         int rt = insn & 0x1f;
                         uint64_t value = IOS_STORE_SRC(rt);
@@ -5428,7 +5489,7 @@ static void *ios_mach_exception_thread( void *arg )
                         }
                     }
                     /* STR (immediate, post/pre-index, 32-bit): 1011 1000 00 0imm9 0[10]1 Rn Rt */
-                    else if ((insn & 0xffe00000) == 0xb8000000 && (insn & 0x800) == 0)
+                    else if ((insn & 0xffe00000) == 0xb8000000)  /* all 9-bit modes: STUR, post, STTR, pre (issue #26: pre-index strh was skipped) */
                     {
                         int rt = insn & 0x1f;
                         uint32_t value = (uint32_t)IOS_STORE_SRC(rt);
@@ -5446,7 +5507,7 @@ static void *ios_mach_exception_thread( void *arg )
                      * Hits when iOS memcpy handles the trailing bytes after the
                      * 8-byte D-store loop completes (660 bytes = 82*8 + 4 bytes
                      * tail; the tail is byte-by-byte). */
-                    else if ((insn & 0xffe00000) == 0x38000000 && (insn & 0x800) == 0)
+                    else if ((insn & 0xffe00000) == 0x38000000)  /* all 9-bit modes: STUR, post, STTR, pre (issue #26: pre-index strh was skipped) */
                     {
                         int rt = insn & 0x1f;
                         uint8_t value = (uint8_t)IOS_STORE_SRC(rt);
@@ -5461,7 +5522,7 @@ static void *ios_mach_exception_thread( void *arg )
                         }
                     }
                     /* STRH (immediate, post/pre-index, 16-bit): 0111 1000 00 0imm9 0[10]1 Rn Rt */
-                    else if ((insn & 0xffe00000) == 0x78000000 && (insn & 0x800) == 0)
+                    else if ((insn & 0xffe00000) == 0x78000000)  /* all 9-bit modes: STUR, post, STTR, pre (issue #26: pre-index strh was skipped) */
                     {
                         int rt = insn & 0x1f;
                         uint16_t value = (uint16_t)IOS_STORE_SRC(rt);
@@ -6786,6 +6847,7 @@ dispatch_guest_fault:
                     static int zombie_n;
                     kern_return_t zkr = thread_terminate( thread );
                     if (zkr != KERN_SUCCESS) zkr = thread_suspend( thread );
+                    ios_reap_dead_thread_fex_locks( thread_teb, -1, thread, 0, "zombie" );
                     if (zombie_n++ < 16)
                         dprintf( 2, "[zombie] teb=%p of exited peb=%p faulted pc=0x%llx addr=0x%llx -- "
                                     "ended this thread only (kr=%d)\n", (void *)thread_teb, zpeb,
@@ -9013,17 +9075,27 @@ NTSTATUS WINAPI NtSetContextThread( HANDLE handle, const CONTEXT *context )
         frame->pc    = context->Pc;
         frame->cpsr  = context->Cpsr;
     }
-    if (flags & CONTEXT_FLOATING_POINT)
+    /* EmuPC AVX (Wine 11.23 5009a5c7): ARM64EC now asks for FLOATING_POINT_LOW (V0-V15,
+     * the x64 XMM registers) and FLOATING_POINT_HIGH (V16-V31, the YMM upper halves). */
+    if (flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW))
     {
         frame->fpcr = context->Fpcr;
         frame->fpsr = context->Fpsr;
-        memcpy( frame->v, context->V, sizeof(frame->v) );
+        memcpy( frame->v, context->V, 16 * sizeof(frame->v[0]) );
+    }
+    if (flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_HIGH))
+    {
+        memcpy( &frame->v[16], &context->V[16], 16 * sizeof(frame->v[0]) );
     }
     if (flags & CONTEXT_ARM64_X18)
     {
         frame->x[18] = context->X[18];
     }
     if (flags & CONTEXT_DEBUG_REGISTERS) FIXME( "debug registers not supported\n" );
+    /* EmuPC AVX: the return path reloads V0-V31 only for the CONTEXT_FLOATING_POINT bit
+     * (tbz x16, #2), so the split LOW/HIGH flags must still raise it. */
+    if (flags & (CONTEXT_ARM64_FLOATING_POINT_LOW | CONTEXT_ARM64_FLOATING_POINT_HIGH))
+        flags |= CONTEXT_FLOATING_POINT & ~CONTEXT_ARM64;
     frame->restore_flags |= flags & ~CONTEXT_INTEGER;
     return STATUS_SUCCESS;
 }
@@ -9151,12 +9223,17 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
         context->Cpsr = frame->cpsr;
         context->ContextFlags |= CONTEXT_CONTROL;
     }
-    if (needed_flags & CONTEXT_FLOATING_POINT)
+    if (needed_flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW))
     {
         context->Fpcr = frame->fpcr;
         context->Fpsr = frame->fpsr;
-        memcpy( context->V, frame->v, sizeof(context->V) );
-        context->ContextFlags |= CONTEXT_FLOATING_POINT;
+        memcpy( context->V, frame->v, 16 * sizeof(context->V[0]) );
+        context->ContextFlags |= CONTEXT_ARM64 | (needed_flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW));
+    }
+    if (needed_flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_HIGH))
+    {
+        memcpy( &context->V[16], &frame->v[16], 16 * sizeof(frame->v[0]) );
+        context->ContextFlags |= CONTEXT_ARM64 | (needed_flags & CONTEXT_ARM64_FLOATING_POINT_HIGH);
     }
     if (needed_flags & CONTEXT_DEBUG_REGISTERS) FIXME( "debug registers not supported\n" );
     set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
@@ -9652,6 +9729,7 @@ static int ios_storm_end_child_only( thread_t thread, uintptr_t thread_teb, uint
                     "ending that thread only\n", peb, (unsigned long long)thread_teb );
     kr = thread_terminate( thread );
     if (kr != KERN_SUCCESS) kr = thread_suspend( thread );
+    ios_reap_dead_thread_fex_locks( thread_teb, -1, thread, 0, "redeliv" );
     __sync_fetch_and_add( &ended, 1 );
     dprintf( 2, "[redeliv] the storming thread is ended (kr=%d)\n", (int)kr );
     return 1;
@@ -9729,7 +9807,36 @@ static int ios_mach_deliver_guest_exception_inner( thread_t thread, arm_thread_s
                     (mach_vm_address_t)(cand[i] + 0x1478), 8,
                     (mach_vm_address_t)&dealloc, &got ) != KERN_SUCCESS || got != 8)
                 continue;
-            if (sp > dealloc && sp <= base)
+            int owns_sp = (sp > dealloc && sp <= base);
+            if (!owns_sp)
+            {
+                /* Unix syscalls (e.g. NtReadVirtualMemory during minidump or
+                 * IsBadReadPtr) execute on the thread's unix kernel_stack with
+                 * x18 zeroed by iOS system libraries, and ARM64EC threads also
+                 * own a separate ChpeV2CpuAreaInfo emulator stack. */
+                uint64_t kstack = 0;
+                if (mach_vm_read_overwrite( mach_task_self(),
+                        (mach_vm_address_t)(cand[i] + offsetof(TEB, GdiTebBatch) +
+                                            offsetof(struct ntdll_thread_data, kernel_stack)), 8,
+                        (mach_vm_address_t)&kstack, &got ) == KERN_SUCCESS &&
+                    got == 8 && kstack >= 0x10000 &&
+                    sp > kstack && sp <= kstack + kernel_stack_size)
+                    owns_sp = 1;
+            }
+            if (!owns_sp)
+            {
+                uint64_t ca = 0, emu_base = 0;
+                if (mach_vm_read_overwrite( mach_task_self(),
+                        (mach_vm_address_t)(cand[i] + offsetof(TEB, ChpeV2CpuAreaInfo)), 8,
+                        (mach_vm_address_t)&ca, &got ) == KERN_SUCCESS &&
+                    got == 8 && ca >= 0x10000 &&
+                    mach_vm_read_overwrite( mach_task_self(),
+                        (mach_vm_address_t)(ca + offsetof(CHPE_V2_CPU_AREA_INFO, EmulatorStackBase)), 8,
+                        (mach_vm_address_t)&emu_base, &got ) == KERN_SUCCESS &&
+                    got == 8 && emu_base > ca && sp > ca && sp <= emu_base)
+                    owns_sp = 1;
+            }
+            if (owns_sp)
             {
                 teb = (TEB *)(uintptr_t)cand[i];
                 break;
@@ -16682,6 +16789,38 @@ static void quit_handler( int signal, siginfo_t *siginfo, void *sigcontext )
 
 
 /**********************************************************************
+ *		ios_sim_avx_high
+ *
+ * emupc-avx: where FEX keeps YMM0-15's upper halves while this thread runs
+ * x64 code, or NULL. FEX on a host without 256-bit SVE keeps them in
+ * CpuStateFrame.State.avx_high (frame +192, 16 x 16 bytes), not in V16-V31,
+ * so a context captured by SIGUSR1 inside the JIT has junk there. The frame is
+ * found from the CPU area (TEB+0x1788): SuspendDoorbell (+0x20) points at
+ * frame +1512. Only with MADEIRA_FEX_AVX=1 (KUSD advertises AVX) and only
+ * while InSimulation (CPU area +0) is set.
+ */
+#define IOS_FEX_FRAME_DOORBELL 1512
+#define IOS_FEX_STATE_AVX_HIGH 192
+static void *ios_sim_avx_high( void )
+{
+    static int avx = -1;
+    uintptr_t teb = ios_teb_for_signals, area, bell;
+
+    if (avx < 0)
+    {
+        const char *e = getenv( "MADEIRA_FEX_AVX" ), *k = getenv( "MADEIRA_KUSD_AVX" );
+        avx = (e && e[0] == '1' && !(k && k[0] == '0'));
+    }
+    if (!avx || !teb) return NULL;
+    area = *(volatile uintptr_t *)(teb + 0x1788);
+    if (!area || !*(volatile unsigned char *)area) return NULL;
+    bell = *(volatile uintptr_t *)(area + 0x20);
+    if (!bell) return NULL;
+    return (void *)(bell - IOS_FEX_FRAME_DOORBELL + IOS_FEX_STATE_AVX_HIGH);
+}
+
+
+/**********************************************************************
  *		usr1_handler
  *
  * Handler for SIGUSR1, used to signal a thread that it got suspended.
@@ -16709,9 +16848,25 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *sigcontext )
     }
     else
     {
+        void *avx_high = ios_sim_avx_high();
+        NEON128 native_high[16];
+
         save_context( &context, ucontext );
         context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING;
+        /* emupc-avx: show FEX's YMM upper halves in V16-V31 (the ARM64EC place
+         * for them) while suspended; put back what a SetThreadContext left there
+         * and give the JIT its own V16-V31 again. */
+        if (avx_high)
+        {
+            memcpy( native_high, &context.V[16], sizeof(native_high) );
+            memcpy( &context.V[16], avx_high, sizeof(native_high) );
+        }
         wait_suspend( &context );
+        if (avx_high)
+        {
+            memcpy( avx_high, &context.V[16], sizeof(native_high) );
+            memcpy( &context.V[16], native_high, sizeof(native_high) );
+        }
         restore_context( &context, ucontext );
 #ifdef WINE_IOS
         ios_fixup_x18_for_return( ucontext );

@@ -401,7 +401,7 @@ struct FPSOverlay: View {
             .foregroundColor(pillColor)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 4)
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .stroke(pillColor, lineWidth: 1))
             .onTapGesture {
                 vsyncMode = Self.nextVsyncMode(vsyncMode)
@@ -432,7 +432,7 @@ struct FPSOverlay: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(captureFlash ? Color.cyan : Color.clear)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.cyan, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.cyan, lineWidth: 1))
             .onTapGesture {
                 madeira_capture_request(1)
                 captureFlash = true
@@ -452,7 +452,7 @@ struct FPSOverlay: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(ecoOn ? Color.green : Color.clear)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.green, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.green, lineWidth: 1))
             .onTapGesture {
                 ecoOn.toggle()
                 madeira_set_eco(ecoOn ? 1 : 0)
@@ -473,7 +473,7 @@ struct FPSOverlay: View {
             .foregroundColor(color)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(color, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(color, lineWidth: 1))
             .onTapGesture {
                 fenceMode = FPSOverlayFenceMode.current
                 fenceMode = fenceMode == 1 ? 6 : fenceMode == 6 ? 5 : fenceMode == 5 ? 0 : 1
@@ -491,7 +491,7 @@ struct FPSOverlay: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
                 .background(isCritical ? Color.red : Color.orange)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(isCritical ? Color.red : Color.orange, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(isCritical ? Color.red : Color.orange, lineWidth: 1))
         }
     }
 

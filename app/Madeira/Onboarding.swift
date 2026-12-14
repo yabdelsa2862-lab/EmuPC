@@ -444,19 +444,19 @@ struct OnboardingView: View {
     /// localdevvpn:// (canOpenURL; the scheme is declared in Info.plist), so nothing opens.
     private var localDevVPNPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header("Install LocalDevVPN", symbol: "network")
-            Text("EmuPC enables JIT through LocalDevVPN, a free app that gives EmuPC a network path to this \(device). Install it from the App Store, then come back.")
+            header("Install a Loopback VPN", symbol: "network")
+            Text("EmuPC enables JIT through a loopback VPN, a free app that gives EmuPC a network path to this \(device). LocalDevVPN has left the App Store: the guide shows how to get it again, or how to use sing-box MT with its Loopback profile instead.")
                 .fixedSize(horizontal: false, vertical: true)
             if localDevVPNInstalled {
                 Label("LocalDevVPN is installed", systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(.green)
                 primary("Continue", symbol: "arrow.right") { model.next() }
             } else {
-                primary("Get LocalDevVPN", symbol: "arrow.down.app") {
+                primary("Show Me How", symbol: "safari") {
                     LogStore.shared.log("[onboarding] LocalDevVPN app-store")
                     UIApplication.shared.open(LocalDevVPN.appStore)
                 }
-                secondary("I'll do this later") { model.next() }
+                secondary("I Already Have One") { model.next() }
             }
         }
     }
@@ -556,7 +556,7 @@ struct OnboardingView: View {
             header("Use StikDebug", symbol: "ant")
             VStack(alignment: .leading, spacing: 14) {
                 point(1, "Install [StikDebug](https://github.com/StikDebug/StikDebug/releases/latest) and import this \(device)'s pairing file into it.")
-                point(2, "Install and connect [LocalDevVPN](https://apps.apple.com/us/app/localdevvpn/id6755608044).")
+                point(2, "Install and connect a [loopback VPN](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn).")
                 point(3, "When you play, EmuPC opens StikDebug to enable JIT, then comes back.")
             }
             // Issue #8: choosing StikDebug without it left Settings › JIT with nothing to do.
@@ -585,7 +585,7 @@ struct OnboardingView: View {
 
     private var vpnNoteLabel: some View {
         Label {
-            Text("Before you play, connect [LocalDevVPN](https://apps.apple.com/us/app/localdevvpn/id6755608044). EmuPC enables JIT through it.")
+            Text("Before you play, connect your [loopback VPN](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn). EmuPC enables JIT through it.")
         } icon: {
             Image(systemName: "network")
         }
@@ -665,7 +665,7 @@ struct OnboardingView: View {
             Text("With the \(JITNetworkShortcut.name) shortcut, Enable JIT connects LocalDevVPN for you, turns Cellular Data off while there's no Wi-Fi, and puts both back, along with any VPN you were using, once the game starts.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 14) {
-                point(1, "Install [LocalDevVPN](https://apps.apple.com/us/app/localdevvpn/id6755608044).",
+                point(1, "Install [LocalDevVPN](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn).",
                       done: LocalDevVPN.isInstalled)
                 point(2, "Tap **Add the shortcut**, then **Add Shortcut** in Shortcuts.")
                 point(3, "Turn on **Use it for JIT**.", done: shortcut.enabled)
@@ -787,7 +787,7 @@ struct OnboardingView: View {
             Text("Your name and picture show on the controller home and in its guide. You can change them any time in Settings › Profile.")
             ProfileEditor()
                 .padding()
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             primary("Continue", symbol: "arrow.right") { model.next() }
         }
     }

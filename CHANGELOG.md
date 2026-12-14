@@ -2,6 +2,45 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.0.18
+
+EmuPC has a new look, and it brings together every fix from the 2.0.10 to 2.0.17 betas plus a new round of game fixes.
+
+#### A fresh new look
+- **New home screen.** Your last game fills the top with its art, with a big **Play** button to pick up where you left off and a **Played recently** row below.
+- **Controller home.** Big game covers sit in a sliding row, and the name and details change as you move. A Store banner shows your friends' most-played game and a pick for you.
+- **Simpler game page.** It shows the art, the cover, Play and the key facts, sized to fit its content. **Advanced settings** opens the full details. Options and Mods open right inside the controller home's details panel.
+- **Downloads** show a clear status with a big percentage. Unfinished Steam downloads survive a relaunch or reinstall and come back paused.
+- **Settings** follow the iOS style with coloured icons. Console-style menus no longer cover the whole screen.
+- **New app icon.**
+
+#### Game fixes
+- **Java games** (Project Zomboid, Slay the Spire) no longer freeze at startup. Two parts of the x86 emulator could wait on each other forever (#28, #32). Slay the Spire also gets the OpenGL layer it needs.
+- **Ubisoft Connect games** start. Ubisoft's launcher used to quit right away with "Error at hooking", and now it runs, signs in and starts the game. Far Cry 3 and Far Cry 4 have been played this way, and **Rayman Legends** gets recommended settings (#36). Thanks to rbarton124 for the Ubisoft Connect work.
+- **The Sims 3** gets past "Service initialization failed" and has recommended settings (#21).
+- **Dave the Diver** no longer freezes at startup (#25, #26).
+- **Balatro and other LÖVE games** no longer crash on start (#17).
+- **Slay the Spire 2, Stardew Valley and other .NET games** no longer freeze a few seconds into startup (#16).
+- **The Binding of Isaac and other 32-bit games** that reserve a big block of memory keep it inside their own memory, instead of crashing at startup (#15).
+- **Unity 6 games** (R.E.P.O.) draw at the screen's real size instead of one stretched pixel.
+- **RimWorld on an older branch** (such as 1.6) starts that branch's own program. When Steam updates a game or switches its branch, EmuPC now deletes the files the new version dropped, as Steam on Windows does (#33).
+- **Direct3D 9 games** no longer sit on a black window when the Wine Direct3D option is set without desktop OpenGL (#34).
+
+#### Smoother and faster
+- **OpenGL games aren't halved by the 60 FPS limit** any more. A frame that ran slightly long used to cost a whole extra frame (#15).
+- **OpenGL games that grow their picture** after starting no longer lose its right side (#15).
+- **60 Hz iPads** are no longer stuck at 30 FPS (#22).
+- **AVX support** for 64-bit games that use it across threads.
+- The FPS readout now counts frames from games running through GL4ES.
+
+#### JIT and setup
+- **JIT without LocalDevVPN.** LocalDevVPN has left the App Store. Enable JIT now works through any VPN that reaches this device: sing-box MT (Loopback profile), Clash Mi, WireGuard, Shadowrocket, Loon, Surge and others (#27). See the [guide](https://yabdelsa2862-lab.github.io/EmuPC/guide.html#vpn).
+- **"Graphics card the game sees"** now reaches 32-bit games, DirectDraw and Wine's Direct3D (#21).
+- **DirectX setup** in Steam games is skipped instead of failing every install, because EmuPC already has what it installs (#20).
+- Crash logs for 32-bit games now say where the crash happened, which helps fix games we can't test.
+
+Thanks to everyone who tested the betas and sent logs, and to @sKiLdUsT for the memory and OpenGL fixes in 2.0.15 and 2.0.16.
+
 ## EmuPC 2.0.9
 
 - **Mods:** a new Mods tab (and Mods on the controller home and in the Xbox button menu) finds mods for your games on Thunderstore, the Hollow Knight community's mod list and Steam Workshop. **Get** adds a mod and everything it needs, such as BepInEx; turn mods on and off or remove them, and the game's own files come back. You can also add a .zip, .7z, .dll or folder yourself (#3).

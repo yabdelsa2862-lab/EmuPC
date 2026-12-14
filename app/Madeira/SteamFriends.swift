@@ -768,7 +768,7 @@ struct SteamInviteBanner: View {
     var body: some View {
         if let invite = model.activeBannerInvite {
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(Color.green)
                     .frame(width: 4, height: 44)
 

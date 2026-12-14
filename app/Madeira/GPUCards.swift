@@ -120,11 +120,33 @@ enum GPUCards {
             ("MADEIRA_GPU_DEVICE", card.deviceHex),
         ]
         env.append(("MADEIRA_GPU_NAME", name(card, metalName: metalName)))
+        env.append(("WINE_D3D_CONFIG", pc ? wined3dConfig(card) : nil))
         return env
     }
 
-    /// The names win32u reads, unset by a launch without a card.
-    static let identityNames = ["MADEIRA_GPU_VENDOR", "MADEIRA_GPU_DEVICE", "MADEIRA_GPU_NAME"]
+    /// DirectDraw and Wine's own Direct3D (wined3d) ask neither DXMT nor win32u:
+    /// without this they report "WineD3D DirectDraw Emulation" or a guessed card
+    /// with 64-128 MB. The Sims 3 reads its card and texture memory there
+    /// (DeviceConfig.log: Texture memory 64MB, issue #21). WINE_D3D_CONFIG is
+    /// wined3d_main.c's comma list; a game's own env.WINE_D3D_CONFIG, applied
+    /// later, still replaces it.
+    static func wined3dConfig(_ card: GPUCard) -> String {
+        String(format: "VideoPciVendorID=0x%04x,VideoPciDeviceID=0x%04x,VideoMemorySize=%d",
+               card.vendor, card.device, videoMemoryMB(card))
+    }
+
+    /// Video memory a game sees through wined3d: the card's own, at most 2 GB
+    /// so a 32-bit game's DWORD sums stay positive (Diablo 2, wined3d's LONG_MAX note).
+    static func videoMemoryMB(_ card: GPUCard) -> Int {
+        switch card.id {
+        case "nvidia-7900gs": return 512
+        case "intel-uhd630": return 1024
+        default: return 2048
+        }
+    }
+
+    /// The names a launch without a card unsets (win32u's, and wined3d's card).
+    static let identityNames = ["MADEIRA_GPU_VENDOR", "MADEIRA_GPU_DEVICE", "MADEIRA_GPU_NAME", "WINE_D3D_CONFIG"]
 
     /// A game's prefs with sD3DDevice on the card it will see (Fallout 3 and
     /// New Vegas reopen their launcher when it changes; D3D9Identity.prefsFiles),

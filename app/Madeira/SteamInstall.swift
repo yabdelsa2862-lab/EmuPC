@@ -64,6 +64,18 @@ enum SteamInstallFiles {
         return Set(keys.prefix(512).compactMap { Int($0) })
     }
 
+    /// The manifest each of the record's own depots was installed from
+    /// (`InstalledDepots` › depot › `manifest`), by depot.
+    nonisolated static func installedManifests(appID: Int, steamApps: URL) -> [UInt32: UInt64] {
+        guard let state = record(appID: appID, steamApps: steamApps) else { return [:] }
+        var found: [UInt32: UInt64] = [:]
+        for (depot, entry) in (state["InstalledDepots"]?.fields ?? [:]).prefix(512) {
+            guard let id = UInt32(depot), let gid = entry["manifest"]?.string.flatMap({ UInt64($0) }), gid != 0 else { continue }
+            found[id] = gid
+        }
+        return found
+    }
+
     /// The DLC the install record holds: each `InstalledDepots` entry with a
     /// `dlcappid` (written by Madeira's downloads and by Valve's client), by DLC
     /// app, with the bytes its depots take when the record states them.
@@ -207,7 +219,7 @@ enum SteamInstallFiles {
 
     /// The `AppState` block of `appmanifest_<appid>.acf` when the file is
     /// readable, bounded, and names this app.
-    private static func record(appID: Int, steamApps: URL) -> SteamValue? {
+    private nonisolated static func record(appID: Int, steamApps: URL) -> SteamValue? {
         let url = steamApps.appendingPathComponent("appmanifest_\(appID).acf")
         guard let data = try? Data(contentsOf: url), data.count <= 1 << 20,
               var parser = try? SteamKeyValues(data), let root = try? parser.read(),

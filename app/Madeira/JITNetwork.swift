@@ -15,6 +15,7 @@
 import Darwin
 import Foundation
 import Network
+import os
 import UIKit
 
 /// Whether LocalDevVPN's loopback reaches this device's lockdownd at 10.7.0.1:62078
@@ -45,8 +46,10 @@ enum LoopbackProbe {
         let address: String
         /// utun (packet tunnels such as LocalDevVPN), ipsec or ppp.
         var isVPN: Bool { ["utun", "ipsec", "ppp"].contains { interface.hasPrefix($0) } }
-        /// LocalDevVPN's own tunnel: a VPN interface whose address is in its 10.7.0.0/16.
-        var isLocalDevVPN: Bool { isVPN && address.hasPrefix("10.7.") }
+        /// A loopback tunnel: LocalDevVPN (address in 10.7.0.0/16), or sing-box MT with
+        /// StikDebug's Loopback profile (tun 172.18.0.1/30, routes only 10.7.0.1/32),
+        /// the replacement since LocalDevVPN left the App Store (issue #27, Dec 2026).
+        var isLocalDevVPN: Bool { isVPN && (address.hasPrefix("10.7.") || address.hasPrefix("172.18.0.")) }
     }
 
     private static func target() -> sockaddr_in? {
@@ -108,9 +111,13 @@ enum LoopbackProbe {
         }
         guard let route = route() else { return done(false, "no route") }
         if requireVPN, !route.isVPN { return done(false, "routed via \(route.interface), not a VPN") }
-        if requireVPN, !route.isLocalDevVPN {
-            return done(false, "routed via \(route.interface) \(route.address): another VPN, not LocalDevVPN")
-        }
+        // Issue #27: LocalDevVPN left the App Store, so other loopback VPNs (sing-box MT,
+        // Clash Mi, Loon, Surge, Shadowrocket, WireGuard...) must count too. A VPN that is
+        // not a known loopback tunnel is accepted when lockdownd's port answers through
+        // it; that VPN interface is then remembered for vpnInterfaceUp. A VPN that only
+        // accepts every connection still gets this far, but JIT was always attempted
+        // after this check anyway; only the explanation of a failure differs.
+        let known = !requireVPN || route.isLocalDevVPN
         guard var addr = target() else { return done(false, "bad address") }
         let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard fd >= 0 else { return done(false, "socket: \(String(cString: strerror(errno)))") }
@@ -128,8 +135,12 @@ enum LoopbackProbe {
             getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len)
             guard err == 0 else { return done(false, "\(String(cString: strerror(err))) via \(route.interface)") }
         }
-        return done(true, "connected via \(route.interface) \(route.address)")
+        if !known { answeredInterface.withLock { $0 = route.interface } }
+        return done(true, "connected via \(route.interface) \(route.address)\(known ? "" : " (another loopback VPN)")")
     }
+
+    /// The VPN interface (not a known loopback tunnel) that lockdownd last answered through.
+    private static let answeredInterface = OSAllocatedUnfairLock<String?>(initialState: nil)
 
     static func check(timeout: TimeInterval = 0.4, completion: @escaping @MainActor (Result) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
@@ -155,7 +166,11 @@ enum LoopbackProbe {
 
     /// LocalDevVPN is connected: traffic to 10.7.0.1 leaves by its tunnel. Instant: no
     /// network traffic.
-    static var vpnInterfaceUp: Bool { route()?.isLocalDevVPN ?? false }
+    static var vpnInterfaceUp: Bool {
+        guard let route = route() else { return false }
+        if route.isLocalDevVPN { return true }
+        return route.isVPN && answeredInterface.withLock { $0 } == route.interface
+    }
 }
 
 /// The Madeira JIT shortcut, two ways to add it. `iCloudLink` opens Shortcuts straight at
