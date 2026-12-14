@@ -1574,9 +1574,11 @@ extension GameRecommendations {
     /// shaders ignore a typed view's element offset, so a view off a 64-byte boundary read the bytes before it (a flat
     /// texel or streaks in those frames). typed-view-align and typed-view-shadow stop that. Some frame stutters remain
     /// in the game. This is the owner's working list as it ran, without env.FEX_TSOENABLED = 1 (already FEX's default),
-    /// so it has no block of tested defaults.
+    /// so it has no block of tested defaults. Version 2 (EmuPC #39, iPhone Duo, 2.0.18): P3R.exe died with c0000005 8 s in,
+    /// after patching its inline syscall stub on a code page; MADEIRA_SMC_REOPEN_STRICT stops ml1301 reopening that page
+    /// behind FEX's back, so the patched code is translated again.
     static let persona3Reload = GameRecommendation(
-        id: "persona-3-reload", title: "Persona 3 Reload", version: 1,
+        id: "persona-3-reload", title: "Persona 3 Reload", version: 2,
         config: """
         # Madeira's recommended settings for Persona 3 Reload.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -1586,6 +1588,8 @@ extension GameRecommendations {
         real-suspend = 1
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
         env.MADEIRA_EC_HOOK_TRACE = 0
+        # Its code patches itself (a syscall stub): let FEX drop the old translation (EmuPC #39).
+        env.MADEIRA_SMC_REOPEN_STRICT = 1
         """,
         avx: true, nvidia: false, wineVCRT: false)
 

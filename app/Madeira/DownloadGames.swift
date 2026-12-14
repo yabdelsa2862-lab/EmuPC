@@ -417,6 +417,10 @@ struct DownloadGamesView: View {
             installToSection
         }
         .listStyle(.insetGrouped)
+        // The first section has no header, so the grouped list's default top margin left a tall empty band
+        // between the search field and the store chips; pull the chips up and tighten the gaps between sections.
+        .contentMargins(.top, 4, for: .scrollContent)
+        .listSectionSpacing(14)
         // EmuPC: a game moving into or out of Downloading slides instead of jumping.
         .animation(.smooth(duration: 0.35), value: steam.downloads.keys.sorted())
         .scrollContentBackground(colorScheme == .dark ? .hidden : .automatic)

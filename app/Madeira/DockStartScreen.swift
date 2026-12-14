@@ -446,6 +446,6 @@ struct SteamLaunchBackdrop: View {
 
     static func hero(_ appID: Int) -> URL? {
         guard appID > 0 else { return nil }
-        return URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appID)/library_hero.jpg")
+        return SteamCatalog.hero(appID)
     }
 }

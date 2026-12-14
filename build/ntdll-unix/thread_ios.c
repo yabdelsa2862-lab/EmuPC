@@ -2626,6 +2626,49 @@ static void ios_cxx_throw_diag( const EXCEPTION_RECORD *rec )
             ERR_(seh)( "[cxx-type]   ATL::CAtlException hr=%#lx\n", (unsigned long)hr );
         else if (strstr( first, "_com_error@@" ) && ios_cxx_read( obj + ptr, &hr, 4, guest32 ))
             ERR_(seh)( "[cxx-type]   _com_error hr=%#lx\n", (unsigned long)hr );
+        /* EmuPC #36: an uncaught std::exception ends in "Runtime Error! ... terminate it in an unusual way" with no
+         * hint of what failed (upc.exe threw std::system_error after Ubisoft Connect's sync). MSVC's std::exception is
+         * { vtable; __std_exception_data { const char *_What; bool _DoFree; } }; std::system_error adds
+         * error_code { int _Myval; const error_category *_Mycat; } after it. The category is named through its
+         * vtable's RTTI locator (vtable[-1]): 32-bit { sig, off, cdoff, TypeDescriptor* }, 64-bit the same with RVAs
+         * and the locator's own RVA at +20 giving the image base. Log only. */
+        else if (strstr( first, "@std@@" ) || strstr( list, "exception@std@@" ))
+        {
+            ULONG_PTR what = 0, cat = 0, vt = 0, col = 0;
+            char msg[160], catname[72] = "?";
+            ULONG code = 0;
+
+            msg[0] = 0;
+            if (ios_cxx_read( obj + ptr, &what, ptr, guest32 ) && what)
+            {
+                memset( msg, 0, sizeof(msg) );
+                if (!ios_cxx_read( what, msg, sizeof(msg) - 1, guest32 ))
+                {
+                    size_t n;   /* the string may end close to the end of its page: read less */
+                    for (n = 64; n >= 8 && !ios_cxx_read( what, msg, n, guest32 ); n /= 2) msg[0] = 0;
+                }
+                for (i = 0; msg[i]; i++) if ((unsigned char)msg[i] < 0x20 || (unsigned char)msg[i] >= 0x7f) msg[i] = '?';
+            }
+            if (strstr( first, "system_error@std@@" ) || strstr( first, "failure@ios_base@std@@" ) ||
+                strstr( first, "filesystem_error@" ) || strstr( first, "future_error@std@@" ))
+            {
+                ULONG_PTR ec = obj + 3 * ptr;   /* after vtable and __std_exception_data (padded to pointer size) */
+                if (ios_cxx_read( ec, &code, 4, guest32 ) && ios_cxx_read( ec + ptr, &cat, ptr, guest32 ) && cat &&
+                    ios_cxx_read( cat, &vt, ptr, guest32 ) && vt && ios_cxx_read( vt - ptr, &col, ptr, guest32 ) && col)
+                {
+                    ULONG c[6];
+                    if (ios_cxx_read( col, c, sizeof(c), guest32 ))
+                    {
+                        ULONG_PTR td = is64 ? (col - c[5]) + c[3] : (ULONG_PTR)c[3];
+                        ios_cxx_type_name( td, is64, guest32, catname, sizeof(catname) );
+                    }
+                }
+                ERR_(seh)( "[cxx-type]   error_code value=%lu (%#lx) category=%s what=\"%s\"\n", (unsigned long)code,
+                           (unsigned long)code, catname, msg );
+            }
+            else if (msg[0])
+                ERR_(seh)( "[cxx-type]   what=\"%s\"\n", msg );
+        }
     }
 }
 

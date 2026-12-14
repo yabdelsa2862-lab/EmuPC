@@ -34191,11 +34191,66 @@ static struct { uintptr_t base; SIZE_T real, size; } ios_oversize[IOS_OVERSIZE_S
 static unsigned ios_oversize_n;
 static pthread_mutex_t ios_oversize_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* EmuPC #43 (Vortex, Electron): Chromium's PartitionAlloc reserves a pool of P bytes aligned to P (32 GB here)
+ * by first trying exact-size reserves, then a padded unhinted one of 2P - 64 KB (0xfffff0000), freeing it and
+ * reserving exactly P at the aligned address inside. That padded size is just under the 64 GB floor, so nothing
+ * served it and the allocator stopped itself (int3) on the iPad's map (largest hole 32 GB). With
+ * oversize-reserve = 1: a padded request of 2P - 64 KB (P >= 16 GB) gets its real part at a P-aligned base, and
+ * the exact P reserve that follows at that base is served the same way. PartitionAlloc hands out a pool's super
+ * pages from the bottom, so the real part is what gets used. */
+static uintptr_t ios_oversize_pool_base;
+static SIZE_T ios_oversize_pool_size;
+
+static SIZE_T ios_oversize_padded_pool( SIZE_T want )
+{
+    SIZE_T p = want + 0x10000;
+    if (p < 0x800000000ULL || (p & (p - 1))) return 0;   /* 2P >= 32 GB, a power of two */
+    return p >> 1;
+}
+
 static NTSTATUS ios_oversize_reserve( void **ret, SIZE_T *size_ptr, ULONG type, ULONG protect )
 {
     long long cap_mb = ios_oversize_real_mb();
-    SIZE_T want = *size_ptr, real, floor;
+    SIZE_T want = *size_ptr, real, floor, pool = 0, align = IOS_OVERSIZE_ALIGN;
+    uintptr_t at = 0;
 
+    if ((type & ~MEM_TOP_DOWN) != MEM_RESERVE || cap_mb <= 0) goto plain;
+    if (!*ret && (pool = ios_oversize_padded_pool( want ))) align = pool;
+    else if (*ret && ios_oversize_pool_base && (uintptr_t)*ret == ios_oversize_pool_base &&
+             want == ios_oversize_pool_size)
+        at = ios_oversize_pool_base;   /* the exact reserve at the aligned base */
+    if (pool || at)
+    {
+        real = (SIZE_T)cap_mb << 20;
+        if (real > (pool ? pool : want)) real = pool ? pool : want;
+        for (; real >= ((SIZE_T)1 << 30); real >>= 1)
+        {
+            void *base = (void *)at;
+            SIZE_T sz = real, full = at ? want : ROUND_SIZE( 0, want, page_mask );
+            unsigned slot;
+
+            if (allocate_virtual_memory( &base, &sz, type, protect, 0, 0, at ? 0 : align, 0 )) continue;
+            if (at && (uintptr_t)base != at) { SIZE_T z = 0; NtFreeVirtualMemory( NtCurrentProcess(), &base, &z, MEM_RELEASE ); continue; }
+            pthread_mutex_lock( &ios_oversize_lock );
+            slot = ios_oversize_n++ % IOS_OVERSIZE_SLOTS;
+            ios_oversize[slot].base = (uintptr_t)base;
+            ios_oversize[slot].real = sz;
+            ios_oversize[slot].size = full;
+            if (pool) { ios_oversize_pool_base = (uintptr_t)base; ios_oversize_pool_size = pool; }
+            pthread_mutex_unlock( &ios_oversize_lock );
+            dprintf( 2, "[oversize] EmuPC#43 %s reserve of %llu MB (pool %llu MB): real %p+%llu MB, the other %llu MB "
+                     "is not mapped\n", at ? "exact pool" : "padded pool", (unsigned long long)(want >> 20),
+                     (unsigned long long)((pool ? pool : want) >> 20), base, (unsigned long long)(sz >> 20),
+                     (unsigned long long)((full - sz) >> 20) );
+            *ret = base;
+            *size_ptr = full;
+            return STATUS_SUCCESS;
+        }
+        dprintf( 2, "[oversize] EmuPC#43 %s reserve of %llu MB: no %s hole of 1 GB or more\n",
+                 at ? "exact pool" : "padded pool", (unsigned long long)(want >> 20), at ? "free" : "aligned" );
+        if (at) return STATUS_NO_MEMORY;
+    }
+plain:
     if (*ret || want < IOS_OVERSIZE_MIN || (type & ~MEM_TOP_DOWN) != MEM_RESERVE) return STATUS_NO_MEMORY;
     if (cap_mb <= 0)
     {
@@ -35209,6 +35264,13 @@ NTSTATUS WINAPI NtAllocateVirtualMemory( HANDLE process, PVOID *ret, ULONG_PTR z
             }
         }
 
+        /* EmuPC #43: PartitionAlloc's exact pool reserve at the base its padded reserve got (ios_oversize_padded_pool) */
+        if (st && jumbo_hint && ios_oversize_pool_base && (uintptr_t)jumbo_hint == ios_oversize_pool_base)
+        {
+            void *b = jumbo_hint;
+            SIZE_T z = jumbo_size;
+            if (!ios_oversize_reserve( &b, &z, type, protect )) { *ret = b; *size_ptr = z; st = STATUS_SUCCESS; }
+        }
         if (st && (type & MEM_COMMIT) && jumbo_hint) ios_oversize_commit_failed( jumbo_hint, jumbo_size, st );   /* ml1298 */
         if (is_jumbo) ios_jumbo_census( jumbo_hint, jumbo_size, st ? NULL : *ret, (unsigned)st );
         /* madeira-bcd: remember a helper's large reservation for ios_sc_reap_dead */

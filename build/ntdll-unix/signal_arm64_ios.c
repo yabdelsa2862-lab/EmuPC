@@ -5750,12 +5750,20 @@ static void *ios_mach_exception_thread( void *arg )
                      * the registers, each 16 KB page takes its own alias, the store is
                      * refused unless all of it has one, and Rn is written back only after
                      * the whole store. Rn == 31 is SP. */
+                    /* EmuPC #28: SIMD&FP STP/STNP S|D|Q, every addressing form:
+                     *   opc 101 1 0 mode 0 imm7 Rt2 Rn Rt, mask 0x3e400000 val 0x2c000000
+                     *   (opc 00 S, 01 D, 10 Q). Project Zomboid's JVM looped forever on
+                     *   [store-undecoded] 0xad3f8500 = STP Q0, Q1, [X8, #-16]! straddling a
+                     *   16 KB page of an RWX code heap, holding a lock the render thread
+                     *   waited on: the game ran with sound and never drew a frame. */
                     else if (((insn & 0x7e400000) == 0x28000000 && ((insn >> 23) & 3) != 2)
+                             || ((insn & 0x3e400000) == 0x2c000000 && (insn >> 30) != 3 && have_neon)
                              || ((insn & 0x3f600000) == 0x3c000000 && ((insn >> 10) & 3) != 2))
                     {
                         const int pair = (insn & 0x3c000000) == 0x28000000;
+                        const int vpair = (insn & 0x3e400000) == 0x2c000000;
                         const int rt = insn & 0x1f, rn = (insn >> 5) & 0x1f;
-                        uint8_t src[16];
+                        uint8_t src[32];
                         unsigned bytes = 0;
                         int64_t imm = 0;
                         int post = 0, wb = 0;
@@ -5773,6 +5781,19 @@ static void *ios_mach_exception_thread( void *arg )
                             bytes = 2 * elem;
                             memcpy( src, &a, elem );
                             memcpy( src + elem, &b, elem );
+                        }
+                        else if (vpair)
+                        {
+                            const unsigned mode = (insn >> 23) & 3;   /* 0 stnp, 1 post, 2 offset, 3 pre */
+                            const unsigned elem = 4u << (insn >> 30);  /* S 4, D 8, Q 16 */
+                            int64_t imm7 = (int64_t)((insn >> 15) & 0x7f);
+                            if (imm7 & 0x40) imm7 -= 0x80;
+                            imm = imm7 * (int64_t)elem;
+                            post = mode == 1;
+                            wb = mode == 1 || mode == 3;
+                            bytes = 2 * elem;
+                            memcpy( src, &neon_state.__v[rt], elem );
+                            memcpy( src + elem, &neon_state.__v[(insn >> 10) & 0x1f], elem );
                         }
                         else if (have_neon)
                         {
@@ -5820,7 +5841,7 @@ static void *ios_mach_exception_thread( void *arg )
                                 if (imm_store_n < 4)
                                     dprintf(STDERR_FILENO,
                                         "[imm-store] ml1283 #%d insn=0x%08x %s bytes=%u ea=0x%llx fault=0x%llx%s %s\n",
-                                        ++imm_store_n, insn, pair ? "stp" : "simd", bytes,
+                                        ++imm_store_n, insn, pair ? "stp" : vpair ? "stp-simd" : "simd", bytes,
                                         (unsigned long long)ea, (unsigned long long)fault_addr,
                                         wb ? " (writeback)" : "",
                                         emulated ? "emulated" : "REFUSED: a page of the store has no alias");
@@ -15997,7 +16018,49 @@ static void bus_handler( int signal, siginfo_t *siginfo, void *sigcontext )
                          * this is tightly gated to non-aliased pages, translated PCs and
                          * execute-capable Wine pages to avoid masking normal guest AVs
                          * or bypassing FEX's InvalidationTracker on aliased JIT pages. */
-                        if (!aliased && host_prot >= 0 && !(host_prot & VM_PROT_WRITE) &&
+                        /* EmuPC #39 (Persona 3 Reload): only when a NEIGHBOURING 4K
+                         * slice of this 16K host page wants W. When no slice does,
+                         * the write is the guest patching its own code on a page
+                         * FEX's InvalidationTracker set to RX to catch exactly
+                         * that: reopening it here skipped the invalidation, the
+                         * stale translation of the patched syscall stub ran and
+                         * loaded from 0xfffffffffffff305. Falling through lets
+                         * FEX invalidate and re-enable W (or the guest get its
+                         * AV, as on Windows). Opt-in per game for now
+                         * (MADEIRA_SMC_REOPEN_STRICT=1) because ml1301 came with
+                         * the GTA work; unset keeps the reopen-always behaviour. */
+                        static int reopen_any = -1;
+                        int neighbour_w = 0;
+                        if (reopen_any < 0)
+                        {
+                            const char *e = getenv( "MADEIRA_SMC_REOPEN_STRICT" );
+                            reopen_any = !(e && e[0] == '1');
+                        }
+                        if (!reopen_any)
+                        {
+                            extern int ios_page_expected_prot( const void *addr );
+                            uintptr_t gp = (uintptr_t)siginfo->si_addr & ~(uintptr_t)0xfff;
+                            int k;
+                            for (k = 0; k < WR_HPAGE / 0x1000; k++)
+                            {
+                                char *slice = hp + k * 0x1000;
+                                int p;
+                                if ((uintptr_t)slice == gp) continue;
+                                p = ios_page_expected_prot( slice );
+                                if (p > 0 && (p & PROT_WRITE)) { neighbour_w = 1; break; }
+                            }
+                            if (!neighbour_w)
+                            {
+                                static unsigned long declined;
+                                if (++declined <= 8)
+                                    ERR("[wr-strip] ml1301 declined on %p: no 4K slice of the 16K page wants W, "
+                                        "so this is the guest writing its own code (SMC) -- left to FEX's "
+                                        "invalidation / the guest AV (MADEIRA_SMC_REOPEN_STRICT) #%lu\n",
+                                        siginfo->si_addr, declined);
+                            }
+                        }
+                        if ((reopen_any || neighbour_w) &&
+                            !aliased && host_prot >= 0 && !(host_prot & VM_PROT_WRITE) &&
                             rx && (uintptr_t)pc >= rx && (uintptr_t)pc < rx + pool_sz &&
                             (want & PROT_EXEC))
                         {

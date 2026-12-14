@@ -27,6 +27,8 @@ struct SteamAppInfo {
     var libraryCapsule: String?
     var libraryHero: String?
     var headerImage: String?
+    /// `common.controller_support`: "full", "partial" or nil (keyboard and mouse only).
+    var controllerSupport: String?
     var parentID: UInt32?
     /// The app has a Steam Workshop (`common.workshop_visible`).
     var workshopVisible = false
@@ -385,6 +387,7 @@ struct SteamAppInfo {
                 info.libraryHero = asset((assets["library_hero"] as? [String: Any])?["image"])
             }
             info.headerImage = asset(common["header_image"])
+            if let pad = common["controller_support"] as? String, !pad.isEmpty, pad.utf8.count <= 16 { info.controllerSupport = pad.lowercased() }
             if let parent = (common["parent"] as? String).flatMap(UInt32.init), parent != 0, parent != info.appID {
                 info.parentID = parent
             }

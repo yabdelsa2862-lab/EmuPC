@@ -141,6 +141,9 @@ struct SettingsPagesList: View {
             }
         }
         .scrollContentBackground(colorScheme == .dark ? .hidden : .automatic)
+        // The status row has no section header, so the grouped list's default top margin left a tall
+        // empty band under the search field (same as the download store); pull it up.
+        .contentMargins(.top, 4, for: .scrollContent)
         .background {
             if colorScheme == .dark { AmbientGlassBackdrop() }
         }

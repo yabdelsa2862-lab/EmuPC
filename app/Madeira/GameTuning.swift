@@ -1049,6 +1049,15 @@ enum OpenGLGames {
         guard fm.fileExists(atPath: folder.path, isDirectory: &isDir) else { return false }
         if !isDir.boolValue { folder.deleteLastPathComponent() }
         let programs = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        // Unity and Unreal games draw through their engine DLL (Direct3D 11/12 on Windows),
+        // not the program, so a helper program beside them that imports opengl32 says
+        // nothing about the game. Cards & Tankards got the gl4es line, drew one flat
+        // colour, and the line came back each launch after the player removed it (EmuPC #35).
+        if programs.contains(where: {
+            let name = $0.lastPathComponent.lowercased()
+            return name == "unityplayer.dll" || name == "gameassembly.dll" || name == "engine"
+                || name.hasSuffix("_data") && fm.fileExists(atPath: $0.appendingPathComponent("globalgamemanagers").path)
+        }) { return false }
         // Java games (LWJGL: Slay the Spire, Project Zomboid) load opengl32 at run time from a
         // native library inside a .jar, so no .exe imports it. A bundled JRE or a .jar beside the
         // program means OpenGL. Without gl4es Slay the Spire's first shader failed with
@@ -1075,11 +1084,24 @@ enum OpenGLGames {
         let own = ownEntry ?? fileLines.first { key($0) == "env.MADEIRA_GL4ES" }
         let traced = lines.contains(where: oldTraces.contains)
         lines.removeAll(where: oldTraces.contains)
+        let path = entry.windowsPath
+        let added = LibraryPrefs.gl4esAdded(path)
         if uses(entry) {
+            // EmuPC #35: a line EmuPC put there and the player took out stays out.
+            if own?.trimmingCharacters(in: .whitespaces) == line, !added { LibraryPrefs.setGL4ESAdded(true, for: path) }
+            if own == nil && added && !traced { return false }
             guard own == nil || traced else { return false }
-            if own == nil { lines.append(line) }
+            if own == nil { lines.append(line); LibraryPrefs.setGL4ESAdded(true, for: path) }
         } else {
-            guard ownEntry == line || traced else { return false }
+            // Not an OpenGL game (any more): EmuPC's own line leaves the entry and,
+            // when EmuPC put it there, the game's settings file too.
+            let profile = GameProfile(windowsPath: path)
+            let inFile = added && fileLines.contains { $0.trimmingCharacters(in: .whitespaces) == line }
+            if inFile {
+                profile.text = fileLines.filter { $0.trimmingCharacters(in: .whitespaces) != line }.joined(separator: "\n")
+                LibraryPrefs.setGL4ESAdded(false, for: path)
+            }
+            guard ownEntry == line || traced || inFile else { return false }
             lines.removeAll { $0 == line }
         }
         entry.config = lines.isEmpty ? nil : lines.joined(separator: "\n")

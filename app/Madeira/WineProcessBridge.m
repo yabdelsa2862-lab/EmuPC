@@ -689,6 +689,42 @@ static void madeira_japanese_prefix(NSString *prefix)
            family.UTF8String);
 }
 
+/* EmuPC #33 (RimWorld): Unity finds a game's OS fonts by scanning C:\Windows\Fonts with FreeType and
+ * matching the family name inside each file (UnityPlayer.dll carries the literal path and no registry or GDI
+ * lookup), so a Wine font replacement cannot help: the prefix had only Tahoma and Wine's small set, and
+ * RimWorld's Arial/Calibri text drew nothing. The bundle's fonts-en holds Liberation Sans (SIL OFL 1.1, Red Hat;
+ * license file alongside) renamed to the families Arial and Calibri (Regular, Bold, Italic, Bold Italic; the OFL
+ * allows a renamed modified version and the reserved name "Liberation" is not used). They are copied into
+ * C:\windows\Fonts as emupc-*.ttf (again when the bundled file changed size); a real Arial or Calibri a game
+ * installs sits next to them. env.MADEIRA_FONTS_EN = 0 skips it. Log tag [fonts-en]. */
+static void madeira_western_fonts_prefix(NSString *prefix)
+{
+    extern void ws_log(const char *fmt, ...);
+    const char *e = getenv("MADEIRA_FONTS_EN");
+    char v[16];
+    if (e && *e == '0') return;
+    if (!(e && *e) && madeira_cfg_get("env.MADEIRA_FONTS_EN", v, sizeof v) && v[0] == '0') return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *srcDir = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"fonts-en"];
+    NSString *fontsDir = [prefix stringByAppendingPathComponent:@"drive_c/windows/Fonts"];
+    NSArray<NSString *> *files = [fm contentsOfDirectoryAtPath:srcDir error:nil];
+    if (!files.count) { ws_log("[fonts-en] fonts-en missing from the bundle"); return; }
+    [fm createDirectoryAtPath:fontsDir withIntermediateDirectories:YES attributes:nil error:nil];
+    unsigned copied = 0, failed = 0;
+    for (NSString *name in files) {
+        if (![name.pathExtension.lowercaseString isEqualToString:@"ttf"]) continue;
+        NSString *src = [srcDir stringByAppendingPathComponent:name];
+        NSString *dst = [fontsDir stringByAppendingPathComponent:name];
+        unsigned long long srcSize = [[fm attributesOfItemAtPath:src error:nil] fileSize];
+        if (!srcSize || [[fm attributesOfItemAtPath:dst error:nil] fileSize] == srcSize) continue;
+        [fm removeItemAtPath:dst error:nil];
+        if ([fm copyItemAtPath:src toPath:dst error:nil]) copied++; else failed++;
+    }
+    if (copied || failed)
+        ws_log("[fonts-en] %u Arial/Calibri stand-in font file(s) copied to C:\\windows\\Fonts%s", copied,
+               failed ? " (some could NOT be copied)" : "");
+}
+
 /***********************************************************************
  *           madeira_seed_prefix_if_needed
  *
@@ -745,6 +781,7 @@ void madeira_seed_prefix_if_needed(const char *prefix_path) {
         madeira_undo_appdata_skeleton( prefix );
         madeira_ensure_locallow( prefix );
         madeira_japanese_prefix( prefix );
+        madeira_western_fonts_prefix( prefix );
     }
 }
 
@@ -1692,6 +1729,10 @@ static void *wine_process_thread(void *arg) {
              * advertises. overwrite=0: an explicit setting still wins. */
             if (!strcmp(getenv("MADEIRA_GL_BACKEND"), "gles"))
                 setenv("LOVE_GRAPHICS_USE_OPENGLES", "1", 0);
+
+            /* EmuPC #31: gl4es stays silent when a game's shader fails to
+             * compile; this prints the compiler's error (only on failure). */
+            setenv("LIBGL_LOGSHADERERROR", "1", 0);
         }
 
         /* ml720: make Mono report unhandled exceptions and assembly-load failures.

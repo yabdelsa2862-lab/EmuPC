@@ -2519,8 +2519,13 @@ enum SteamCatalog {
         struct Results: Decodable { var items: [SteamMatch] }
         return Array(try JSONDecoder().decode(Results.self, from: data).items.prefix(30))
     }
-    static func cover(_ id: Int) -> URL? { URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(id)/library_600x900.jpg") }
-    static func hero(_ id: Int) -> URL? { URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(id)/library_hero.jpg") }
+    /// The named capsule/hero of an owned game first (SteamArtworkNames: newer apps have no legacy path), else the legacy path.
+    static func cover(_ id: Int) -> URL? {
+        SteamArtworkNames.url(id, hero: false) ?? URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(id)/library_600x900.jpg")
+    }
+    static func hero(_ id: Int) -> URL? {
+        SteamArtworkNames.url(id, hero: true) ?? URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(id)/library_hero.jpg")
+    }
 }
 
 /// Decoded covers, so a redraw (every move on the controller home) never reads and
@@ -3952,6 +3957,9 @@ struct LibraryView: View {
             }
         }
         .scrollContentBackground(colorScheme == .dark ? .hidden : .automatic)
+        // The status row has no section header, so the grouped list's default top margin left a tall
+        // empty band under the search field (same as the download store); pull it up.
+        .contentMargins(.top, 4, for: .scrollContent)
         .background {
             if colorScheme == .dark { AmbientGlassBackdrop() }
         }

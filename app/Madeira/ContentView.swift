@@ -4514,7 +4514,17 @@ struct TouchControlsOverlay: View {
     @ObservedObject private var zones = GestureZonesModel.shared
     @ObservedObject private var tv = TVCompanionModel.shared
     @ObservedObject private var external = ExternalDisplay.shared
+    @ObservedObject private var iface = InterfaceState.shared
     @State private var pinchBase: Double?
+
+    /// A real controller connected during a game hides the on-screen controls (the saved setting is kept);
+    /// when it disconnects they come back, and a game that had them off gets the on-screen controller.
+    /// env.MADEIRA_TOUCH_HIDE_WITH_PAD = 0 keeps the old behaviour (controls stay as set).
+    static var hideWithPad: Bool { MadeiraConfig.flag("MADEIRA_TOUCH_HIDE_WITH_PAD", fallback: true) }
+    private var padHides: Bool {
+        let session = library.current != nil || library.preparing != nil
+        return session && !m.editing && iface.controllerConnected && Self.hideWithPad
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -4536,7 +4546,7 @@ struct TouchControlsOverlay: View {
                         Color.clear.contentShape(editorCanvas(geo.size))
                             .onTapGesture { m.selected = nil; zones.selected = nil }
                     }
-                    if (m.visible || m.editing) && !library.blocksGameplayTouch {
+                    if (m.visible || m.editing) && !padHides && !library.blocksGameplayTouch {
                         if GestureZonesModel.enabled {
                             GestureZonesLayer(screen: geo.size, editing: m.editing)
                         }
@@ -4557,6 +4567,10 @@ struct TouchControlsOverlay: View {
             .onChange(of: geo.size) { _, _ in applyDefaultLayout(geo); configureGamepad(landscape: landscape) }
             .onChange(of: m.controls) { _, _ in configureGamepad(landscape: landscape) }
             .onChange(of: m.visible) { _, _ in configureGamepad(landscape: landscape) }
+            .onChange(of: iface.controllerConnected) { _, connected in
+                if !connected { showControlsAfterPadLeft() }
+                configureGamepad(landscape: landscape)
+            }
             .onChange(of: zones.padZoneIDs) { _, _ in configureGamepad(landscape: landscape) }
             .onChange(of: m.selected) { _, new in if new != nil { zones.selected = nil } }
             .onChange(of: m.editing) { _, _ in configureGamepad(landscape: landscape) }
@@ -4613,10 +4627,21 @@ struct TouchControlsOverlay: View {
         }
     }
 
+    /// The real controller left mid-game: bring the on-screen controls back so the game stays playable.
+    private func showControlsAfterPadLeft() {
+        let session = library.current != nil || library.preparing != nil
+        guard session, Self.hideWithPad, !m.editing, GamepadInput.touchEnabled else { return }
+        if m.controls.isEmpty, ControlPresetsModel.enabled {
+            ControlPresetsModel.shared.load(ControlPresetLayout.xboxID, screen: ControlPresetsModel.currentScreen(), reason: "pad-disconnected")
+        }
+        if !m.visible { m.visible = true }
+        LogStore.shared.log("[touch-xinput] controller disconnected: on-screen controls shown (\(m.controls.count) controls)")
+    }
+
     private func configureGamepad(landscape: Bool) {
         let session = library.current != nil || library.preparing != nil
         let tvPad = TVCompanionModel.shared.padIDs(session: session)
-        let ids = tv.showing(session: session) ? tvPad : landscape && m.visible
+        let ids = tv.showing(session: session) ? tvPad : landscape && m.visible && !padHides
             ? m.controls.filter { $0.action.padName.map(TouchPadAction.supported) ?? false }.map(\.id)
                 + (GestureZonesModel.enabled ? zones.zones.filter(\.feedsPad).map(\.id) : []) : []
         // Menus and the control editor keep the pad connected but take no input (#204);

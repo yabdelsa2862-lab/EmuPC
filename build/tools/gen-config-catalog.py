@@ -1227,6 +1227,19 @@ OVERLAY = {
                         "D3DKMTQueryAdapterInfo answers like a WDDM 3.1 driver (driver version, caps, device ids, "
                         "memory, performance data). Off (default): no adapter is listed, as before. Read at "
                         "session start."},
+    # ml1301's SMC write reopen (build/ntdll-unix/signal_arm64_ios.c), EmuPC #39.
+    "env.MADEIRA_SMC_REOPEN_STRICT": {"category": "Exceptions & threads", "title": "Let FEX handle self-patching code",
+                "kind": "bool", "default": "0",
+                "note": "1: a write from translated code to a page Windows calls read-and-execute reopens the page only "
+                        "when another 4K slice of the same 16K host page wants writing; otherwise the write goes to FEX, "
+                        "which throws away the old translation (games that patch their own code, Persona 3 Reload). "
+                        "0 (default): the page is always reopened (the behaviour since the GTA work). Read at session start."},
+    # TouchControlsOverlay (app/Madeira/ContentView.swift): on-screen controls and a real controller.
+    "env.MADEIRA_TOUCH_HIDE_WITH_PAD": {"category": "Windows, display & input", "title": "Hide touch controls while a controller is connected",
+                "kind": "bool", "default": "1",
+                "note": "1 (default): during a game a connected controller hides the on-screen controls, and when it "
+                        "disconnects they come back (a game with them off gets the on-screen Xbox controller). "
+                        "0: the on-screen controls stay as set whether a controller is connected or not."},
     # The registry's Fonts values for C:\windows\Fonts (wine dlls/win32u/font.c, update_external_font_keys).
     "env.MADEIRA_FONT_KEYS_REPAIR": {"category": "Windows, display & input", "title": "Repair the registry's font list",
                 "kind": "bool", "default": "1",

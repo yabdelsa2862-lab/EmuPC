@@ -236,10 +236,54 @@ enum AutoControls {
         return out
     }
 
-    /// Applies the layout to the running game and saves it as the game's own.
+    // MARK: Games that play with a controller
+
+    /// Whether the game plays with a controller itself, and how that is known. Steam's product info says so
+    /// (`controller_support` full or partial); otherwise, or with an older cache, a program or library in the
+    /// game's folder that imports XInput counts (read from the first 4 MB of each, at most 40 files).
+    static func nativeController(for entry: LibraryEntry) -> (yes: Bool, why: String) {
+        if let id = entry.steamAppID ?? entry.steamID,
+           let support = MainActor.assumeIsolated({ SteamOwnedLibrary.shared.game(id)?.controllerSupport }) {
+            return (["full", "partial"].contains(support), "Steam: \(support)")
+        }
+        guard let exe = LibraryEntry.hostURL(ofWindowsPath: entry.windowsPath) else { return (false, "no program") }
+        let fm = FileManager.default
+        var dirs = [exe.deletingLastPathComponent()]
+        let up = exe.deletingLastPathComponent().deletingLastPathComponent()
+        if !up.path.hasSuffix("drive_c") { dirs.append(up) }
+        let needles = ["xinput1_", "xinput9_1_0", "sdl2.dll", "sdl3.dll"].map { Data($0.utf8) }
+        var looked = 0
+        for dir in dirs {
+            for url in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+                let ext = url.pathExtension.lowercased()
+                guard ext == "exe" || ext == "dll", looked < 40 else { continue }
+                if ["sdl2.dll", "sdl3.dll"].contains(url.lastPathComponent.lowercased()) { return (true, url.lastPathComponent) }
+                looked += 1
+                guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
+                let data = (try? handle.read(upToCount: 4 << 20)) ?? Data()
+                try? handle.close()
+                let lower = Data(data.map { ($0 >= 0x41 && $0 <= 0x5A) ? $0 + 0x20 : $0 })
+                if needles.contains(where: { lower.range(of: $0) != nil }) { return (true, url.lastPathComponent + " imports XInput") }
+            }
+        }
+        return (false, "no XInput import in \(looked) file(s)")
+    }
+
+    /// Applies the layout to the running game and saves it as the game's own. A game that plays with a
+    /// controller gets the on-screen Xbox controller (touch XInput) instead of keys, since its own controller
+    /// support then works as with a real pad.
     @MainActor static func applyToCurrentGame() -> String {
         let model = LibraryModel.shared
         guard let entry = model.entries.first(where: { $0.id == model.current }) else { return "" }
+        let pad = nativeController(for: entry)
+        if pad.yes, GamepadInput.touchEnabled, ControlPresetsModel.enabled {
+            let controls = TouchControlsModel.shared
+            ControlPresetsModel.shared.load(ControlPresetLayout.xboxID, screen: ControlPresetsModel.currentScreen(), reason: "auto-native-pad")
+            controls.visible = true
+            model.saveCurrentProfile()
+            LogStore.shared.log("[auto-controls] \(entry.title): on-screen Xbox controller (\(pad.why))")
+            return "This game plays with a controller, so it gets the on-screen Xbox controller."
+        }
         let result = make(for: entry)
         let controls = TouchControlsModel.shared
         controls.selected = nil

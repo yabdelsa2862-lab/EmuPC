@@ -18,6 +18,16 @@ import SwiftUI
 // MARK: - Rules (Foundation only; tests/host/check-onboarding.py compiles this part)
 
 enum SteamGamesRules {
+    /// Steam apps that install alongside games but are not games themselves: Steamworks Common
+    /// Redistributables, Rockstar's RGL/SC files (GTA V Enhanced), Proton and the Steam Linux
+    /// Runtimes. They have no artwork and nothing to play, so the library leaves them out.
+    static func isHelperApp(id: Int, name: String) -> Bool {
+        if [228980, 1899670].contains(id) { return true }
+        let n = name.lowercased()
+        return n.hasPrefix("steamworks common") || n.hasPrefix("proton ") || n == "proton experimental" ||
+            n.hasPrefix("steam linux runtime") || n == "rgl/sc"
+    }
+
     /// One game of the section: installed by Steam, owned by the account, or both.
     struct Item: Identifiable, Equatable {
         let id: Int
@@ -167,7 +177,7 @@ enum SteamGamesRules {
     /// Steam's public store artwork for an App ID (no account data).
     static func cover(_ appID: Int) -> URL? {
         guard appID > 0 else { return nil }
-        return URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appID)/library_600x900.jpg")
+        return SteamCatalog.cover(appID)
     }
 
     static let assetBase = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
@@ -407,7 +417,8 @@ enum SteamDirectStart {
         scanning = true
         let drive = MadeiraDock.drive
         Task.detached(priority: .utility) {
-            let found = MadeiraDock.games(drive: drive)
+            // Steam helper apps are not games: hidden from the library (install code reads MadeiraDock.games itself).
+            let found = MadeiraDock.games(drive: drive).filter { !SteamGamesRules.isHelperApp(id: $0.id, name: $0.name) }
             var builds: [Int: Int] = [:], languages: [Int: String] = [:], depots: [Int: Set<Int>] = [:]
             var dlc: [Int: [Int: Int64]] = [:], branches: [Int: String] = [:]
             for game in found where SteamInstallPaths.isManaged(library: game.library) && game.installed {

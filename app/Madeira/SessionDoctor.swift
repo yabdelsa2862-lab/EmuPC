@@ -861,7 +861,12 @@ final class MicControl: ObservableObject {
 
     private func poll() {
         let now = madeira_mic_live() != 0
-        if live != now { live = now }
+        if live != now {
+            live = now
+            // EmuPC #28: muted, the pill no longer stays up; it says so briefly
+            // when a game starts using the mic, then fades.
+            if now && muted { show("Mic muted") }
+        }
         let raw = Double(madeira_mic_level()) / 1000
         // a quick rise, a slower fall, so speech reads as a steady glow
         let next = muted || !now ? 0 : max(raw, level * 0.6)
@@ -877,7 +882,9 @@ final class MicControl: ObservableObject {
         return live ? "On" : "On (not in use)"
     }
 
-    var pillVisible: Bool { live || muted || flash != nil }
+    /// Shown while a game records unmuted, and briefly after a change. Muted,
+    /// it fades after its message (EmuPC #28); the in-game menu still has Microphone.
+    var pillVisible: Bool { (live && !muted) || flash != nil }
 
     func toggle() {
         if permission == .denied {
@@ -908,18 +915,22 @@ final class MicControl: ObservableObject {
         flash = text
         flashTask?.cancel()
         flashTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { self.flash = nil }
         }
     }
 }
 
-/// The mic pill at the top of a running game: shown while the game records,
-/// while muted, and briefly after a change. Tap to mute or unmute.
+/// The mic pill at the top of a running game: shown while the game records
+/// unmuted, and briefly after a change (muted, it fades away). Tap to mute or unmute.
 struct MicIndicator: View {
     @ObservedObject private var mic = MicControl.shared
 
     var body: some View {
+        ZStack { pill }.animation(.easeOut(duration: 0.4), value: mic.pillVisible)
+    }
+
+    @ViewBuilder private var pill: some View {
         if mic.pillVisible {
             Button { mic.toggle() } label: {
                 HStack(spacing: 6) {
@@ -956,6 +967,7 @@ struct MicIndicator: View {
             .onDisappear { LibraryModel.shared.micButtonRect = .zero }
             .animation(.easeOut(duration: 0.15), value: mic.flash)
             .animation(.easeOut(duration: 0.15), value: mic.muted)
+            .transition(.opacity)
         }
     }
 }

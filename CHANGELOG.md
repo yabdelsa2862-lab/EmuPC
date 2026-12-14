@@ -2,6 +2,30 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.0.19
+
+Controllers and on-screen controls work together better, and this release fixes a round of game issues.
+
+#### Controls
+- **On-screen controller for controller games.** A game that plays with a controller (Steam lists controller support, or the game uses XInput or SDL) starts with the on-screen Xbox controller instead of keyboard keys.
+- **On-screen controls follow your real controller.** Connect a controller during a game and the on-screen controls hide. Disconnect it and they come back, so you can keep playing by touch. `env.MADEIRA_TOUCH_HIDE_WITH_PAD = 0` keeps the old behaviour.
+- **Microphone pill** shows for 3 seconds when it changes, then fades, instead of staying on screen (#28).
+
+#### Game fixes
+- **Cards & Tankards and other Unity games** no longer get the OpenGL layer by mistake, which left a flat single-colour screen. If you remove a setting EmuPC added to a game's config, it now stays removed (#35).
+- **RimWorld and other Unity games** that look for Arial or Calibri now show their menu text. EmuPC adds free stand-ins with the same letter widths (#33).
+- **Stardew Valley and other MonoGame games**: EmuPC clears leftover OpenGL errors that made MonoGame think it had no framebuffer support (#25).
+- **Persona 3 Reload**: code the game patches while it runs is now translated again, instead of running the old version (#39).
+- **Vortex and other Electron apps** get the 32 GB memory block Chromium asks for when **Large memory reservations** is on (#43).
+- **Ubisoft Connect** errors now name the exact failure in the log (#36).
+
+#### Library and look
+- **Newer Steam games show their covers** (Meccha Chameleon and others).
+- **Steam helper apps** (Steamworks Common Redistributables, Proton, runtimes) no longer show up as games.
+- **Store and Settings** no longer have an empty gap under the search field.
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.0.18
 
 EmuPC has a new look, and it brings together every fix from the 2.0.10 to 2.0.17 betas plus a new round of game fixes.

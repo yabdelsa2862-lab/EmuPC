@@ -17,7 +17,7 @@ BUILD_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$BUILD_DIR/../.." && pwd)"
 MINGW="${MADEIRA_MINGW:-$REPO_ROOT/toolchains/llvm-mingw-20260421-ucrt-macos-universal}"
 CACHE="$REPO_ROOT/toolchains/mesa-d3d12"
-WORK="$BUILD_DIR/work"
+WORK="${MESA_WORK:-$BUILD_DIR/work}"   # MESA_WORK: build elsewhere (e.g. an external drive)
 OUT="$REPO_ROOT/app/Madeira/x86_64-opengl"
 
 MESA_VERSION=26.2.4

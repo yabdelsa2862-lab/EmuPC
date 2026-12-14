@@ -19,6 +19,7 @@ enum LibraryPrefs {
     private static let realSuspendKey = "madeira.library.realSuspend"
     private static let gpuCardKey = "madeira.library.gpuCard"
     private static let japaneseKey = "madeira.library.japanese"
+    private static let gl4esAddedKey = "madeira.library.gl4esAdded"
 
     private static func dict<T>(_ key: String) -> [String: T] {
         (UserDefaults.standard.dictionary(forKey: key) as? [String: T]) ?? [:]
@@ -47,6 +48,12 @@ enum LibraryPrefs {
     /// and a Japanese font (MADEIRA_JAPANESE, WineProcessBridge.m madeira_japanese_prefix).
     static func japanese(_ windowsPath: String) -> Bool { (dict(japaneseKey) as [String: Bool])[windowsPath] ?? false }
     static func setJapanese(_ on: Bool, for windowsPath: String) { store(on ? true : nil, japaneseKey, windowsPath) }
+
+    /// EmuPC #35: EmuPC itself put "env.MADEIRA_GL4ES = 1" into this game's config
+    /// (OpenGLGames.apply). When the line is gone later, the player took it out, and
+    /// it is not put back.
+    static func gl4esAdded(_ windowsPath: String) -> Bool { (dict(gl4esAddedKey) as [String: Bool])[windowsPath] ?? false }
+    static func setGL4ESAdded(_ on: Bool, for windowsPath: String) { store(on ? true : nil, gl4esAddedKey, windowsPath) }
 
     /// "Graphics card the game sees": a GPUCards id, nil for no choice.
     static func gpuCard(_ windowsPath: String) -> String? { (dict(gpuCardKey) as [String: String])[windowsPath] }

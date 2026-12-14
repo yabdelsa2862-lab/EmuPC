@@ -35,6 +35,8 @@ struct SteamOwnedGame: Codable, Identifiable, Hashable, Sendable {
     var libraryCapsule: String?
     var libraryHero: String?
     var headerImage: String?
+    /// Steam's `controller_support` (full / partial); nil = none or an older cache.
+    var controllerSupport: String?
     var parentID: Int?
     /// Steam's launch configuration, for "Start with: The game" (SteamDirectStart);
     /// nil in older caches, which then ask Steam once (SteamOwnedLibrary.launchOptions).
@@ -68,6 +70,7 @@ struct SteamOwnedGame: Codable, Identifiable, Hashable, Sendable {
         installDir = info.installDir
         buildID = Int(info.buildID)
         libraryCapsule = info.libraryCapsule; libraryHero = info.libraryHero; headerImage = info.headerImage
+        controllerSupport = info.controllerSupport
         parentID = info.parentID.map(Int.init)
         launches = info.launches
         languages = info.languages.sorted()
@@ -289,6 +292,32 @@ struct SteamPlaytime: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Artwork names
+
+/// The store artwork names of the owned games (PICS `library_assets_full`), for
+/// SteamCatalog.cover/hero, which are called from anywhere. Newer apps publish
+/// their capsule and hero only under a hashed folder, so the legacy
+/// `library_600x900.jpg` path is empty for them and their covers were blank
+/// (Meccha Chameleon).
+enum SteamArtworkNames {
+    private static let lock = NSLock()
+    private static var names: [Int: (capsule: String?, hero: String?)] = [:]
+
+    static func update(_ games: [SteamOwnedGame]) {
+        var next: [Int: (capsule: String?, hero: String?)] = [:]
+        for game in games where game.libraryCapsule != nil || game.libraryHero != nil {
+            next[game.id] = (game.libraryCapsule, game.libraryHero)
+        }
+        lock.lock(); names = next; lock.unlock()
+    }
+
+    static func url(_ appID: Int, hero: Bool) -> URL? {
+        lock.lock(); let entry = names[appID]; lock.unlock()
+        guard let name = hero ? entry?.hero : entry?.capsule, SteamGamesRules.safeAssetName(name) else { return nil }
+        return URL(string: SteamGamesRules.assetBase + "\(appID)/" + name)
+    }
+}
+
 // MARK: - Model
 
 @MainActor
@@ -308,7 +337,7 @@ final class SteamOwnedLibrary: ObservableObject {
     static var cdnRotationEnabled: Bool { SteamSignIn.flag("MADEIRA_STEAM_CDN_ROTATE", default: true) }
 
     @Published private(set) var signedIn = false
-    @Published private(set) var owned: [SteamOwnedGame] = [] { didSet { ownedRevision &+= 1 } }
+    @Published private(set) var owned: [SteamOwnedGame] = [] { didSet { ownedRevision &+= 1; SteamArtworkNames.update(owned) } }
     /// Changes with every write to `owned`, so a reader can keep what it derived from the records.
     private(set) var ownedRevision = 0
     @Published private(set) var refreshing = false
