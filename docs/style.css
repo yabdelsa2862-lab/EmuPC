@@ -138,9 +138,10 @@ a.card .more{display:inline-block;margin-top:14px;color:var(--accent);font-weigh
 .gallery a{display:block;flex:1;overflow:hidden}
 .gallery img{display:block;width:100%;height:100%;aspect-ratio:1600/736;object-fit:cover;transition:transform .4s}
 .gallery figure.big img{aspect-ratio:auto}
+.gallery figure.tall img{aspect-ratio:828/1150;object-position:top}
 .gallery a:hover img{transform:scale(1.03)}
 .gallery figcaption{padding:10px 14px;font-size:14px;color:var(--muted)}
-@media (max-width:860px){.gallery{grid-template-columns:1fr 1fr}.gallery figure{grid-column:span 1;grid-row:auto}.gallery figure.big{grid-column:span 2}.gallery figure.big img{aspect-ratio:1600/901}}
+@media (max-width:860px){.gallery{grid-template-columns:1fr 1fr}.gallery figure{grid-column:span 1;grid-row:auto}.gallery figure.big{grid-column:span 2}.gallery figure.big img{aspect-ratio:1600/736}.gallery figure.tall{grid-column:span 1}}
 @media (max-width:520px){.gallery{grid-template-columns:1fr}.gallery figure.big{grid-column:span 1}}
 
 /* setup */

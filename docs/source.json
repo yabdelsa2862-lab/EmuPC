@@ -21,11 +21,13 @@
       "tintColor": "#AF52DE",
       "category": "games",
       "screenshots": [
-        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
-        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home-touch.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/library.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store-touch.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-sheet.jpg",
         "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg",
-        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg",
-        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/auto-controller.jpg",
+        "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg",
         "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/quake2-action.jpg"
       ],
       "versions": [

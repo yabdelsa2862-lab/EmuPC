@@ -52,8 +52,13 @@ other people find it.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" alt="Home: jump back in to your last game" width="49%">
-  <img src="docs/screenshots/store.jpg" alt="Store: Steam, GOG and Epic in one place" width="49%">
+  <img src="docs/screenshots/home-touch.jpg" alt="Home: pick up the game you played last" width="32%">
+  <img src="docs/screenshots/library.jpg" alt="Library: your games with their covers" width="32%">
+  <img src="docs/screenshots/store-touch.jpg" alt="Store: Steam, GOG, Epic, EA and itch.io in one place" width="32%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="Controller home: your games on a big-screen carousel" width="49%">
+  <img src="docs/screenshots/auto-controller.jpg" alt="An on-screen Xbox controller, set up by itself for a game that supports controllers" width="49%">
 </p>
 <p align="center">
   <img src="docs/screenshots/guide.jpg" alt="The guide, opened with the Xbox button" width="49%">

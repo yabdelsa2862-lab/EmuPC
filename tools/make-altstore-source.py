@@ -118,7 +118,7 @@ versions.sort(key=lambda v: version_tuple(v["version"]), reverse=True)
 if not versions:
     sys.exit("No release from 2.0.2 on with an .ipa; source.json left as it was.")
 
-shots = ["home.jpg", "game-card.jpg", "ets2-drive.jpg", "store.jpg", "download.jpg", "quake2-action.jpg"]
+shots = ["home-touch.jpg", "library.jpg", "store-touch.jpg", "game-sheet.jpg", "ets2-drive.jpg", "auto-controller.jpg", "home.jpg", "quake2-action.jpg"]
 source = {
     "name": "EmuPC",
     "identifier": "io.github.emupc.source",
