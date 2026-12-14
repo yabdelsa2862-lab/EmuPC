@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-14T03:29:21Z",
- "reports": 7,
+ "updated": "2026-12-14T23:13:45Z",
+ "reports": 8,
  "games": [
   {
    "game": "Brotato",
@@ -104,6 +104,33 @@
     }
    ],
    "notes": []
+  },
+  {
+   "game": "High On Life",
+   "reports": 1,
+   "results": {
+    "Plays, with problems": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.18",
+   "issues": [
+    {
+     "number": 44,
+     "result": "Plays, with problems",
+     "created": "2026-12-14"
+    }
+   ],
+   "notes": [
+    {
+     "number": 44,
+     "text": "Runs at the very lowest of graphics in EmuPC and set in game too. Not a pleasant experience overall."
+    }
+   ]
   },
   {
    "game": "Persona 3 Reload",
