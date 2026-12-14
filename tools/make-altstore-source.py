@@ -66,7 +66,7 @@ def news_items(rels):
                         + highlights(r.get("body")))[:240],
             "date": r["published_at"][:10],
             "tintColor": "#FF9F0A" if beta else TINT,
-            "imageURL": f"{SITE}/screenshots/{NEWS_SHOTS[i % len(NEWS_SHOTS)]}",
+            "imageURL": f"{SITE}/screenshots/{NEWS_SHOTS[i % len(NEWS_SHOTS)]}{SHOTS_V}",
             "url": r["html_url"],
             "notify": False,
         }
@@ -79,7 +79,7 @@ def news_items(rels):
         "caption": "Install, turn on JIT, sign in to your stores and play. The setup guide walks you through it.",
         "date": "2026-11-30",
         "tintColor": TINT,
-        "imageURL": f"{SITE}/screenshots/guide.jpg",
+        "imageURL": f"{SITE}/screenshots/guide.jpg{SHOTS_V}",
         "url": f"{SITE}/setup.html",
         "notify": False,
     })
@@ -118,7 +118,8 @@ versions.sort(key=lambda v: version_tuple(v["version"]), reverse=True)
 if not versions:
     sys.exit("No release from 2.0.2 on with an .ipa; source.json left as it was.")
 
-shots = ["home-touch.jpg", "library.jpg", "store-touch.jpg", "game-sheet.jpg", "ets2-drive.jpg", "auto-controller.jpg", "home.jpg", "quake2-action.jpg"]
+shots = ["home-touch.jpg", "library.jpg", "store-touch.jpg", "game-sheet.jpg", "auto-controller.jpg", "ets2-drive.jpg", "home.jpg"]
+SHOTS_V = "?v=7"  # bump when a screenshot changes: AltStore caches images by URL
 source = {
     "name": "EmuPC",
     "identifier": "io.github.emupc.source",
@@ -147,7 +148,7 @@ source = {
         "iconURL": f"{SITE}/assets/icon.png",
         "tintColor": TINT,
         "category": "games",
-        "screenshots": [f"{SITE}/screenshots/{s}" for s in shots],
+        "screenshots": [f"{SITE}/screenshots/{s}{SHOTS_V}" for s in shots],
         "versions": versions,
         "appPermissions": {
             "entitlements": [
