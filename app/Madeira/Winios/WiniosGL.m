@@ -33,6 +33,7 @@
 #import <OpenGLES/ES3/glext.h>
 #import <QuartzCore/CAMetalLayer.h>
 
+#include <mach/mach_time.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -331,6 +332,32 @@ static double gl_cap_frame_time(void) {
     }
 }
 
+static int gl_present_limiter_enabled(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("MADEIRA_PRESENT_LIMITER"); on = !(e && e[0] == '0'); }   // 0: revert to presentDrawable:afterMinimumDuration:
+    return on;
+}
+
+static void gl_pace_to(double period_s) {
+    static mach_timebase_info_data_t tb;
+    static _Thread_local uint64_t deadline_abs;
+    static _Thread_local uint64_t last_period_abs;
+    if (!tb.denom) mach_timebase_info(&tb);
+    uint64_t period_abs = (uint64_t)(period_s * 1e9 * (double)tb.denom / (double)tb.numer);
+    uint64_t now_abs = mach_absolute_time();
+    if (!deadline_abs || period_abs != last_period_abs || now_abs > deadline_abs + period_abs) {
+        last_period_abs = period_abs;
+        deadline_abs = now_abs + period_abs;
+        return;
+    }
+    if (now_abs >= deadline_abs) {
+        deadline_abs += period_abs;
+        return;
+    }
+    mach_wait_until(deadline_abs);
+    deadline_abs += period_abs;
+}
+
 // Draw slot `s` (its IOSurface, rows bottom-up) onto the presenter's layer.
 static BOOL present_slot(MadeiraGLPresenter *p, GLSlot *s, void *hwnd) {
     CAMetalLayer *layer = p->layer;
@@ -353,11 +380,18 @@ static BOOL present_slot(MadeiraGLPresenter *p, GLSlot *s, void *hwnd) {
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [enc endEncoding];
     // The session's FPS limit (madeira_set_vsync_locked, DXMT's vsync mode), applied
-    // the way DXMT applies it: the drawable is held for the frame time, and the
-    // layer's drawable pool then holds the game to the cap.
+    // the way DXMT applies it: hold the producer to the deadline with mach_wait_until
+    // and present with no minimum duration (MADEIRA_PRESENT_LIMITER=0 reverts to
+    // afterMinimumDuration).
     double minimum = gl_cap_frame_time();
-    if (minimum > 0) [cb presentDrawable:drawable afterMinimumDuration:minimum];
-    else [cb presentDrawable:drawable];
+    if (minimum > 0 && gl_present_limiter_enabled()) {
+        gl_pace_to(minimum);
+        [cb presentDrawable:drawable];
+    } else if (minimum > 0) {
+        [cb presentDrawable:drawable afterMinimumDuration:minimum];
+    } else {
+        [cb presentDrawable:drawable];
+    }
     [cb commit];
     s->last = cb;
     atomic_fetch_add_explicit(&gl_present_count, 1, memory_order_relaxed);

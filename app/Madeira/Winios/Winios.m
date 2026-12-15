@@ -1963,18 +1963,20 @@ CAMetalLayer *winios_metal_layer_for_hwnd(void *hwnd) {
             ml.device = MTLCreateSystemDefaultDevice();
             ml.pixelFormat = MTLPixelFormatBGRA8Unorm;
             ml.opaque = YES;
-            /* EmuPC: two drawables, not iOS's default three. A game drawing at
-             * the display's rate filled all three, so what was shown ran up to two
-             * frames (~33 ms at 60 Hz) behind the input. MADEIRA_WINDOW_DRAWABLES=3
-             * restores the default.
-             * EmuPC #22: on a 60 Hz panel (iPad mini) two drawables turn every frame
-             * slower than 16.7 ms into a 33 ms one, so games sat at 30 fps whatever
-             * the limit. Below 120 Hz the default is three; MADEIRA_WINDOW_DRAWABLES=2
-             * or 3 still decides. */
+            /* Default to iOS's native three drawables on all panels. On iOS
+             * CoreAnimation, a two-drawable CAMetalLayer cannot sustain one
+             * present per vblank once nextDrawable unblocks past backboardd's
+             * commit cutoff for the next refresh, locking throughput to half the
+             * active panel rate: 30 FPS when ProMotionIntent parks a 120 Hz
+             * panel at 60 Hz for the 60 FPS cap (EmuPC #15, #22, #36), and
+             * 60 FPS when the panel runs at 120 Hz in Max mode. Producer-side
+             * mach_wait_until pacing (MADEIRA_PRESENT_LIMITER) keeps the
+             * three-drawable queue empty so frames do not stack ahead of input.
+             * MADEIRA_WINDOW_DRAWABLES=2|3 overrides. */
             {
                 const char *n = getenv("MADEIRA_WINDOW_DRAWABLES");
                 const NSInteger panelHz = UIScreen.mainScreen.maximumFramesPerSecond;
-                NSUInteger count = panelHz >= 100 ? 2 : 3;
+                NSUInteger count = 3;
                 if (n && *n == '3') count = 3;
                 else if (n && *n == '2') count = 2;
                 ml.maximumDrawableCount = count;
