@@ -2,6 +2,26 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.1
+
+A round of game fixes, from Ubisoft Connect to Vortex, plus StikDebug inside LiveContainer.
+
+#### Game fixes
+- **Ubisoft Connect games no longer stop with a Visual C++ "Runtime Error!"** after syncing achievements. Ubisoft Connect looks for Windows' `icu.dll` to read time zones. EmuPC now has one, which passes the calls to the ICU library built into iOS (#36).
+- **Rayman Legends** keeps its saved screen size in step with EmuPC's **Resolution**, so it no longer draws in a small top-left corner. It also runs windowed, so it no longer hides itself when Ubisoft Connect opens a window. Its recommended settings include an Xbox 360 controller that's there from the start (#36).
+- **Persona 3 Reload**: the touch controller is there from the moment the game starts, so the game sees it (#39).
+- **Stardew Valley**: its recommended settings keep .NET's code memory protected, which fixes a hang at startup (#25).
+- **Vortex and other Electron apps**: with **Large memory reservations** on and `env.MADEIRA_SC_PA_POOLS = 1` in the app's config, Chromium gets all of the memory it uses from its 32 GB pool, instead of half of it (#43).
+- **Unreal Engine games** are no longer mistaken for OpenGL games. A wrong OpenGL line an older EmuPC added to a Direct3D game's settings is removed (#39).
+
+#### JIT
+- **StikDebug inside LiveContainer**: EmuPC recognises LiveContainer more reliably, so **Enable JIT with StikDebug** is offered there again instead of showing *Not detected*. Older StikDebug versions are detected too (#12).
+
+#### For contributors
+- The public repository matches the code this build comes from, and a clean build from source works: the patch scripts, the OpenGL layer, the Windows runtime pieces and `tools/build/package-ipa.sh` (#45).
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.0.19
 
 Controllers and on-screen controls work together better, and this release fixes a round of game issues.
