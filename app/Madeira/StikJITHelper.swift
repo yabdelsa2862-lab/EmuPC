@@ -56,7 +56,20 @@ enum StikJITHelper {
     }
 
     /// True inside LiveContainer, where whether StikDebug is installed cannot be checked.
-    static var detectionUnknown: Bool { getenv("LC_HOME_PATH") != nil }
+    static var detectionUnknown: Bool { insideLiveContainer }
+
+    /// Inside LiveContainer (or another app that runs EmuPC from its own files). LC_HOME_PATH
+    /// is what older LiveContainer sets; EmuPC #12 (LiveContainer with StikDebug 3.3.0) still
+    /// showed "Not detected", so also: an app iOS installed always runs from
+    /// /var/containers/Bundle/Application/, and one LiveContainer runs never does.
+    static let insideLiveContainer: Bool = {
+        if getenv("LC_HOME_PATH") != nil { return true }
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return !Bundle.main.bundlePath.lowercased().contains("/containers/bundle/application/")
+        #endif
+    }()
 
     /// Open StikDebug with our JIT script embedded in the URL.
     /// PID targets this running process rather than asking StikDebug to launch a
