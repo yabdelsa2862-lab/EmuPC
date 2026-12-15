@@ -39,6 +39,15 @@
 WINE_DEFAULT_DEBUG_CHANNEL(seh);
 WINE_DECLARE_DEBUG_CHANNEL(relay);
 
+struct xcontext
+{
+    ARM64EC_NT_CONTEXT c;
+    CONTEXT_EX c_ex;
+    char xs[sizeof(XSTATE) + 64];
+};
+
+C_ASSERT( sizeof(struct xcontext) == 0x670 );
+
 /* xtajit64.dll functions */
 static void     (WINAPI *pBTCpu64FlushInstructionCache)(const void*,SIZE_T);
 static BOOLEAN  (WINAPI *pBTCpu64IsProcessorFeaturePresent)(UINT);
@@ -69,7 +78,9 @@ static NTSTATUS (WINAPI *pThreadInit)(void);
 static void     (WINAPI *pThreadTerm)(HANDLE,LONG);
 static void     (WINAPI *pUpdateProcessorInformation)(SYSTEM_CPU_INFORMATION*);
 
-static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX];
+/* store full xstate before the config is fully initialized */
+static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX] = { [PF_AVX_INSTRUCTIONS_AVAILABLE] = TRUE };
+
 static BYTE KiUserExceptionDispatcher_orig[16]; /* to detect patching */
 extern void KiUserExceptionDispatcher_thunk(void) asm("EXP+#KiUserExceptionDispatcher");
 
@@ -909,6 +920,7 @@ NTSTATUS arm64ec_process_init( HMODULE module )
     {
         for (unsigned int i = 0; i < PROCESSOR_FEATURE_MAX; i++)
             emulated_processor_features[i] = pBTCpu64IsProcessorFeaturePresent( i );
+
         status = create_cross_process_work_list( info );
         ERR( "arm64ec_process_init: create_cross_process_work_list -> %lx\n", status );
     }
@@ -1365,16 +1377,18 @@ NTSTATUS SYSCALL_API NtAllocateVirtualMemoryEx( HANDLE process, PVOID *ret, SIZE
 NTSTATUS SYSCALL_API NtContinue( CONTEXT *context, BOOLEAN alertable )
 {
     ARM64_NT_CONTEXT arm_ctx;
+    NTSTATUS status;
 
-    context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context );
+    if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
     return syscall_NtContinue( &arm_ctx, alertable );
 }
 
 NTSTATUS SYSCALL_API NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
 {
     ARM64_NT_CONTEXT arm_ctx;
+    NTSTATUS status;
 
-    context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context );
+    if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
     return syscall_NtContinueEx( &arm_ctx, args );
 }
 
@@ -1807,9 +1821,25 @@ NTSTATUS SYSCALL_API NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_
 NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
 {
     ARM64_NT_CONTEXT arm_ctx = { .ContextFlags = ctx_flags_x64_to_arm( context->ContextFlags ) };
-    NTSTATUS status = syscall_NtGetContextThread( handle, &arm_ctx );
+    NTSTATUS status;
 
-    if (!status) context_arm_to_x64( (ARM64EC_NT_CONTEXT *)context, &arm_ctx );
+    if ((context->ContextFlags & CONTEXT_AMD64_XSTATE) == CONTEXT_AMD64_XSTATE)
+    {
+        CONTEXT_EX *context_ex = (CONTEXT_EX *)(context + 1);
+        XSTATE *xstate = (XSTATE *)((char *)context_ex + context_ex->XState.Offset);
+
+        if (context_ex->XState.Length < sizeof(XSAVE_AREA_HEADER) || context_ex->XState.Length > sizeof(*xstate))
+            return STATUS_INVALID_PARAMETER;
+
+        xstate->Mask &= XSTATE_MASK_AVX & RtlGetEnabledExtendedFeatures( XSTATE_MASK_AVX );
+        xstate->CompactionMask = 0;
+        if ((xstate->Mask & XSTATE_MASK_AVX) && context_ex->XState.Length < sizeof(*xstate))
+            return STATUS_BUFFER_OVERFLOW;
+    }
+
+    status = syscall_NtGetContextThread( handle, &arm_ctx );
+    if (!status) context_arm_to_x64( (ARM64EC_NT_CONTEXT *)context, &arm_ctx,
+                                     ctx_flags_arm_to_x64( arm_ctx.ContextFlags ) | (context->ContextFlags & CONTEXT_AMD64_XSTATE));
 
     /* ml715: WHAT THE CALLER ACTUALLY RECEIVES.
      *
@@ -2269,8 +2299,9 @@ NTSTATUS SYSCALL_API NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class, v
 NTSTATUS SYSCALL_API NtRaiseException( EXCEPTION_RECORD *rec, CONTEXT *context, BOOL first_chance )
 {
     ARM64_NT_CONTEXT arm_ctx;
+    NTSTATUS status;
 
-    context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context );
+    if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
     return syscall_NtRaiseException( rec, &arm_ctx, first_chance );
 }
 
@@ -2294,8 +2325,9 @@ NTSTATUS SYSCALL_API NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
 NTSTATUS SYSCALL_API NtSetContextThread( HANDLE handle, const CONTEXT *context )
 {
     ARM64_NT_CONTEXT arm_ctx;
+    NTSTATUS status;
 
-    context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context );
+    if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
     return syscall_NtSetContextThread( handle, &arm_ctx );
 }
 
@@ -3016,6 +3048,58 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
                              (void *)rec->ExceptionInformation[0] );
                 }
 
+                /* EmuPC #31: MSVC C++ throw (0xe06d7363). LOVE (Balatro) throws
+                 * love::Exception during startup and shows its error screen with
+                 * no text, so the message only exists in the thrown object.
+                 * params: [0]=0x19930520 magic, [1]=object, [2]=ThrowInfo RVA,
+                 * [3]=image base. Print the first catchable type's decorated name
+                 * and the message: std::exception::_What at +8, else an MSVC
+                 * std::string member right after the std::exception base (+0x18;
+                 * love::Exception and runtime_error-style classes). */
+                if (rec->ExceptionCode == 0xe06d7363 && rec->NumberParameters >= 4)
+                {
+                    ULONG_PTR obj = rec->ExceptionInformation[1];
+                    ULONG_PTR base = rec->ExceptionInformation[3];
+                    ULONG_PTR ti = base + (ULONG)rec->ExceptionInformation[2];
+                    INT cta_rva = 0, ct_rva = 0, td_rva = 0;
+                    SIZE_T got = 0;
+                    char nm[96];
+
+                    memset( nm, 0, sizeof(nm) );
+                    if (base && (ULONG)rec->ExceptionInformation[2]
+                        && !NtReadVirtualMemory( GetCurrentProcess(), (void *)(ti + 12), &cta_rva, 4, &got ) && cta_rva
+                        && !NtReadVirtualMemory( GetCurrentProcess(), (void *)(base + cta_rva + 4), &ct_rva, 4, &got ) && ct_rva
+                        && !NtReadVirtualMemory( GetCurrentProcess(), (void *)(base + ct_rva + 4), &td_rva, 4, &got ) && td_rva
+                        && !NtReadVirtualMemory( GetCurrentProcess(), (void *)(base + td_rva + 16), nm, sizeof(nm) - 1, &got ))
+                    {
+                        SIZE_T j;
+                        for (j = 0; j < sizeof(nm) - 1; j++)
+                            if (nm[j] && (nm[j] < 32 || (unsigned char)nm[j] >= 127)) { nm[j] = 0; break; }
+                        ERR( "[exc] emupc31   MSVC C++ throw type=\"%s\" obj=%p\n", nm, (void *)obj );
+                    }
+                    else
+                        ERR( "[exc] emupc31   MSVC C++ throw, type info unreadable (base=%p ti=%p)\n",
+                             (void *)base, (void *)ti );
+
+                    if (obj)
+                    {
+                        ULONG_PTR what = 0;
+                        struct { ULONG_PTR buf[2]; ULONG_PTR size, cap; } s;
+
+                        if (!NtReadVirtualMemory( GetCurrentProcess(), (void *)(obj + 8), &what, sizeof(what), &got )
+                            && got == sizeof(what) && what > 0x10000)
+                            ios_exc_dump_str( "C++ what()", what, 200, 0 );
+                        else if (!NtReadVirtualMemory( GetCurrentProcess(), (void *)(obj + 0x18), &s, sizeof(s), &got )
+                                 && got == sizeof(s) && s.size && s.size < 4096 && s.cap >= s.size)
+                        {
+                            if (s.cap >= 16)
+                                ios_exc_dump_str( "C++ message", s.buf[0], s.size < 220 ? s.size : 220, 0 );
+                            else
+                                ios_exc_dump_str( "C++ message", obj + 0x18, s.size, 0 );
+                        }
+                    }
+                }
+
                 if (rec->ExceptionCode == 0x20474343 && rec->NumberParameters >= 1)
                 {
                     ULONG_PTR ue = rec->ExceptionInformation[0];
@@ -3534,12 +3618,33 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
 }
 
 
+static void init_xcontext( struct xcontext *ctx, ARM64_NT_CONTEXT *arm_ctx )
+{
+    XSTATE *xs = (XSTATE *)(((ULONG_PTR)ctx->xs + 63) & ~63ull);
+
+    ctx->c_ex.Legacy.Length = sizeof(CONTEXT);
+    ctx->c_ex.Legacy.Offset = -(LONG)sizeof(CONTEXT);
+    ctx->c_ex.XState.Length = sizeof(*xs);
+    ctx->c_ex.XState.Offset = (char *)xs - (char *)&ctx->c_ex;
+    ctx->c_ex.All.Offset = ctx->c_ex.Legacy.Offset;
+    ctx->c_ex.All.Length = sizeof(CONTEXT) + ctx->c_ex.XState.Offset + ctx->c_ex.XState.Length;
+
+    xs->Mask = XSTATE_MASK_AVX & RtlGetEnabledExtendedFeatures( XSTATE_MASK_AVX );
+    xs->CompactionMask = 0;
+    memset( xs->Reserved, 0, sizeof(xs->Reserved) );
+
+    context_arm_to_x64( &ctx->c, arm_ctx, CONTEXT_AMD64_FULL | CONTEXT_AMD64_XSTATE );
+}
+
+
 /*******************************************************************
  *		KiUserEmulationDispatcher (NTDLL.@)
  */
 void dispatch_emulation( ARM64_NT_CONTEXT *arm_ctx )
 {
-    context_arm_to_x64( get_arm64ec_cpu_area()->ContextAmd64, arm_ctx );
+    struct xcontext *context = (void *)get_arm64ec_cpu_area()->ContextAmd64;
+
+    init_xcontext( context, arm_ctx );
     get_arm64ec_cpu_area()->InSimulation = 1;
     pBeginSimulation();
 }
@@ -3569,10 +3674,12 @@ static void dispatch_syscall( ARM64_NT_CONTEXT *context )
 }
 
 
-static void * __attribute__((used)) prepare_exception_arm64ec( EXCEPTION_RECORD *rec, ARM64EC_NT_CONTEXT *context, ARM64_NT_CONTEXT *arm_ctx )
+static void * __attribute__((used)) prepare_exception_arm64ec( EXCEPTION_RECORD *rec, struct xcontext *xctx, ARM64_NT_CONTEXT *arm_ctx )
 {
+    ARM64EC_NT_CONTEXT *context = &xctx->c;
+
     if (rec->ExceptionCode == STATUS_EMULATION_SYSCALL) dispatch_syscall( arm_ctx );
-    context_arm_to_x64( context, arm_ctx );
+    init_xcontext( xctx, arm_ctx );
     /* iOS-Madeira task#34 probe: FEX's LogMan output is invisible on iOS (its
      * write(2) resolves to the PE CRT's WriteFile → unplumbed std handle),
      * so trace the guest-exception conversion from the wine side. Rate-
@@ -3994,12 +4101,12 @@ void __attribute__((naked)) KiUserExceptionDispatcher( EXCEPTION_RECORD *rec, CO
 {
     asm( ".seh_proc \"#KiUserExceptionDispatcher\"\n\t"
          ".seh_context\n\t"
-         "sub sp, sp, #0x4d0\n\t"       /* sizeof(ARM64EC_NT_CONTEXT) */
-         ".seh_stackalloc 0x4d0\n\t"
+         "sub sp, sp, #0x670\n\t"       /* sizeof(xcontext) */
+         ".seh_stackalloc 0x670\n\t"
          ".seh_endprologue\n\t"
-         "add x0, sp, #0x3b0+0x4d0\n\t" /* rec */
+         "add x0, sp, #0x3b0+0x670\n\t" /* rec */
          "mov x1, sp\n\t"               /* context */
-         "add x2, sp, #0x4d0\n\t"       /* arm_ctx (context + 1) */
+         "add x2, sp, #0x670\n\t"       /* arm_ctx (context + 1) */
          "bl \"#prepare_exception_arm64ec\"\n\t"
          "cbz x0, 1f\n\t"
          /* bypass exit thunk to avoid messing up the stack */
@@ -4015,7 +4122,7 @@ void __attribute__((naked)) KiUserExceptionDispatcher( EXCEPTION_RECORD *rec, CO
          "cbz x16, 1f\n\t"
          "mov x9, x0\n\t"
          "blr x16\n"
-         "1:\tadd x0, sp, #0x3b0+0x4d0\n\t" /* rec */
+         "1:\tadd x0, sp, #0x3b0+0x670\n\t" /* rec */
          "mov x1, sp\n\t"                   /* context */
          "bl #dispatch_exception\n\t"
          "brk #1\n\t"
@@ -4030,11 +4137,11 @@ static void __attribute__((used)) dispatch_apc( void (CALLBACK *func)(ULONG_PTR,
                                                 ULONG_PTR arg1, ULONG_PTR arg2, ULONG_PTR arg3,
                                                 BOOLEAN alertable, ARM64_NT_CONTEXT *arm_ctx )
 {
-    ARM64EC_NT_CONTEXT context;
+    struct xcontext context;
 
-    context_arm_to_x64( &context, arm_ctx );
-    func( arg1, arg2, arg3, &context.AMD64_Context );
-    NtContinue( &context.AMD64_Context, alertable );
+    init_xcontext( &context, arm_ctx );
+    func( arg1, arg2, arg3, &context.c.AMD64_Context );
+    NtContinue( &context.c.AMD64_Context, alertable );
 }
 __ASM_GLOBAL_FUNC( "#KiUserApcDispatcher",
                    ".seh_context\n\t"
@@ -4380,6 +4487,9 @@ static void __attribute__((naked,noreturn)) consolidate_callback( CONTEXT *conte
          "stp x6, x7, [x4], #16\n\t"
          "subs x5, x5, #1\n\t"
          "b.ne 1b\n\t"
+         "ldr w5, [sp, #0x30]\n\t"  /* ContextFlags */
+         "and w5, w5, #~0x40\n\t"
+         "str w5, [sp, #0x30]\n\t"
          "mov x0, x2\n\t"           /* rec */
          "b invoke_callback\n\t"
          ".seh_endproc\n\t"
@@ -5099,7 +5209,7 @@ void __attribute__((naked)) RtlUserThreadStart( PRTL_THREAD_START_ROUTINE entry,
  */
 void WINAPI LdrInitializeThunk( CONTEXT *arm_context, ULONG_PTR unk2, ULONG_PTR unk3, ULONG_PTR unk4 )
 {
-    ARM64EC_NT_CONTEXT context;
+    struct xcontext context;
 
     if (!__os_arm64x_check_call)
     {
@@ -5110,10 +5220,10 @@ void WINAPI LdrInitializeThunk( CONTEXT *arm_context, ULONG_PTR unk2, ULONG_PTR 
         __os_arm64x_set_x64_information = LdrpSetX64Information;
     }
 
-    context_arm_to_x64( &context, (ARM64_NT_CONTEXT *)arm_context );
-    loader_init( &context.AMD64_Context, (void **)&context.X0 );
-    TRACE_(relay)( "\1Starting thread proc %p (arg=%p)\n", (void *)context.X0, (void *)context.X1 );
-    NtContinue( &context.AMD64_Context, TRUE );
+    init_xcontext( &context, (ARM64_NT_CONTEXT *)arm_context );
+    loader_init( &context.c.AMD64_Context, (void **)&context.c.X0 );
+    TRACE_(relay)( "\1Starting thread proc %p (arg=%p)\n", (void *)context.c.X0, (void *)context.c.X1 );
+    NtContinue( &context.c.AMD64_Context, TRUE );
 }
 
 

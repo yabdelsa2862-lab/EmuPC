@@ -269,14 +269,25 @@ void GetHardwareExtensions(int notest)
     LOAD_GLES(glGetError);
     // Now get extensions
     const char *Exts = (const char *) gles_glGetString(GL_EXTENSIONS);
+    const char *Ver = (const char *) gles_glGetString(GL_VERSION);
+    int is_es3 = (Ver && strstr(Ver, "OpenGL ES 3.")) ? 1 : 0;
+    if (!Exts) Exts = "";
     // Parse them!
     #define S(A, B, C) if(strstr(Exts, A)) { hardext.B = 1; SHUT_LOGD("Extension %s detected%s",A, C?" and used\n":"\n"); } 
     if(hardext.esversion>1) hardext.npot = 1;
     if(strstr(Exts, "GL_APPLE_texture_2D_limited_npot ")) hardext.npot = 1;
     if(strstr(Exts, "GL_IMG_texture_npot ")) hardext.npot = 1; // it should enable mipmap (so hardext.npot=2), but mipmap (so level > 0) needs to be POT-sized?!!
-    if(strstr(Exts, "GL_ARB_texture_non_power_of_two ") || strstr(Exts, "GL_OES_texture_npot ")) hardext.npot = 3;
+    if(is_es3 || strstr(Exts, "GL_ARB_texture_non_power_of_two ") || strstr(Exts, "GL_OES_texture_npot ")) hardext.npot = 3;
     if(hardext.npot>0) {
         SHUT_LOGD("Hardware %s NPOT detected and used\n", hardext.npot==3?"Full":(hardext.npot==2?"Limited+Mipmap":"Limited"));
+    }
+    if (is_es3) {
+        hardext.blendminmax = 1;
+        hardext.elementuint = 1;
+        hardext.depthstencil = 1;
+        hardext.depth24 = 1;
+        hardext.rgba8 = 1;
+        hardext.rgtex = 1;
     }
     S("GL_EXT_blend_minmax ", blendminmax, 1);
     if (hardext.esversion>2) {

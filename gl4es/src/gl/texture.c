@@ -986,12 +986,13 @@ void APIENTRY_GL4ES gl4es_glTexImage2D(GLenum target, GLint level, GLint interna
         bound->width = width;
         bound->height = height;
         //resize depth texture of renderbuffer?
+        GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
         if(bound->binded_attachment==GL_DEPTH_ATTACHMENT || bound->binded_attachment==GL_DEPTH_STENCIL_ATTACHMENT)
         {
             if(bound->renderdepth) {
                 gl4es_glBindRenderbuffer(GL_RENDERBUFFER, bound->renderdepth);
                 gl4es_glRenderbufferStorage(GL_RENDERBUFFER, (bound->binded_attachment==GL_DEPTH_ATTACHMENT)?GL_DEPTH_COMPONENT16:GL_DEPTH24_STENCIL8, nwidth, nheight);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
             } else {
                 gles_glTexImage2D(GL_TEXTURE_2D, 0, bound->format, bound->nwidth, bound->nheight, 0, bound->format, bound->type, NULL);
             }
@@ -1000,7 +1001,7 @@ void APIENTRY_GL4ES gl4es_glTexImage2D(GLenum target, GLint level, GLint interna
         {
             gl4es_glBindRenderbuffer(GL_RENDERBUFFER, bound->renderstencil);
             gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, nwidth, nheight);
-            gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+            gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
         }
         // all done, exit
         errorGL();
@@ -1529,6 +1530,9 @@ void APIENTRY_GL4ES gl4es_glTexImage2D(GLenum target, GLint level, GLint interna
     }
     if (pixels != datab) {
         free(pixels);
+    }
+    if (level == 0 && bound->binded_fbo) {
+        gl4es_sync_fbo_for_texture(bound->texture, bound->glname, bound->nwidth, bound->nheight);
     }
     // update max bound to be sure "sampler" is applied
     if(glstate->bound_changed<glstate->texture.active+1)

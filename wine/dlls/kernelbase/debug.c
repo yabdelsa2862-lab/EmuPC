@@ -525,6 +525,95 @@ static void format_exception_msg( const EXCEPTION_POINTERS *ptr, char *buffer, i
 }
 
 
+/*******************************************************************
+ *         madeira_crash_report
+ *
+ * Madeira (EmuPC): winedbg cannot start on iOS ("Couldn't start debugger"),
+ * so an unhandled crash left only one line. This writes what winedbg's
+ * backtrace would have given: the code bytes around the faulting instruction,
+ * the registers, and the stack's return addresses as module+offset, so a
+ * crash inside a game's own DLL can be read from a user's log without the DLL
+ * (EmuPC issue #21, The Sims 3's TSLHost.dll). Every read goes through
+ * ReadProcessMemory, so a bad pointer cannot fault again in here.
+ * Log tag: [crash-report].
+ */
+static void madeira_crash_where( ULONG_PTR addr, char *out, int size )
+{
+    LDR_DATA_TABLE_ENTRY *mod;
+
+    if (!LdrFindEntryForAddress( (void *)addr, &mod ) && mod->BaseDllName.Buffer)
+        snprintf( out, size, "%.*ls+0x%Ix", (int)(mod->BaseDllName.Length / sizeof(WCHAR)),
+                  mod->BaseDllName.Buffer, addr - (ULONG_PTR)mod->DllBase );
+    else
+        snprintf( out, size, "?" );
+}
+
+static void madeira_crash_report( const EXCEPTION_POINTERS *ptr )
+{
+    const CONTEXT *ctx = ptr->ContextRecord;
+    ULONG_PTR pc, sp, fp, start, word;
+    unsigned char code[96];
+    char where[160], hex[3 * sizeof(code) + 8];
+    SIZE_T got = 0;
+    int i, len, shown;
+
+    if (!ctx) return;
+#ifdef __i386__
+    pc = ctx->Eip; sp = ctx->Esp; fp = ctx->Ebp;
+    MESSAGE( "[crash-report] eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx eip=%08lx\n",
+             ctx->Eax, ctx->Ebx, ctx->Ecx, ctx->Edx, ctx->Esi, ctx->Edi, ctx->Ebp, ctx->Esp, ctx->Eip );
+#elif defined(__x86_64__)
+    pc = ctx->Rip; sp = ctx->Rsp; fp = ctx->Rbp;
+    MESSAGE( "[crash-report] rax=%I64x rbx=%I64x rcx=%I64x rdx=%I64x rsi=%I64x rdi=%I64x rbp=%I64x rsp=%I64x rip=%I64x\n",
+             ctx->Rax, ctx->Rbx, ctx->Rcx, ctx->Rdx, ctx->Rsi, ctx->Rdi, ctx->Rbp, ctx->Rsp, ctx->Rip );
+    MESSAGE( "[crash-report] r8=%I64x r9=%I64x r10=%I64x r11=%I64x r12=%I64x r13=%I64x r14=%I64x r15=%I64x\n",
+             ctx->R8, ctx->R9, ctx->R10, ctx->R11, ctx->R12, ctx->R13, ctx->R14, ctx->R15 );
+#else
+    return;
+#endif
+    madeira_crash_where( pc, where, sizeof(where) );
+    MESSAGE( "[crash-report] at %s\n", where );
+
+    /* 64 bytes before the faulting instruction and 32 from it: enough to read
+     * back to where the bad pointer was loaded. */
+    start = pc > 64 ? pc - 64 : 0;
+    for (shown = 0; shown < 2; shown++)
+    {
+        got = 0;
+        if (ReadProcessMemory( GetCurrentProcess(), (void *)start, code, sizeof(code), &got ) && got) break;
+        start = pc;   /* the window before may be unmapped: try from pc */
+    }
+    if (got)
+    {
+        for (i = 0, len = 0; i < (int)got && len < (int)sizeof(hex) - 4; i++)
+            len += snprintf( hex + len, sizeof(hex) - len, (start + i == pc) ? " [%02x" : (start + i == pc + 1 ? "] %02x" : " %02x"), code[i] );
+        MESSAGE( "[crash-report] code from %p (pc at [ ):%s\n", (void *)start, hex );
+    }
+
+    /* Return addresses: the frame-pointer chain first, then any stack word
+     * that points into a loaded module (frame pointers are often omitted). */
+    for (i = 0; i < 16 && fp; i++)
+    {
+        ULONG_PTR frame[2];
+        if (!ReadProcessMemory( GetCurrentProcess(), (void *)fp, frame, sizeof(frame), &got ) || got != sizeof(frame)) break;
+        if (!frame[1]) break;
+        madeira_crash_where( frame[1], where, sizeof(where) );
+        MESSAGE( "[crash-report] frame %d ret=%p %s\n", i, (void *)frame[1], where );
+        if (frame[0] <= fp) break;
+        fp = frame[0];
+    }
+    for (i = 0, shown = 0; i < 256 && shown < 24; i++)
+    {
+        if (!ReadProcessMemory( GetCurrentProcess(), (void *)(sp + i * sizeof(word)), &word, sizeof(word), &got ) || got != sizeof(word)) break;
+        if (word < 0x10000) continue;
+        madeira_crash_where( word, where, sizeof(where) );
+        if (where[0] == '?') continue;
+        MESSAGE( "[crash-report] stack+0x%x %p %s\n", (int)(i * sizeof(word)), (void *)word, where );
+        shown++;
+    }
+}
+
+
 /******************************************************************
  *		start_debugger
  *
@@ -544,6 +633,7 @@ static BOOL start_debugger( EXCEPTION_POINTERS *epointers, HANDLE event )
 
     format_exception_msg( epointers, buffer, sizeof(buffer) );
     MESSAGE( "wine: %s (thread %04lx), starting debugger...\n", buffer, GetCurrentThreadId() );
+    madeira_crash_report( epointers );
 
     InitializeObjectAttributes( &attr, &nameW, 0, 0, NULL );
     if (!NtOpenKey( &dbg_key, KEY_READ, &attr ))

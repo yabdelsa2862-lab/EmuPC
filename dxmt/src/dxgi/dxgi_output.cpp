@@ -414,7 +414,10 @@ public:
       return !v.empty() && v != "0";
     }();
     static std::atomic<unsigned> modeQueries{0};
-    if (reportModes && modeQueries.fetch_add(1, std::memory_order_relaxed) < 16)
+    if (modeQueries.load() < 16 && !modeList.empty())
+      Logger::warn(str::format("[dxgi-modes] first ", modeList.front().Width, "x", modeList.front().Height,
+                               " last ", modeList.back().Width, "x", modeList.back().Height));
+    if (modeQueries.fetch_add(1, std::memory_order_relaxed) < 16)
       Logger::warn(str::format("[dxgi-modes] ml1190 monitor=", monitor_, " format=", unsigned(EnumFormat),
           " count=", dstModeId, " capacity=", pDesc ? *pNumModes : 0, " fill=", pDesc != nullptr));
 

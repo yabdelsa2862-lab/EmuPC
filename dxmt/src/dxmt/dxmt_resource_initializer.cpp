@@ -567,7 +567,12 @@ ResourceInitializer::initWithData(
     const size_t out_bytes = (size_t)width_sub * height_sub * out_texel;
     decoded.reset(new (std::nothrow) uint8_t[out_bytes]);
     if (decoded) {
-      bc_decode_image((const uint8_t *)data, row_pitch, decoded.get(), width_sub, height_sub, bc_kind);
+      /* EmuPC issue #2: a half-scale texture (d3d11.mipClampAutoHalfOneLevel)
+       * gets the full-size BC data and is filled with its 2x2 box average. */
+      if (texture->halfScale())
+        bc_decode_image_half((const uint8_t *)data, row_pitch, decoded.get(), width_sub * 2, height_sub * 2, bc_kind);
+      else
+        bc_decode_image((const uint8_t *)data, row_pitch, decoded.get(), width_sub, height_sub, bc_kind);
       data = decoded.get();
       block_size = 1u;                 /* decoded output is not block-compressed */
       texel_size = out_texel;

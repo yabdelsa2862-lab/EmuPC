@@ -85,6 +85,16 @@ void APIENTRY_GL4ES gl4es_glCopyTexImage2D(GLenum target,  GLint level,  GLenum 
         }
         LOAD_GLES(glCopyTexImage2D);
         gles_glCopyTexImage2D(target, level, fmt, x, y, width, height, border);
+        if (level == 0) {
+            bound->width = bound->nwidth = width;
+            bound->height = bound->nheight = height;
+            bound->npot = (npot(width) != width || npot(height) != height);
+            bound->adjust = 0;
+            bound->adjustxy[0] = bound->adjustxy[1] = 1.0f;
+            bound->valid = 1;
+            if (bound->binded_fbo)
+                gl4es_sync_fbo_for_texture(bound->texture, bound->glname, width, height);
+        }
     } else {
         void* tmp = malloc(width*height*4);
         gl4es_glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, tmp);

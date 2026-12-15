@@ -88,6 +88,157 @@ glrenderbuffer_t* find_renderbuffer(GLuint renderbuffer) {
     return NULL;
 }
 
+static void bind_tex0_temp(GLuint glname, int *saved_active, GLuint *saved_tex0) {
+    LOAD_GLES(glActiveTexture);
+    LOAD_GLES(glBindTexture);
+    *saved_active = glstate->gleshard->active;
+    if (*saved_active != 0)
+        gles_glActiveTexture(GL_TEXTURE0);
+    *saved_tex0 = glstate->actual_tex2d[0];
+    if (*saved_tex0 != glname)
+        gles_glBindTexture(GL_TEXTURE_2D, glname);
+}
+
+static void restore_tex0_temp(GLuint glname, int saved_active, GLuint saved_tex0) {
+    LOAD_GLES(glActiveTexture);
+    LOAD_GLES(glBindTexture);
+    if (saved_tex0 != glname)
+        gles_glBindTexture(GL_TEXTURE_2D, saved_tex0);
+    if (saved_active != 0)
+        gles_glActiveTexture(GL_TEXTURE0 + saved_active);
+}
+
+void gl4es_sync_fbo_for_texture(GLuint tex_id, GLuint glname, GLsizei width, GLsizei height) {
+    if (!tex_id || !glstate || !glstate->fbo.framebufferlist)
+        return;
+    LOAD_GLES2_OR_OES(glBindFramebuffer);
+    LOAD_GLES2_OR_OES(glFramebufferTexture2D);
+    LOAD_GLES(glGetIntegerv);
+    GLint old_fbo = -1;
+    GLint bound_fbo = -1;
+    glframebuffer_t *fb;
+    kh_foreach_value(glstate->fbo.framebufferlist, fb,
+        if (fb && fb->id != 0) {
+            for (int j = 0; j < MAX_DRAW_BUFFERS; ++j) {
+                if (fb->color[j] == tex_id && fb->t_color[j] != GL_RENDERBUFFER) {
+                    if (j == 0) {
+                        fb->width = width;
+                        fb->height = height;
+                    }
+                    if (old_fbo < 0) {
+                        old_fbo = 0;
+                        gles_glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+                        bound_fbo = old_fbo;
+                    }
+                    if (bound_fbo != (GLint)fb->id) {
+                        gles_glBindFramebuffer(GL_FRAMEBUFFER, fb->id);
+                        bound_fbo = (GLint)fb->id;
+                    }
+                    GLenum realtarget = GL_TEXTURE_2D;
+                    if (fb->t_color[j] >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && fb->t_color[j] < GL_TEXTURE_CUBE_MAP_POSITIVE_X + 6)
+                        realtarget = fb->t_color[j];
+                    gles_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + j, realtarget, glname, 0);
+                }
+            }
+        }
+    );
+    if (old_fbo >= 0 && bound_fbo != old_fbo)
+        gles_glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)old_fbo);
+}
+
+static void gl4es_sync_fbo_for_renderbuffer(glrenderbuffer_t *rend) {
+    if (!rend || !rend->renderbuffer || !glstate || !glstate->fbo.framebufferlist)
+        return;
+    LOAD_GLES2_OR_OES(glBindFramebuffer);
+    LOAD_GLES2_OR_OES(glFramebufferRenderbuffer);
+    LOAD_GLES(glGetIntegerv);
+    GLint old_fbo = -1;
+    GLint bound_fbo = -1;
+    glframebuffer_t *fb;
+    kh_foreach_value(glstate->fbo.framebufferlist, fb,
+        if (fb && fb->id != 0) {
+            for (int j = 0; j < MAX_DRAW_BUFFERS; ++j) {
+                if (fb->t_color[j] == GL_RENDERBUFFER && fb->color[j] == rend->renderbuffer) {
+                    if (j == 0) {
+                        fb->width = rend->width;
+                        fb->height = rend->height;
+                    }
+                    if (old_fbo < 0) {
+                        old_fbo = 0;
+                        gles_glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+                        bound_fbo = old_fbo;
+                    }
+                    if (bound_fbo != (GLint)fb->id) {
+                        gles_glBindFramebuffer(GL_FRAMEBUFFER, fb->id);
+                        bound_fbo = (GLint)fb->id;
+                    }
+                    gles_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + j, GL_RENDERBUFFER, rend->renderbuffer);
+                }
+            }
+            if (fb->t_depth == GL_RENDERBUFFER && fb->depth == rend->renderbuffer) {
+                if (!fb->color[0]) {
+                    fb->width = rend->width;
+                    fb->height = rend->height;
+                }
+                if (old_fbo < 0) {
+                    old_fbo = 0;
+                    gles_glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+                    bound_fbo = old_fbo;
+                }
+                if (bound_fbo != (GLint)fb->id) {
+                    gles_glBindFramebuffer(GL_FRAMEBUFFER, fb->id);
+                    bound_fbo = (GLint)fb->id;
+                }
+                gles_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rend->renderbuffer);
+            }
+            GLuint want_ste = rend->secondarybuffer ? rend->secondarybuffer : rend->renderbuffer;
+            if (fb->t_stencil == GL_RENDERBUFFER && (fb->stencil == rend->renderbuffer || (rend->secondarybuffer && fb->stencil == rend->secondarybuffer))) {
+                fb->stencil = want_ste;
+                if (old_fbo < 0) {
+                    old_fbo = 0;
+                    gles_glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+                    bound_fbo = old_fbo;
+                }
+                if (bound_fbo != (GLint)fb->id) {
+                    gles_glBindFramebuffer(GL_FRAMEBUFFER, fb->id);
+                    bound_fbo = (GLint)fb->id;
+                }
+                gles_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, want_ste);
+            }
+        }
+    );
+    if (old_fbo >= 0 && bound_fbo != old_fbo)
+        gles_glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)old_fbo);
+}
+
+static void gl4es_get_fbo_live_size(glframebuffer_t *fb, int *w, int *h) {
+    *w = fb->width;
+    *h = fb->height;
+    if (fb->color[0]) {
+        if (fb->t_color[0] == GL_RENDERBUFFER) {
+            glrenderbuffer_t *r = find_renderbuffer(fb->color[0]);
+            if (r && r->width > 0 && r->height > 0) {
+                *w = r->width;
+                *h = r->height;
+            }
+        } else {
+            gltexture_t *t = gl4es_getTexture(fb->t_color[0], fb->color[0]);
+            if (t && t->nwidth > 0 && t->nheight > 0) {
+                *w = t->nwidth;
+                *h = t->nheight;
+            }
+        }
+    } else if (fb->depth && fb->t_depth == GL_RENDERBUFFER) {
+        glrenderbuffer_t *r = find_renderbuffer(fb->depth);
+        if (r && r->width > 0 && r->height > 0) {
+            *w = r->width;
+            *h = r->height;
+        }
+    }
+    fb->width = *w;
+    fb->height = *h;
+}
+
 void APIENTRY_GL4ES gl4es_glGenFramebuffers(GLsizei n, GLuint *ids) {
     DBG(printf("glGenFramebuffers(%i, %p)\n", n, ids);)
     LOAD_GLES2_OR_OES(glGenFramebuffers);
@@ -485,14 +636,11 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
                 tex->adjustxy[1] = (float)tex->height / tex->nheight;
                 tex->adjust=(tex->width!=tex->nwidth || tex->height!=tex->nheight);
                 tex->shrink = 0; tex->useratio = 0;
-                int oldactive = glstate->texture.active;
-                if(oldactive) gles_glActiveTexture(GL_TEXTURE0);
-                gltexture_t *bound = glstate->texture.bound[0/*glstate->texture.active*/][ENABLED_TEX2D];
-                GLuint oldtex = bound->glname;
-                if (oldtex!=tex->glname) gles_glBindTexture(GL_TEXTURE_2D, tex->glname);
+                int saved_active = 0;
+                GLuint saved_tex0 = 0;
+                bind_tex0_temp(tex->glname, &saved_active, &saved_tex0);
                 gles_glTexImage2D(GL_TEXTURE_2D, 0, tex->format, tex->nwidth, tex->nheight, 0, tex->format, tex->type, NULL);
-                if (oldtex!=tex->glname) gles_glBindTexture(GL_TEXTURE_2D, oldtex);
-                if(oldactive) gles_glActiveTexture(GL_TEXTURE0+oldactive);
+                restore_tex0_temp(tex->glname, saved_active, saved_tex0);
             }
             int need_change = (globals4es.potframebuffer && (npot(twidth)!=twidth || npot(theight)!=theight))?1:0;
             if((tex->type==GL_FLOAT && !hardext.floatfbo) || (tex->type==GL_HALF_FLOAT_OES && !hardext.halffloatfbo)) {
@@ -513,14 +661,11 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
                     tex->adjustxy[1] = (float)tex->height / tex->nheight;
                     tex->adjust=(tex->width!=tex->nwidth || tex->height!=tex->nheight);
                 }
-                int oldactive = glstate->texture.active;
-                if(oldactive) gles_glActiveTexture(GL_TEXTURE0);
-                gltexture_t *bound = glstate->texture.bound[0/*glstate->texture.active*/][ENABLED_TEX2D];
-                GLuint oldtex = bound->glname;
-                if (oldtex!=tex->glname) gles_glBindTexture(GL_TEXTURE_2D, tex->glname);
+                int saved_active = 0;
+                GLuint saved_tex0 = 0;
+                bind_tex0_temp(tex->glname, &saved_active, &saved_tex0);
                 gles_glTexImage2D(GL_TEXTURE_2D, 0, tex->format, tex->nwidth, tex->nheight, 0, tex->format, tex->type, NULL);
-                if (oldtex!=tex->glname) gles_glBindTexture(GL_TEXTURE_2D, oldtex);
-                if(oldactive) gles_glActiveTexture(GL_TEXTURE0+oldactive);
+                restore_tex0_temp(tex->glname, saved_active, saved_tex0);
             }
             twidth = tex->nwidth;
             theight = tex->nheight;
@@ -562,13 +707,6 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
         DBG(printf("Attach Texture %d to FBO %d as Attachement %s\n", tex->glname, fb->id, PrintEnum(attachment));)
         tex->binded_fbo = fb->id;
         tex->binded_attachment = attachment;
-    }
-
-    if ((old_attachment_type == textarget) && (old_attachment == (tex?tex->texture:texture)))
-    {
-        // no need to reattach
-        noerrorShim();
-        return;
     }
 
     SetAttachment(fb, attachment, textarget, tex?tex->texture:texture, level);
@@ -619,11 +757,16 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
             gles_glFramebufferTexture2D(ntarget, attachment, GL_TEXTURE_2D, texture, 0);
         } else {
             // let's create a renderbuffer and attach it instead of the (presumably) depth texture
-            if(tex && !tex->renderdepth) {
-                gl4es_glGenRenderbuffers(1, &tex->renderdepth);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
-                gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+            if(tex) {
+                GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
+                if(!tex->renderdepth)
+                    gl4es_glGenRenderbuffers(1, &tex->renderdepth);
+                glrenderbuffer_t *rd = find_renderbuffer(tex->renderdepth);
+                if(!rd || rd->width != twidth || rd->height != theight) {
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
+                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
+                }
             }
             gl4es_glFramebufferRenderbuffer(ntarget, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderdepth:0);
         }
@@ -685,11 +828,16 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
             gles_glFramebufferTexture2D(ntarget, attachment, GL_TEXTURE_2D, texture, 0);
         } else {
             // let's create a renderbuffer and attach it instead of the (presumably) stencil texture
-            if(tex && !tex->renderstencil) {
-                gl4es_glGenRenderbuffers(1, &tex->renderstencil);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderstencil);
-                gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, twidth, theight);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+            if(tex) {
+                GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
+                if(!tex->renderstencil)
+                    gl4es_glGenRenderbuffers(1, &tex->renderstencil);
+                glrenderbuffer_t *rs = find_renderbuffer(tex->renderstencil);
+                if(!rs || rs->width != twidth || rs->height != theight) {
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderstencil);
+                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, twidth, theight);
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
+                }
             }
             gl4es_glFramebufferRenderbuffer(ntarget, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderstencil:0);
         }
@@ -723,11 +871,16 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
                 gles_glFramebufferTexture2D(ntarget, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
                 gles_glFramebufferTexture2D(ntarget, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
             } else {
-                if(tex && !tex->renderdepth) {
-                    gl4es_glGenRenderbuffers(1, &tex->renderdepth);
-                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
-                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, twidth, theight);
-                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+                if(tex) {
+                    GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
+                    if(!tex->renderdepth)
+                        gl4es_glGenRenderbuffers(1, &tex->renderdepth);
+                    glrenderbuffer_t *rd = find_renderbuffer(tex->renderdepth);
+                    if(!rd || rd->width != twidth || rd->height != theight) {
+                        gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
+                        gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, twidth, theight);
+                        gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
+                    }
                 }
                 errorGL();
                 gl4es_glFramebufferRenderbuffer(ntarget, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderdepth:0);
@@ -757,19 +910,29 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
                 // bind the depth texture...
                 gles_glFramebufferTexture2D(ntarget, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
             } else {
-                if(tex && !tex->renderdepth) {
-                    gl4es_glGenRenderbuffers(1, &tex->renderdepth);
-                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
-                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
-                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+                if(tex) {
+                    GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
+                    if(!tex->renderdepth)
+                        gl4es_glGenRenderbuffers(1, &tex->renderdepth);
+                    glrenderbuffer_t *rd = find_renderbuffer(tex->renderdepth);
+                    if(!rd || rd->width != twidth || rd->height != theight) {
+                        gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
+                        gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
+                        gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
+                    }
                 }
                 gl4es_glFramebufferRenderbuffer(ntarget, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderdepth:0);
             }
-            if(tex && !tex->renderstencil) {
-                gl4es_glGenRenderbuffers(1, &tex->renderstencil);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderstencil);
-                gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, twidth, theight);
-                gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+            if(tex) {
+                GLuint prev_rb = glstate->fbo.current_rb ? glstate->fbo.current_rb->renderbuffer : 0;
+                if(!tex->renderstencil)
+                    gl4es_glGenRenderbuffers(1, &tex->renderstencil);
+                glrenderbuffer_t *rs = find_renderbuffer(tex->renderstencil);
+                if(!rs || rs->width != twidth || rs->height != theight) {
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderstencil);
+                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, twidth, theight);
+                    gl4es_glBindRenderbuffer(GL_RENDERBUFFER, prev_rb);
+                }
             }
             errorGL();
             gl4es_glFramebufferRenderbuffer(ntarget, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderstencil:0);
@@ -870,7 +1033,7 @@ void APIENTRY_GL4ES gl4es_glFramebufferRenderbuffer(GLenum target, GLenum attach
             GLenum format = rend->format;
             GLint width = rend->width;
             GLint height = rend->height;
-            // create a texture if needed
+            // create or resize texture if needed
             if(!rend->secondarytexture) {
                 GLuint newtex;
                 gl4es_glGenTextures(1, &newtex);
@@ -882,6 +1045,18 @@ void APIENTRY_GL4ES gl4es_glFramebufferRenderbuffer(GLenum target, GLenum attach
                 gl4es_glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
                 gl4es_glBindTexture(GL_TEXTURE_2D, oldtex);
                 rend->secondarytexture = newtex;
+            } else {
+                gltexture_t *stex = gl4es_getTexture(GL_TEXTURE_2D, rend->secondarytexture);
+                if(stex && (stex->width != width || stex->height != height)) {
+                    LOAD_GLES(glTexImage2D);
+                    int saved_active = 0;
+                    GLuint saved_tex0 = 0;
+                    bind_tex0_temp(stex->glname, &saved_active, &saved_tex0);
+                    stex->nwidth = stex->width = width;
+                    stex->nheight = stex->height = height;
+                    gles_glTexImage2D(GL_TEXTURE_2D, 0, stex->format, stex->nwidth, stex->nheight, 0, stex->format, stex->type, NULL);
+                    restore_tex0_temp(stex->glname, saved_active, saved_tex0);
+                }
             }
             gl4es_glFramebufferTexture2D(target, attachment, GL_TEXTURE_2D, rend->secondarytexture, 0);
             // end of cleanup
@@ -909,12 +1084,6 @@ void APIENTRY_GL4ES gl4es_glFramebufferRenderbuffer(GLenum target, GLenum attach
 
     fb->width  = rend->width;
     fb->height = rend->height;
-    if ((GetAttachmentType(fb, attachment) == GL_RENDERBUFFER) && (GetAttachment(fb, attachment)==renderbuffer))
-    {
-        // no need to reattach
-        noerrorShim();
-        return;
-    }
 
     SetAttachment(fb, attachment, GL_RENDERBUFFER, renderbuffer, 0);
 
@@ -1030,19 +1199,15 @@ void APIENTRY_GL4ES gl4es_glRenderbufferStorage(GLenum target, GLenum internalfo
     if(rend->secondarytexture) {
         // should check if texture is still needed?
         gltexture_t *tex = gl4es_getTexture(GL_TEXTURE_2D, rend->secondarytexture);
-        LOAD_GLES(glActiveTexture);
-        LOAD_GLES(glBindTexture);
         LOAD_GLES(glTexImage2D);
-        int oldactive = glstate->texture.active;
-        if(oldactive) gles_glActiveTexture(GL_TEXTURE0);
-        gltexture_t *bound = glstate->texture.bound[0/*glstate->texture.active*/][ENABLED_TEX2D];
-        GLuint oldtex = bound->glname;
-        if (oldtex!=rend->secondarytexture) gles_glBindTexture(GL_TEXTURE_2D, rend->secondarytexture);
+        int saved_active = 0;
+        GLuint saved_tex0 = 0;
+        bind_tex0_temp(tex->glname, &saved_active, &saved_tex0);
         tex->nwidth = tex->width = width;
         tex->nheight = tex->height = height;
         gles_glTexImage2D(GL_TEXTURE_2D, 0, tex->format, tex->nwidth, tex->nheight, 0, tex->format, tex->type, NULL);
-        if (oldtex!=tex->glname) gles_glBindTexture(GL_TEXTURE_2D, oldtex);
-        if(oldactive) gles_glActiveTexture(GL_TEXTURE0+oldactive);
+        restore_tex0_temp(tex->glname, saved_active, saved_tex0);
+        gl4es_sync_fbo_for_texture(rend->secondarytexture, tex->glname, tex->nwidth, tex->nheight);
     }
 
     rend->width  = width;
@@ -1051,6 +1216,7 @@ void APIENTRY_GL4ES gl4es_glRenderbufferStorage(GLenum target, GLenum internalfo
     rend->actual = internalformat;
 
     gles_glRenderbufferStorage(target, internalformat, width, height);
+    gl4es_sync_fbo_for_renderbuffer(rend);
     DBG(CheckGLError(1);)
 }
 
@@ -1480,8 +1646,7 @@ void APIENTRY_GL4ES gl4es_glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX
             }
         }
     } else {
-        fbowidth  = glstate->fbo.fbo_draw->width;
-        fboheight = glstate->fbo.fbo_draw->height;
+        gl4es_get_fbo_live_size(glstate->fbo.fbo_draw, &fbowidth, &fboheight);
     }
     GLint vp[4];
     memcpy(vp, &glstate->raster.viewport, sizeof(vp));

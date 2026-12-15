@@ -159,6 +159,7 @@ private:
   // HotPages is read without the lock: a slot holds a page address or 0.
   // Returns true when this fault made the page hot. NOTE: HotPagesLock must not be held.
   bool CountSMCWriteFault(uint64_t Page);
+  void HandleStraddlingWrite(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPc, uint64_t FaultAddress, bool* HotPage);
   // Forgets hot pages in [Begin, End) when their memory is freed.
   void ForgetHotSMCPages(uint64_t Begin, uint64_t End);
 

@@ -600,6 +600,16 @@ public:
   }
 };
 
+/* EmuPC issue #2: updates and copies dropped because they touch a half-scale
+ * texture (d3d11.mipClampAutoHalfOneLevel). Logged so a log shows whether a
+ * game writes to its textures after creating them. */
+static std::atomic<uint64_t> g_half_scale_dropped{0};
+static void HalfScaleDropped(const char *what) {
+  const uint64_t n = g_half_scale_dropped.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (n <= 4 || n % 256 == 0)
+    ERR("[mip-clamp] half one-level: ", what, " into/out of a half-size texture dropped (", n, " so far)");
+}
+
 /* ml744: aggregate outcome of the streamed BC decode. Per-call logging only ever
  * showed the first handful of tiny mips, which cannot answer "did the texture I
  * am looking at decode?" -- counts by format plus a failure tally can. */
@@ -3935,6 +3945,15 @@ public:
      * Staging resources are never clamped; GetTexture() returns null for them,
      * so they take bias 0, which is what we want. Drop only when a requested
      * logical level sits below its own texture's bias -- it does not exist. */
+    /* EmuPC issue #2: a half-scale texture holds no data at the logical size,
+     * so a copy into or out of it would read or write the wrong texels. */
+    {
+      auto hs = GetTexture(cmd.pSrc), hd = GetTexture(cmd.pDst);
+      if ((hs && hs->halfScale()) || (hd && hd->halfScale())) {
+        HalfScaleDropped("copy");
+        return;
+      }
+    }
     {
       uint32_t src_bias = 0, dst_bias = 0;
       if (auto t = GetTexture(cmd.pSrc)) src_bias = t->mipBias();
@@ -4459,6 +4478,10 @@ public:
        *
        * Without this every streamed update would land on the wrong mip, which is
        * worse than not clamping at all. */
+      if (dst->halfScale()) {   /* EmuPC issue #2: filled only at creation */
+        HalfScaleDropped("update");
+        return;
+      }
       const uint32_t mip_bias = dst->mipBias();
       if (mip_bias) {
         if (cmd.Dst.MipLevel < mip_bias) {
@@ -4653,6 +4676,10 @@ public:
        *
        * Without this every streamed update would land on the wrong mip, which is
        * worse than not clamping at all. */
+      if (dst->halfScale()) {   /* EmuPC issue #2: filled only at creation */
+        HalfScaleDropped("update");
+        return;
+      }
       const uint32_t mip_bias = dst->mipBias();
       if (mip_bias) {
         if (cmd.Dst.MipLevel < mip_bias) {

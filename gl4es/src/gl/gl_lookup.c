@@ -101,7 +101,11 @@ void* APIENTRY_GL4ES gl4es_GetProcAddress(const char *name) {
     _EXT(glIsVertexArray);
     
     // GL_ARB_frameBuffer_ext
+#if defined(DEFAULT_ES) && DEFAULT_ES >= 2
+    if(1) {
+#else
     if(hardext.fbo) {
+#endif
         _EX(glFramebufferTexture1D);
         _EX(glFramebufferTexture3D);
         _EX(glFramebufferTextureLayer);

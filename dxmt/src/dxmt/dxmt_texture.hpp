@@ -187,6 +187,12 @@ public:
    * correct. */
   uint32_t mipBias() const { return mip_bias_; }
   void setMipBias(uint32_t bias) { mip_bias_ = bias; }
+  /* EmuPC issue #2: a single-level BC texture stored at half width and height
+   * (d3d11.mipClampAutoHalfOneLevel). The D3D descriptor stays full size; only
+   * the creation-time upload knows how to fill it (decode at half), so later
+   * updates and copies into it are dropped. */
+  bool halfScale() const { return half_scale_; }
+  void setHalfScale(bool v) { half_scale_ = v; }
   /* ml1252: PHYSICAL levels a mipClampBC copy could not fill (its source level
    * was clamped away). Bit n = level n, any slice. Sampling skips a lost level
    * at the top (see TextureMetadata's caller) and UpdateTexture refills it from
@@ -308,6 +314,7 @@ private:
   void prepareAllocationViews(TextureAllocation* allocation);
 
   WMTTextureInfo info_;
+  bool half_scale_ = false;        /* EmuPC issue #2, see halfScale() */
   uint32_t mip_bias_ = 0;          /* ml745, see mipBias() */
   std::atomic<uint32_t> lost_levels_{0}; /* ml1252, see lostLevels() */
   std::atomic<uint32_t> level_gen_[16] = {}; /* ml1256, see levelGen() */

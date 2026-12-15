@@ -80,6 +80,22 @@ static MEMORY_RANGE_ENTRY *memory_range_entry_array_32to64( ULONG_PTR base,
     return addresses;
 }
 
+static BOOL wow64_addr_escaped_window( ULONG_PTR base, const void *addr )
+{
+    return base && ((ULONG_PTR)addr < base || (ULONG_PTR)addr - base >= 0x100000000ull);
+}
+
+static BOOL wow64_fixed_range_invalid( ULONG_PTR base, BOOL same_window, BOOL reject_low64k,
+                                       ULONG addr32, SIZE_T size )
+{
+    ULONG_PTR limit32;
+
+    if (!base || !addr32) return FALSE;
+    if (addr32 < 0x10000) return reject_low64k;
+    limit32 = same_window ? highest_user_address + 1 : 0x100000000ull;
+    return addr32 >= limit32 || size > limit32 - addr32;
+}
+
 static NTSTATUS mem_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_params,
                                                 const MEM_EXTENDED_PARAMETER32 *params32, ULONG *count,
                                                 BOOL set_limit )
@@ -98,10 +114,12 @@ static NTSTATUS mem_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_par
     {
         params[i].Type = params32[i].Type;
         params[i].Reserved = 0;
+        params[i].ULong64 = 0;
         switch (params[i].Type)
         {
         case MemExtendedParameterAddressRequirements:
-            req32 = guest_ptr32( params32[i].Pointer );
+            if (req32 || !(req32 = guest_ptr32( params32[i].Pointer )))
+                return STATUS_INVALID_PARAMETER;
             params[i].Pointer = req;
             break;
         case MemExtendedParameterAttributeFlags:
@@ -121,10 +139,15 @@ static NTSTATUS mem_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_par
         /* NOT window-converted: MEM_ADDRESS_REQUIREMENTS is a GUEST-namespace
          * CEILING pair, exactly like zero_bits.  It is validated here against
          * the guest highest_user_address and translated into [B, B+limit] by
-         * the unix side. */
+         * the unix side.  When HighestEndingAddress is 0 and set_limit is
+         * active (*BaseAddress == NULL), supply highest_user_address so a
+         * 32-bit VirtualAlloc2/MapViewOfFile3 alignment-only request never
+         * reaches the 64-bit allocator with limit_high == 0 (unconstrained). */
         if (req32->HighestEndingAddress > highest_user_address) return STATUS_INVALID_PARAMETER;
         req->LowestStartingAddress = ULongToPtr( req32->LowestStartingAddress );
-        req->HighestEndingAddress  = ULongToPtr( req32->HighestEndingAddress );
+        req->HighestEndingAddress  = req32->HighestEndingAddress
+                                     ? ULongToPtr( req32->HighestEndingAddress )
+                                     : (set_limit ? (void *)highest_user_address : NULL);
         req->Alignment             = req32->Alignment;
     }
     else if (set_limit)
@@ -155,10 +178,14 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemory( UINT *args )
     ULONG protect = get_ulong( &args );
 
     ULONG_PTR base = wow_guest_base_for_process( process );
-    void *addr = guest_ptr32_in( base, *addr32 );
+    ULONG orig_addr32 = *addr32;
+    void *addr = guest_ptr32_in( base, orig_addr32 );
     SIZE_T size = *size32;
     BOOL is_current = RtlIsCurrentProcess( process );
     NTSTATUS status;
+
+    if (wow64_fixed_range_invalid( base, is_current || base == wow_guest_base, TRUE, orig_addr32, size ))
+        return STATUS_INVALID_PARAMETER;
 
     if (!addr && (type & MEM_COMMIT)) type |= MEM_RESERVE;
 
@@ -167,6 +194,17 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemory( UINT *args )
     else if (pBTCpuNotifyMemoryAlloc) pBTCpuNotifyMemoryAlloc( addr, size, type, protect, FALSE, 0 );
 
     status = NtAllocateVirtualMemory( process, &addr, get_zero_bits( zero_bits ), &size, type, protect );
+    if (!status && wow64_addr_escaped_window( base, addr ))
+    {
+        ERR( "[wow-window] NtAllocateVirtualMemory addr=%p size=%#Ix escaped window [%p,%p)\n",
+             addr, size, (void *)base, (void *)(base + 0x100000000ull) );
+        if (!orig_addr32 || (type & MEM_RESERVE))
+        {
+            SIZE_T release_size = 0;
+            NtFreeVirtualMemory( process, &addr, &release_size, MEM_RELEASE );
+        }
+        status = STATUS_NO_MEMORY;
+    }
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualAlloc,
                                                       addr, size, 3, type, protect, status );
@@ -195,12 +233,16 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemoryEx( UINT *args )
     ULONG count = get_ulong( &args );
 
     ULONG_PTR base = wow_guest_base_for_process( process );
-    void *addr = guest_ptr32_in( base, *addr32 );
+    ULONG orig_addr32 = *addr32;
+    void *addr = guest_ptr32_in( base, orig_addr32 );
     SIZE_T size = *size32;
     NTSTATUS status;
     MEM_EXTENDED_PARAMETER *params64;
     BOOL is_current = RtlIsCurrentProcess( process );
-    BOOL set_limit = (!*addr32 && is_current);
+    BOOL set_limit = (!orig_addr32 && (is_current || (process && base)));
+
+    if (wow64_fixed_range_invalid( base, is_current || base == wow_guest_base, TRUE, orig_addr32, size ))
+        return STATUS_INVALID_PARAMETER;
 
     if (!addr) type |= MEM_RESERVE;
 
@@ -211,6 +253,17 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemoryEx( UINT *args )
     else if (pBTCpuNotifyMemoryAlloc) pBTCpuNotifyMemoryAlloc( addr, size, type, protect, FALSE, 0 );
 
     status = NtAllocateVirtualMemoryEx( process, &addr, &size, type, protect, params64, count );
+    if (!status && wow64_addr_escaped_window( base, addr ))
+    {
+        ERR( "[wow-window] NtAllocateVirtualMemoryEx addr=%p size=%#Ix escaped window [%p,%p)\n",
+             addr, size, (void *)base, (void *)(base + 0x100000000ull) );
+        if (!orig_addr32 || (type & MEM_RESERVE))
+        {
+            SIZE_T release_size = 0;
+            NtFreeVirtualMemory( process, &addr, &release_size, MEM_RELEASE );
+        }
+        status = STATUS_NO_MEMORY;
+    }
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualAlloc,
                                                       addr, size, 3, type, protect, status );
@@ -502,19 +555,31 @@ NTSTATUS WINAPI wow64_NtMapViewOfSection( UINT *args )
     ULONG protect = get_ulong( &args );
 
     ULONG_PTR base = wow_guest_base_for_process( process );
+    BOOL is_current = RtlIsCurrentProcess( process );
     void *addr;
     SIZE_T size;
     NTSTATUS status;
     void *prev = NtCurrentTeb()->Tib.ArbitraryUserPointer;
 
+    if (addr32 && wow64_fixed_range_invalid( base, is_current || base == wow_guest_base, FALSE,
+                                             *addr32, size32 ? *size32 : 0 ))
+        return STATUS_INVALID_PARAMETER;
+
     NtCurrentTeb()->Tib.ArbitraryUserPointer = guest_ptr32( NtCurrentTeb32()->Tib.ArbitraryUserPointer );
     status = NtMapViewOfSection( handle, process, addr_32to64_in( base, &addr, addr32 ), get_zero_bits( zero_bits ),
                                  commit, offset, size_32to64( &size, size32 ), inherit, alloc, protect );
+    if (NT_SUCCESS(status) && wow64_addr_escaped_window( base, addr ))
+    {
+        ERR( "[wow-window] NtMapViewOfSection addr=%p size=%#Ix escaped window [%p,%p)\n",
+             addr, size, (void *)base, (void *)(base + 0x100000000ull) );
+        NtUnmapViewOfSection( process, addr );
+        status = STATUS_NO_MEMORY;
+    }
     if (NT_SUCCESS(status))
     {
         put_addr_in( base, addr32, addr );
         put_size( size32, size );
-        if (RtlIsCurrentProcess( process ))
+        if (is_current)
             notify_map_view_of_section( handle, addr, size, alloc, protect, &status );
     }
     NtCurrentTeb()->Tib.ArbitraryUserPointer = prev;
@@ -541,15 +606,26 @@ NTSTATUS WINAPI wow64_NtMapViewOfSectionEx( UINT *args )
     NTSTATUS status;
     MEM_EXTENDED_PARAMETER *params64;
     BOOL is_current = RtlIsCurrentProcess( process );
-    BOOL set_limit = (!*addr32 && is_current);
-    void *prev = NtCurrentTeb()->Tib.ArbitraryUserPointer;
     ULONG_PTR base = wow_guest_base_for_process( process );
+    BOOL set_limit = ((!addr32 || !*addr32) && (is_current || (process && base)));
+    void *prev = NtCurrentTeb()->Tib.ArbitraryUserPointer;
+
+    if (addr32 && wow64_fixed_range_invalid( base, is_current || base == wow_guest_base, FALSE,
+                                             *addr32, size32 ? *size32 : 0 ))
+        return STATUS_INVALID_PARAMETER;
 
     if ((status = mem_extended_parameters_32to64( &params64, params32, &count, set_limit ))) return status;
 
     NtCurrentTeb()->Tib.ArbitraryUserPointer = guest_ptr32( NtCurrentTeb32()->Tib.ArbitraryUserPointer );
     status = NtMapViewOfSectionEx( handle, process, addr_32to64_in( base, &addr, addr32 ), offset,
                                    size_32to64( &size, size32 ), alloc, protect, params64, count );
+    if (NT_SUCCESS(status) && wow64_addr_escaped_window( base, addr ))
+    {
+        ERR( "[wow-window] NtMapViewOfSectionEx addr=%p size=%#Ix escaped window [%p,%p)\n",
+             addr, size, (void *)base, (void *)(base + 0x100000000ull) );
+        NtUnmapViewOfSection( process, addr );
+        status = STATUS_NO_MEMORY;
+    }
     if (NT_SUCCESS(status))
     {
         put_addr_in( base, addr32, addr );

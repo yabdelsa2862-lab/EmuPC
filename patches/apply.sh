@@ -14,6 +14,10 @@
 set -eu
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 S="$R/wine"
+# In the public repository the submodules are plain folders, so git's paths are
+# relative to the repository root: --directory puts the patch under the folder.
+PFX="$(git -C "$S" rev-parse --show-prefix 2>/dev/null || true)"
+gapply() { if [ -n "$PFX" ]; then git -C "$S" apply --directory="${PFX%/}" "$@"; else git -C "$S" apply "$@"; fi; }
 shopt -s nullglob
 patches=("$R"/patches/wine-*.patch)
 # Nothing to do without patches (and bash 3.2 under set -u rejects "${patches[@]}" when empty).
@@ -21,18 +25,18 @@ patches=("$R"/patches/wine-*.patch)
 if [ "${1:-}" = --revert ]; then
     for ((i = ${#patches[@]} - 1; i >= 0; i--)); do
         p="${patches[$i]}"
-        if git -C "$S" apply --reverse --check "$p" 2>/dev/null; then
-            git -C "$S" apply --reverse "$p"
+        if gapply --reverse --check "$p" 2>/dev/null; then
+            gapply --reverse "$p"
             echo "wine-patches: reverted $(basename "$p")"
         fi
     done
     exit 0
 fi
 for p in "${patches[@]}"; do
-    if git -C "$S" apply --reverse --check "$p" 2>/dev/null; then
+    if gapply --reverse --check "$p" 2>/dev/null; then
         echo "wine-patches: $(basename "$p") already applied"
-    elif git -C "$S" apply --check "$p" 2>/dev/null; then
-        git -C "$S" apply "$p"
+    elif gapply --check "$p" 2>/dev/null; then
+        gapply "$p"
         echo "wine-patches: applied $(basename "$p")"
     else
         echo "wine-patches: $(basename "$p") does not apply on wine $(git -C "$S" rev-parse --short HEAD)" >&2

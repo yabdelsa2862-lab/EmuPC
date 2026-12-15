@@ -1,0 +1,55 @@
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index 907a98f..950e97f 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -174,9 +174,11 @@ public:
+       frame_latency_fence_ = std::make_unique<CpuFence>();
+     }
+ 
++    Logger::warn(str::format("[swapchain-size] create hwnd=", (void *)hWnd, " asked ", desc_.Width, "x", desc_.Height));
+     if (desc_.Width == 0 || desc_.Height == 0) {
+       getWindowSizeOrMonitor(hWnd, &desc_.Width, &desc_.Height);
+     }
++    Logger::warn(str::format("[swapchain-size] create uses ", desc_.Width, "x", desc_.Height));
+ 
+     if (pFullscreenDesc) {
+       fullscreen_desc_ = *pFullscreenDesc;
+@@ -498,6 +500,14 @@ public:
+   ResizeBuffers(UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT Format,
+                 UINT flags) final {
+     /* BufferCount ignored */
++    {
++      static std::atomic<unsigned> n{0};
++      if (n.fetch_add(1) < 40) {
++        uint32_t ww = 0, wh = 0;
++        wsi::getWindowSize(hWnd, &ww, &wh);
++        Logger::warn(str::format("[swapchain-size] ResizeBuffers asked ", Width, "x", Height, " window ", ww, "x", wh));
++      }
++    }
+     if (Width == 0 || Height == 0) {
+       getWindowSizeOrMonitor(hWnd, &desc_.Width, &desc_.Height);
+     } else {
+@@ -558,6 +568,7 @@ public:
+   HRESULT
+   STDMETHODCALLTYPE
+   ResizeTarget(const DXGI_MODE_DESC *pDesc) final {
++    if (pDesc) Logger::warn(str::format("[swapchain-size] ResizeTarget ", pDesc->Width, "x", pDesc->Height));
+     if (!pDesc)
+       return DXGI_ERROR_INVALID_CALL;
+ 
+diff --git a/src/dxgi/dxgi_output.cpp b/src/dxgi/dxgi_output.cpp
+index a57a5aa..22eaa35 100644
+--- a/src/dxgi/dxgi_output.cpp
++++ b/src/dxgi/dxgi_output.cpp
+@@ -414,7 +414,10 @@ public:
+       return !v.empty() && v != "0";
+     }();
+     static std::atomic<unsigned> modeQueries{0};
+-    if (reportModes && modeQueries.fetch_add(1, std::memory_order_relaxed) < 16)
++    if (modeQueries.load() < 16 && !modeList.empty())
++      Logger::warn(str::format("[dxgi-modes] first ", modeList.front().Width, "x", modeList.front().Height,
++                               " last ", modeList.back().Width, "x", modeList.back().Height));
++    if (modeQueries.fetch_add(1, std::memory_order_relaxed) < 16)
+       Logger::warn(str::format("[dxgi-modes] ml1190 monitor=", monitor_, " format=", unsigned(EnumFormat),
+           " count=", dstModeId, " capacity=", pDesc ? *pNumModes : 0, " fill=", pDesc != nullptr));
+ 

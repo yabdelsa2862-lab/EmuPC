@@ -8,6 +8,7 @@
 #include "d3d11_resource.hpp"
 #include "util_win32_compat.h"
 #include "config/config.hpp"   /* ml675: d3d11.mipClampBC */
+#include "dxmt_resource_initializer.hpp"   /* EmuPC issue #2: bc_decode_kind */
 #include "d3d11_mip_clamp_policy.hpp"   /* ml2000: d3d11.mipClampAuto */
 #include "util_env.hpp"
 #include "util_madeira_switch.hpp"
@@ -450,6 +451,10 @@ static inline bool IsBCFormatForClamp(uint32_t f) {
 struct MipClampAutoConfig {
   bool enabled;
   uint32_t threshold_mb;
+  uint32_t bias;      /* EmuPC issue #2: d3d11.mipClampAutoBias, default 1 */
+  uint32_t min_dim;   /* EmuPC issue #2: d3d11.mipClampAutoMinDim, default 1024 */
+  uint32_t half_one_level_min_dim; /* EmuPC issue #2: d3d11.mipClampAutoHalfOneLevel, 0 = off */
+  uint32_t early_min_dim; /* EmuPC: d3d11.mipClampEarlyMinDim, default 0 (off) */
 };
 
 static const MipClampAutoConfig &
@@ -465,8 +470,32 @@ GetMipClampAutoConfig() {
     else
       c.enabled = kMadeira32BitModule;
     c.threshold_mb = (uint32_t)std::max(0, Config::getInstance().getOption<int>("d3d11.mipClampAutoMB", 1536));
+    /* EmuPC issue #2: on GPUs that cannot sample BC, a texture expanded to
+     * RGBA8 and clamped by one level costs exactly its BC size again; a
+     * Unity game with ~1500 BC3 textures still needed ~1.25 GB that way on a
+     * 4 GB-limit iPad. d3d11.mipClampAutoBias=2 drops two levels (1/16). */
+    c.bias = (uint32_t)std::min(4, std::max(1, Config::getInstance().getOption<int>("d3d11.mipClampAutoBias", 1)));
+    /* EmuPC issue #2: the same game also creates ~1400 BC3 textures smaller
+     * than 1024 (sprites); unclamped they still held ~1.2 GB as RGBA8. */
+    c.min_dim = (uint32_t)std::min(4096, std::max(64, Config::getInstance().getOption<int>("d3d11.mipClampAutoMinDim", (int)mip_clamp::kAutoMinDimension)));
+    /* EmuPC issue #2: Unity 2D games ship their sprites as single-level BC3
+     * (PvZ Fusion: ~1300 of ~2100), which the mip clamp cannot touch. With
+     * d3d11.mipClampAutoHalfOneLevel=N > 0, under pressure a single-level BC
+     * texture of N px or more is decoded at half size into a half-size
+     * texture (CreateDeviceTextureInternal, ResourceInitializer::initWithData). */
+    {
+      const int half = Config::getInstance().getOption<int>("d3d11.mipClampAutoHalfOneLevel", 0);
+      c.half_one_level_min_dim = half <= 0 ? 0 : (uint32_t)std::min(8192, std::max(16, half));
+    }
+    /* EmuPC: before any pressure, textures this large or larger drop one level
+     * from the start. ETS2 loaded ~1.2 GB of textures in its first minute, at
+     * full size, long before the pressure clamp began. 0 keeps that off. */
+    {
+      const int early = Config::getInstance().getOption<int>("d3d11.mipClampEarlyMinDim", 0);
+      c.early_min_dim = early <= 0 ? 0 : (uint32_t)std::min(16384, std::max(256, early));
+    }
     if (c.enabled)
-      ERR("[mip-clamp] ml2000 auto on threshold=", c.threshold_mb,
+      ERR("[mip-clamp] ml2000 auto on bias=", c.bias, " min-dim=", c.min_dim, " early-min-dim=", c.early_min_dim, " half-one-level=", c.half_one_level_min_dim, " threshold=", c.threshold_mb,
           " MB (d3d11.mipClampAuto=0 or MADEIRA_MIP_CLAMP_AUTO=0 disables; d3d11.mipClampAutoMB sets the threshold)");
     return c;
   }();
@@ -491,17 +520,34 @@ static std::atomic<uint64_t> g_auto_clamped{0};
 static std::atomic<int64_t> g_auto_headroom_mb{mip_clamp::kHeadroomUnknown};
 static std::atomic<int64_t> g_auto_footprint_mb{0};
 static std::atomic<bool> g_auto_pressure_logged{false};
+static std::atomic<uint64_t> g_auto_skipped_small{0};
+static std::atomic<uint64_t> g_auto_early{0};
+static std::atomic<uint64_t> g_auto_skipped_onelevel{0};
+static std::atomic<uint64_t> g_auto_skipped_bytes{0};
 
-/* Bias for an auto candidate already known to pass the mipClampBC filter. */
-static uint32_t
-MipClampAutoBias(uint32_t width, uint32_t height, uint32_t mip_levels) {
+/* EmuPC issue #2: count what pressure could not shrink, so a log shows
+ * whether small or single-level textures are what is left. RGBA8 estimate. */
+static void
+NoteAutoSkipped(bool small, uint32_t width, uint32_t height, uint32_t mip_levels) {
+  int64_t headroom = g_auto_headroom_mb.load(std::memory_order_relaxed);
+  if (!mip_clamp::UnderPressure(headroom, GetMipClampAutoConfig().threshold_mb))
+    return;
+  uint64_t bytes = (uint64_t)width * height * 4;
+  if (mip_levels > 1)
+    bytes = bytes * 4 / 3;
+  const uint64_t total = g_auto_skipped_bytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
+  const uint64_t n = (small ? g_auto_skipped_small : g_auto_skipped_onelevel).fetch_add(1, std::memory_order_relaxed) + 1;
+  if (n == 1 || n % 256 == 0)
+    ERR("[mip-clamp] ml2000 auto not shrunk under pressure: small=", g_auto_skipped_small.load(std::memory_order_relaxed),
+        " one-level=", g_auto_skipped_onelevel.load(std::memory_order_relaxed), " ~", total >> 20,
+        " MB as RGBA8 (last ", width, "x", height, " mips ", mip_levels, ")");
+}
+
+/* Re-reads the headroom when due and says whether the auto clamp is under
+ * pressure (each entry into and exit from it is logged once). */
+static bool
+AutoPressureNow(int64_t *headroom_out) {
   const MipClampAutoConfig &cfg = GetMipClampAutoConfig();
-  if (!cfg.enabled || !cfg.threshold_mb || !mip_clamp::AutoSizeEligible(width, height))
-    return 0;
-  const uint32_t bias = mip_clamp::ClampBias(1, width, height, mip_levels, true);
-  if (!bias)
-    return 0;
-
   const uint64_t n = g_auto_candidates.fetch_add(1, std::memory_order_relaxed) + 1;
   int64_t headroom = g_auto_headroom_mb.load(std::memory_order_relaxed);
   if (mip_clamp::ShouldRequery(n, headroom, cfg.threshold_mb)) {
@@ -509,9 +555,16 @@ MipClampAutoBias(uint32_t width, uint32_t height, uint32_t mip_levels) {
     const int64_t fresh = QueryHeadroomMB(&foot);
     if (fresh == mip_clamp::kHeadroomUnavailable && headroom == mip_clamp::kHeadroomUnknown)
       ERR("[mip-clamp] ml2000 auto: memory headroom unavailable here; auto clamp inactive");
-    headroom = fresh;
+    /* EmuPC issue #2: the query failed once near the limit (headroom ~0) and
+     * that turned the clamp off for good, mid-load. After a valid reading,
+     * a failed one counts as no headroom left: keep clamping. */
+    if (fresh == mip_clamp::kHeadroomUnavailable && headroom >= 0) {
+      headroom = 0;
+    } else {
+      headroom = fresh;
+      g_auto_footprint_mb.store(foot, std::memory_order_relaxed);
+    }
     g_auto_headroom_mb.store(headroom, std::memory_order_relaxed);
-    g_auto_footprint_mb.store(foot, std::memory_order_relaxed);
   }
 
   const bool pressure = mip_clamp::UnderPressure(headroom, cfg.threshold_mb);
@@ -522,14 +575,71 @@ MipClampAutoBias(uint32_t width, uint32_t height, uint32_t mip_levels) {
         g_auto_footprint_mb.load(std::memory_order_relaxed), " MB -> ", pressure ? "clamping" : "not clamping",
         " large BC textures (threshold ", cfg.threshold_mb, " MB) clamped=",
         g_auto_clamped.load(std::memory_order_relaxed));
-  if (!pressure)
+  *headroom_out = headroom;
+  return pressure;
+}
+
+/* Bias for an auto candidate already known to pass the mipClampBC filter. */
+static uint32_t
+MipClampAutoBias(uint32_t width, uint32_t height, uint32_t mip_levels) {
+  const MipClampAutoConfig &cfg = GetMipClampAutoConfig();
+  if (!cfg.enabled || !cfg.threshold_mb)
     return 0;
+  if (!mip_clamp::AutoSizeEligible(width, height, cfg.min_dim)) {
+    NoteAutoSkipped(true, width, height, mip_levels);
+    return 0;
+  }
+  const bool large = mip_clamp::AutoSizeEligible(width, height);
+  const uint32_t bias = mip_clamp::ClampBias(large ? cfg.bias : mip_clamp::SmallTextureBias(cfg.bias),
+                                             width, height, mip_levels, true);
+  if (!bias) {
+    NoteAutoSkipped(false, width, height, mip_levels);
+    return 0;
+  }
+
+  int64_t headroom = 0;
+  const bool pressure = AutoPressureNow(&headroom);
+  if (!pressure) {
+    /* EmuPC: the early stage: one level off the largest textures only. */
+    if (!cfg.early_min_dim || !mip_clamp::AutoSizeEligible(width, height, cfg.early_min_dim))
+      return 0;
+    const uint32_t early = mip_clamp::ClampBias(1, width, height, mip_levels, true);
+    if (!early)
+      return 0;
+    const uint64_t n_early = g_auto_early.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n_early == 1 || n_early % 256 == 0)
+      ERR("[mip-clamp] early clamped=", n_early, " (", width, "x", height, " mips ", mip_levels,
+          " -> ", width >> 1, "x", height >> 1, ") headroom=", headroom, " MB");
+    return early;
+  }
 
   const uint64_t clamped = g_auto_clamped.fetch_add(1, std::memory_order_relaxed) + 1;
   if (mip_clamp::ShouldLogClamp(clamped))
     ERR("[mip-clamp] ml2000 auto headroom=", headroom, " MB clamped=", clamped, " (", width, "x", height,
         " mips ", mip_levels, " -> ", width >> bias, "x", height >> bias, " mips ", mip_levels - bias, ")");
   return bias;
+}
+
+/* EmuPC issue #2: should this single-level BC texture be stored at half size?
+ * Caller has checked the format, usage, bind flags and misc flags. */
+static std::atomic<uint64_t> g_auto_half{0};
+static bool
+MipClampAutoHalfOneLevel(uint32_t width, uint32_t height) {
+  const MipClampAutoConfig &cfg = GetMipClampAutoConfig();
+  if (!cfg.enabled || !cfg.threshold_mb || !cfg.half_one_level_min_dim)
+    return false;
+  /* Whole 4x4 blocks on both axes after halving, so the half decode covers
+   * every texel; and big enough to be worth it. */
+  if ((width & 7) || (height & 7) || !mip_clamp::AutoSizeEligible(width, height, cfg.half_one_level_min_dim))
+    return false;
+  int64_t headroom = 0;
+  if (!AutoPressureNow(&headroom))
+    return false;
+  const uint64_t n = g_auto_half.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (n <= 4 || n % 256 == 0)
+    ERR("[mip-clamp] half one-level n=", n, " (", width, "x", height, " -> ", width / 2, "x", height / 2,
+        ") headroom=", headroom, " MB");
+  return true;
 }
 
 template <typename tag>
@@ -556,6 +666,7 @@ HRESULT CreateDeviceTextureInternal(MTLD3D11Device *pDevice,
    * Eligibility and the clamp amount are computed from the normalised LOGICAL
    * descriptor; only `info` and the upload loop see reduced numbers. */
   uint32_t mip_bias = 0;
+  bool half_scale = false;   /* EmuPC issue #2 */
   typename tag::DESC1 physDesc = finalDesc;
   if constexpr (std::is_same_v<typename tag::DESC1, D3D11_TEXTURE2D_DESC1>) {
     static int cached_clamp = -1;
@@ -595,6 +706,21 @@ HRESULT CreateDeviceTextureInternal(MTLD3D11Device *pDevice,
        * is never clamped; arrays and cubes need nothing extra (see the
        * per-slice initial-data remap below and TranslateSubresource). */
       mip_bias = MipClampAutoBias(finalDesc.Width, finalDesc.Height, finalDesc.MipLevels);
+    } else if (!cached_clamp && auto_misc_ok && finalDesc.MipLevels == 1 && finalDesc.ArraySize == 1 &&
+               !(finalDesc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) && pInitialData &&
+               IsBCFormatForClamp((uint32_t)finalDesc.Format) &&
+               (finalDesc.Usage == D3D11_USAGE_DEFAULT || finalDesc.Usage == D3D11_USAGE_IMMUTABLE) &&
+               finalDesc.BindFlags == D3D11_BIND_SHADER_RESOURCE && !finalDesc.CPUAccessFlags &&
+               finalDesc.SampleDesc.Count <= 1 && !pDevice->GetMTLDevice().supportsBCTextureCompression() &&
+               bc_decode_kind(info.pixel_format) &&
+               MipClampAutoHalfOneLevel(finalDesc.Width, finalDesc.Height)) {
+      /* EmuPC issue #2: only the creation-time upload can fill it (it needs
+       * the initial data), so only textures created with data qualify. */
+      half_scale = true;
+      physDesc.Width  = finalDesc.Width / 2;
+      physDesc.Height = finalDesc.Height / 2;
+      info.width  = physDesc.Width;
+      info.height = physDesc.Height;
     }
     if (mip_bias) {
       physDesc.Width     = std::max(1u, finalDesc.Width  >> mip_bias);
@@ -611,6 +737,7 @@ HRESULT CreateDeviceTextureInternal(MTLD3D11Device *pDevice,
   /* ml745: the immediate context resolves streamed uploads through the dxmt
    * Texture, not the D3D wrapper, so the bias must be visible there too. */
   texture->setMipBias(mip_bias);
+  texture->setHalfScale(half_scale);
 
   auto &initializer = pDevice->GetDXMTDevice().queue().initializer;
 

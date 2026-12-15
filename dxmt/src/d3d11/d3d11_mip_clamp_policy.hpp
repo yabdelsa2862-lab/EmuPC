@@ -40,8 +40,15 @@ inline uint32_t ClampBias(uint32_t requested, uint32_t width, uint32_t height, u
   return bias;
 }
 
-inline bool AutoSizeEligible(uint32_t width, uint32_t height) {
-  return width >= kAutoMinDimension || height >= kAutoMinDimension;
+inline bool AutoSizeEligible(uint32_t width, uint32_t height, uint32_t min_dim = kAutoMinDimension) {
+  return width >= min_dim || height >= min_dim;
+}
+
+/* EmuPC issue #2: a texture below kAutoMinDimension that is still eligible
+ * (d3d11.mipClampAutoMinDim lowered it) drops one level fewer than the large
+ * ones, but at least one: 2D games draw these at near their full size. */
+inline uint32_t SmallTextureBias(uint32_t bias) {
+  return bias > 1 ? bias - 1 : 1;
 }
 
 /* Must the headroom be re-read before deciding auto candidate number `n`

@@ -972,6 +972,33 @@ const GLubyte *wrap_glGetString( TEB *teb, GLenum name )
         {
             struct context *ctx = get_current_context( teb, NULL, NULL );
             GLubyte **extensions = &ctx->extensions;
+#ifdef WINE_IOS
+            /* EmuPC #25/#31: MonoGame (Stardew) reads the extension string and keeps it only if
+             * glGetError() right after says GL_NO_ERROR; it then threw "requires ARB_framebuffer_object
+             * or EXT_framebuffer_object" although both are listed. gl4es (GL 2.1) leaves errors from
+             * calls a desktop driver accepts, and that pending error made MonoGame drop the whole
+             * list. On a pre-3.0 desktop context, clear what is pending here and log it once in a
+             * while, so the program sees this call succeed. MADEIRA_GL_EXT_KEEP_ERRORS=1 keeps them. */
+            if (ctx && !ctx->is_gles && ctx->major_version < 3)
+            {
+                static int keep = -1;
+                if (keep < 0) { const char *e = getenv( "MADEIRA_GL_EXT_KEEP_ERRORS" ); keep = e && e[0] == '1'; }
+                if (!keep)
+                {
+                    struct opengl_client_context *client = opengl_client_context_from_client( ctx->base.client_context );
+                    GLenum err, first = GL_NO_ERROR;
+                    int n = 0;
+                    static LONG said;
+
+                    if (client && client->last_error) { first = client->last_error; client->last_error = GL_NO_ERROR; n++; }
+                    while (n < 16 && (err = funcs->p_glGetError()) != GL_NO_ERROR) { if (!first) first = err; n++; }
+                    if (n && InterlockedIncrement( &said ) <= 8)
+                        ERR( "[winios-gl] glGetString(GL_EXTENSIONS): cleared %d pending GL error(s), first %#x, so a "
+                             "program checking glGetError() right after keeps the list (MADEIRA_GL_EXT_KEEP_ERRORS=1 keeps them)\n",
+                             n, first );
+                }
+            }
+#endif
             if (*extensions || (*extensions = filter_extensions( ctx, (const char *)ret, funcs ))) return *extensions;
         }
         else if (name == GL_VERSION)
@@ -1410,6 +1437,19 @@ static void make_context_current( TEB *teb, const struct opengl_funcs *funcs, HD
                  ctx->use_pinned_memory ? "GL_AMD_pinned_memory" : "nothing (extension hidden)",
                  is_extension_supported( ctx, "GL_ARB_buffer_storage" ) ? "listed" : "hidden",
                  is_extension_supported( ctx, "GL_ARB_query_buffer_object" ) ? "listed" : "not listed" );
+    }
+    /* EmuPC #25/#31: MonoGame (Stardew) threw "requires ARB_framebuffer_object
+     * or EXT_framebuffer_object" and LÖVE (Balatro) sat on its error screen
+     * under gl4es, which lists both. Say, for the first few contexts, what the
+     * program is told: version, extension count and the framebuffer ones. */
+    {
+        static LONG said;
+        if (InterlockedIncrement( &said ) <= 4)
+            ERR( "[winios-gl] context %p: GL_VERSION \"%s\" -> %d.%d%s, %u extensions, ARB_framebuffer_object %s, "
+                 "EXT_framebuffer_object %s\n", ctx, version ? version : "(null)", ctx->major_version, ctx->minor_version,
+                 ctx->is_gles ? " (ES)" : "", (unsigned)ctx->extension_count,
+                 is_extension_supported( ctx, "GL_ARB_framebuffer_object" ) ? "listed" : "MISSING",
+                 is_extension_supported( ctx, "GL_EXT_framebuffer_object" ) ? "listed" : "MISSING" );
     }
 #endif
 

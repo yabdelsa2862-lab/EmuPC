@@ -226,6 +226,53 @@ inline std::recursive_mutex& GetThreadCreationMutex() {
 }
 #define ThreadCreationMutex GetThreadCreationMutex()
 
+/* EmuPC #28 (Project Zomboid), #32 (Slay the Spire): the lock order is ThreadCreationMutex, then
+ * CodeInvalidationMutex (NotifyReadFile, the access-violation path, the flush hooks). A thread that
+ * already write-owns CodeInvalidationMutex (InvalidationTracker's invalidate / write-fault paths, taken
+ * without ThreadCreationMutex) and then reaches one of those hooks -- a nested write fault, or the
+ * NtFlushInstructionCache its own invalidation raises -- waited for ThreadCreationMutex while the
+ * holder of ThreadCreationMutex waited for the code lock: Java's Reference Handler and the game's
+ * main thread, every other thread parked behind them for good. Such a thread already has exclusive
+ * access to everything ThreadCreationMutex guards for the tracker (the invalidation paths run nested
+ * under the hold it has), so it skips ThreadCreationMutex. MADEIRA_TCM_UNDER_CODE_LOCK=1 restores
+ * the plain lock. */
+static bool IosOwnsCodeLockSkipTCM() {
+  // The ownership check first: these hooks run from the loader's first syscalls, before ucrtbase is
+  // initialised, where getenv() must not run (ml797). Only a code-lock owner gets to the getenv.
+  if (!CTX || !CTX->GetCodeInvalidationMutex().IosHeldExclusiveByThisThread()) {
+    return false;
+  }
+  static const bool PlainLock = [] {
+    const char* Value = getenv("MADEIRA_TCM_UNDER_CODE_LOCK");
+    return Value && Value[0] == '1';
+  }();
+  if (PlainLock) {
+    return false;
+  }
+  static std::atomic<uint32_t> Count {0};
+  const auto N = Count.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (N <= 8 || (N % 4096) == 0) {
+    LogMan::Msg::EFmt("[tcm-skip] #{} this thread holds the code invalidation lock: ThreadCreationMutex not taken "
+                      "(lock order; MADEIRA_TCM_UNDER_CODE_LOCK=1 restores it)", N);
+  }
+  return true;
+}
+struct IosTCMGuard {
+  bool Held;
+  IosTCMGuard() : Held(!IosOwnsCodeLockSkipTCM()) {
+    if (Held) {
+      ThreadCreationMutex.lock();
+    }
+  }
+  ~IosTCMGuard() {
+    if (Held) {
+      ThreadCreationMutex.unlock();
+    }
+  }
+  IosTCMGuard(const IosTCMGuard&) = delete;
+  IosTCMGuard& operator=(const IosTCMGuard&) = delete;
+};
+
 inline std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*>& GetThreadsMap() {
   static std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*> Map;
   return Map;
@@ -1395,7 +1442,7 @@ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* E
       return true;
     }
 
-    std::scoped_lock Lock(ThreadCreationMutex);
+    IosTCMGuard Lock;
     static std::atomic<uint64_t> IosSmcHandled {0};
     bool IosSmcSay = true;
     bool SmcHotPage = false;
@@ -1817,7 +1864,7 @@ void FlushInstructionCacheHeavy(const void* Address, SIZE_T Size) {
     return;
   }
 
-  std::scoped_lock Lock(ThreadCreationMutex);
+  IosTCMGuard Lock;
   InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
 }
 
@@ -1826,7 +1873,7 @@ void BTCpu64FlushInstructionCache(const void* Address, SIZE_T Size) {
     return;
   }
 
-  std::scoped_lock Lock(ThreadCreationMutex);
+  IosTCMGuard Lock;
   InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
 }
 
@@ -1835,7 +1882,7 @@ void BTCpu64NotifyMemoryDirty(void* Address, SIZE_T Size) {
     return;
   }
 
-  std::scoped_lock Lock(ThreadCreationMutex);
+  IosTCMGuard Lock;
   InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
 }
 

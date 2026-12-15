@@ -16,7 +16,9 @@ command -v python3 >/dev/null || die "python3 is required (ships with Xcode comm
 
 log "Installing build dependencies"
 brew install cmake ninja meson pkg-config autoconf automake libtool bison flex sevenzip llvm
-export PATH="$(brew --prefix bison)/bin:$(brew --prefix llvm)/bin:$PATH"
+# Homebrew llvm goes last: ahead of /usr/bin, Meson picks its clang over Apple clang
+# (build-kosmickrisp.sh native check fails on the SDK sysroot).
+export PATH="$(brew --prefix bison)/bin:$PATH:$(brew --prefix llvm)/bin"
 
 log "Checking out submodules"
 git -C "$ROOT" submodule update --init --recursive

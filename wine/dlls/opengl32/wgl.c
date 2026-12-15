@@ -71,13 +71,22 @@ static CRITICAL_SECTION_DEBUG wow64_cs_debug =
 };
 static CRITICAL_SECTION wow64_cs = { &wow64_cs_debug, -1, 0, 0, 0, 0 };
 
-static void append_wow64_string( char *str )
+/* Keeps one copy of each distinct string for this process and returns it; str is freed when an equal copy is
+ * already kept, so a string asked for again is the same pointer and memory does not grow. */
+static void *intern_wow64_string( char *str )
 {
     char **tmp;
+    SIZE_T i;
 
     EnterCriticalSection( &wow64_cs );
 
-    if (!(tmp = realloc( wow64_strings, (wow64_strings_count + 1) * sizeof(*wow64_strings) )))
+    for (i = 0; i < wow64_strings_count; i++) if (!strcmp( wow64_strings[i], str )) break;
+    if (i < wow64_strings_count)
+    {
+        free( str );
+        str = wow64_strings[i];
+    }
+    else if (!(tmp = realloc( wow64_strings, (wow64_strings_count + 1) * sizeof(*wow64_strings) )))
         ERR( "Failed to allocate memory for wow64 strings\n" );
     else
     {
@@ -87,6 +96,7 @@ static void append_wow64_string( char *str )
     }
 
     LeaveCriticalSection( &wow64_cs );
+    return str;
 }
 
 static void cleanup_wow64_strings(void)
@@ -2011,7 +2021,7 @@ const GLubyte * WINAPI glGetStringi( GLenum name, GLuint index )
     if ((status = UNIX_CALL( glGetStringi, &args ))) WARN( "glGetStringi returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( (char *)args.ret );
+    else if (args.ret) args.ret = intern_wow64_string( (char *)args.ret );
 #endif
     return args.ret;
 }
@@ -2035,7 +2045,7 @@ const GLubyte * WINAPI glGetString( GLenum name )
     if ((status = UNIX_CALL( glGetString, &args ))) WARN( "glGetString returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( (char *)args.ret );
+    else if (args.ret) args.ret = intern_wow64_string( (char *)args.ret );
 #endif
     return args.ret;
 }
@@ -2056,7 +2066,7 @@ const char * WINAPI wglGetExtensionsStringARB( HDC hdc )
     if ((status = UNIX_CALL( wglGetExtensionsStringARB, &args ))) WARN( "wglGetExtensionsStringARB returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( wow64_str );
+    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
 #endif
     return args.ret;
 }
@@ -2077,7 +2087,7 @@ const char * WINAPI wglGetExtensionsStringEXT(void)
     if ((status = UNIX_CALL( wglGetExtensionsStringEXT, &args ))) WARN( "wglGetExtensionsStringEXT returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( wow64_str );
+    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
 #endif
     return args.ret;
 }
@@ -2098,7 +2108,7 @@ const GLchar * WINAPI wglQueryCurrentRendererStringWINE( GLenum attribute )
     if ((status = UNIX_CALL( wglQueryCurrentRendererStringWINE, &args ))) WARN( "wglQueryCurrentRendererStringWINE returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( wow64_str );
+    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
 #endif
     return args.ret;
 }
@@ -2125,7 +2135,7 @@ const GLchar * WINAPI wglQueryRendererStringWINE( HDC dc, GLint renderer, GLenum
     if ((status = UNIX_CALL( wglQueryRendererStringWINE, &args ))) WARN( "wglQueryRendererStringWINE returned %#lx\n", status );
 #ifndef _WIN64
     if (args.ret != wow64_str) free( wow64_str );
-    else if (args.ret) append_wow64_string( wow64_str );
+    else if (args.ret) args.ret = intern_wow64_string( wow64_str );
 #endif
     return args.ret;
 }

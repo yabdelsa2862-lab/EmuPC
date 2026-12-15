@@ -27,6 +27,20 @@ extern "C" void ios_fex_mono_arm(uint64_t Base, uint64_t End);
 extern "C" int IosSubfloorEnum(int Index, uint64_t* Low, uint64_t* Real, uint64_t* Size);  // ml1207, IosJitAlias.cpp
 #endif
 
+#ifdef FEX_IOS_HOST
+/* MADEIRA 16K traps: the iOS host page is 16 KB and Wine gives it the union of its four 4 KB
+ * pages' protections. A write trap armed on one 4 KB page left the host page writable whenever
+ * a sibling was untrapped (or hot), so writes to the trapped page were never seen and stale
+ * translations ran on: Project Zomboid's JVM, its code cache plain memory ([x64-rwx]), sat in
+ * Runtime1::patch_code at 100% because C1's patched call sites kept running the old code.
+ * The Escapists 2 (WOW64, Mono's call patch looped ~40,000 times a second) had the same bug.
+ * So traps are armed and released, write faults invalidate, and pages turn hot per host page. */
+static constexpr uint64_t MADEIRA_TRAP_PAGE_SIZE = 0x4000;
+#else
+static constexpr uint64_t MADEIRA_TRAP_PAGE_SIZE = FEXCore::Utils::FEX_PAGE_SIZE;
+#endif
+static constexpr uint64_t MADEIRA_TRAP_PAGE_MASK = ~(MADEIRA_TRAP_PAGE_SIZE - 1);
+
 namespace FEX::Windows {
 uint64_t InvalidationTracker::OwnedSharedMutex::Self() {
 #ifdef FEX_IOS_HOST
@@ -478,6 +492,27 @@ void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t S
     NestedNotificationSkips.fetch_add(1, std::memory_order_relaxed);
     return;
   }
+  /* EmuPC #16 (Slay the Spire 2, Stardew Valley): the same case under the code lock. Invalidating
+   * frees FEX's own code-buffer memory, and Wine reports that free back here on the thread that is
+   * mid-invalidation. Running a second invalidation inside the first re-entered FEXCore's code
+   * buffers, and the .NET game's main thread never came back ([inval-nested] #1, then nothing,
+   * every thread parked behind it). The memory is FEX's, not guest code, so there is nothing to
+   * invalidate; only the interval bookkeeping for a free is kept. MADEIRA_INVAL_FREE_SKIP=0 restores
+   * the nested invalidation. */
+  static const bool SkipUnderCodeLock = [] {
+    const char* Value = getenv("MADEIRA_INVAL_FREE_SKIP");
+    return !(Value && Value[0] == '0');
+  }();
+  const bool UnderCodeLock = SkipUnderCodeLock && CTX.GetCodeInvalidationMutex().IosHeldExclusiveByThisThread();
+  if (UnderCodeLock) {
+    static std::atomic<uint32_t> SkipCount {0};
+    const auto N = SkipCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (N <= 8 || (N % 4096) == 0) {
+      LogMan::Msg::EFmt("[inval-free-skip] #{} {:#x}+{:#x} free={}: changed during this thread's own invalidation (FEX memory), "
+                        "not invalidated again (MADEIRA_INVAL_FREE_SKIP=0 disables)",
+                        N, Address, Size, Free);
+    }
+  }
   if (!Address) {
     // Match the Windows behaviour when passed a NULL base address.
     Size = std::numeric_limits<uint64_t>::max();
@@ -486,7 +521,9 @@ void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t S
   const auto AlignedBase = Address & FEXCore::Utils::FEX_PAGE_MASK;
   const auto AlignedSize = std::max(Size, (Address - AlignedBase + Size + FEXCore::Utils::FEX_PAGE_SIZE - 1) & FEXCore::Utils::FEX_PAGE_MASK);
 
-  InvalidateIntervalInternal(AlignedBase, AlignedSize);
+  if (!UnderCodeLock) {
+    InvalidateIntervalInternal(AlignedBase, AlignedSize);
+  }
 
   if (Free) {
     std::unique_lock Lock(IntervalsLock);
@@ -531,39 +568,72 @@ bool InvalidationTracker::HandleRWXAccessViolation(FEXCore::Core::InternalThread
     if (HotPage) {
       *HotPage = true;
     }
+    HandleStraddlingWrite(Thread, HostPc, FaultAddress, HotPage);
     return true;
   }
 
   if (NeedsInvalidate) {
     // MADEIRA: a page that turns hot here is invalidated below as usual, once: from then on nothing
     // compiled from it relies on the write trap.
-    if (CountSMCWriteFault(FaultAddress & FEXCore::Utils::FEX_PAGE_MASK)) {
+    if (CountSMCWriteFault(FaultAddress & MADEIRA_TRAP_PAGE_MASK)) {
       static std::atomic<uint32_t> HotLogCount {0};
       if (HotLogCount.fetch_add(1, std::memory_order_relaxed) < 16) {
         LogMan::Msg::EFmt("[smc-hot] page {:#x} took {} write faults within a second: no longer write-protected, its blocks "
                           "validate their code per instruction (MADEIRA_SMC_HOT_PAGE=0 disables)",
-                          FaultAddress & FEXCore::Utils::FEX_PAGE_MASK, HotPageThreshold);
+                          FaultAddress & MADEIRA_TRAP_PAGE_MASK, HotPageThreshold);
       }
     }
     // IntervalsLock cannot be held during invalidation
     {
       const bool Locked = LockCodeInvalidationUnlessHeld("write-fault", FaultAddress);
 
-      InvalidateIntervalInternalLocked(FaultAddress & FEXCore::Utils::FEX_PAGE_MASK, FEXCore::Utils::FEX_PAGE_SIZE);
+      const uint64_t TrapPage = FaultAddress & MADEIRA_TRAP_PAGE_MASK;
+      InvalidateIntervalInternalLocked(TrapPage, MADEIRA_TRAP_PAGE_SIZE);
 
       // Invalidate, then unprotect the faulting page with the compilation lock held to ensure that any racing invalidations are not dropped.
-      ULONG TmpProt;
-      void* TmpAddress = reinterpret_cast<void*>(FaultAddress);
-      SIZE_T TmpSize = 1;
-      NtProtectVirtualMemory(NtCurrentProcess(), &TmpAddress, &TmpSize, UntrapProt, &TmpProt);
+      // MADEIRA 16K traps: every RWX 4 KB page of the host page, each with its own untrap protection.
+      for (uint64_t Page = TrapPage; Page < TrapPage + MADEIRA_TRAP_PAGE_SIZE; Page += FEXCore::Utils::FEX_PAGE_SIZE) {
+        ULONG PageUntrapProt = UntrapProt;
+        if ((Page ^ FaultAddress) & FEXCore::Utils::FEX_PAGE_MASK) {
+          std::shared_lock Lock(IntervalsLock);
+          if (!RWXIntervals.Query(Page).Enclosed) {
+            continue;
+          }
+          PageUntrapProt = GetUntrapProt(Page);
+        }
+        ULONG TmpProt;
+        void* TmpAddress = reinterpret_cast<void*>(Page);
+        SIZE_T TmpSize = FEXCore::Utils::FEX_PAGE_SIZE;
+        NtProtectVirtualMemory(NtCurrentProcess(), &TmpAddress, &TmpSize, PageUntrapProt, &TmpProt);
+      }
       if (Locked) {
         CTX.GetCodeInvalidationMutex().unlock();
       }
     }
     DetectMonoBackpatcherBlock(Thread, HostPc);
+    HandleStraddlingWrite(Thread, HostPc, FaultAddress, HotPage);
     return true;
   }
   return false;
+}
+
+// MADEIRA straddling writes: a store that starts in the last bytes of a page and ends in
+// the next one faults with the address of its first byte. Only the first page was
+// untrapped, so the store faulted again at the same address, forever: R.E.P.O. (Unity,
+// Mono) froze loading a level with 2.4 million write faults at one pc on ...3FFF. The
+// next page is handled as its own fault too (it returns at once when that page is not
+// tracked). A store is at most 16 bytes here (SIMD q registers; stp is two 8-byte halves).
+void InvalidationTracker::HandleStraddlingWrite(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPc,
+                                                uint64_t FaultAddress, bool* HotPage) {
+  const uint64_t Next = (FaultAddress + 15) & FEXCore::Utils::FEX_PAGE_MASK;
+  if (Next <= FaultAddress) {
+    return;
+  }
+  static std::atomic<uint32_t> LogCount {0};
+  if (LogCount.fetch_add(1, std::memory_order_relaxed) < 8) {
+    LogMan::Msg::EFmt("[smc-straddle] write at {:#x} reaches page {:#x}: untrapping it too", FaultAddress, Next);
+  }
+  HandleRWXAccessViolation(Thread, HostPc, Next, HotPage);
 }
 
 bool InvalidationTracker::BeginUntrackedWriteLocked(uint64_t Address, uint64_t Size) {
@@ -580,7 +650,7 @@ bool InvalidationTracker::IsHotSMCPage(uint64_t Address) const {
   if (!Used) {
     return false;
   }
-  const auto Page = Address & FEXCore::Utils::FEX_PAGE_MASK;
+  const auto Page = Address & MADEIRA_TRAP_PAGE_MASK;
   for (uint32_t i = 0; i < Used; ++i) {
     if (HotPages[i].load(std::memory_order_acquire) == Page) {
       return true;
@@ -600,7 +670,7 @@ bool InvalidationTracker::CountSMCWriteFault(uint64_t Page) {
   }
 
   // Direct-mapped: a page evicted by another one simply starts counting again.
-  auto& Slot = HotFaults[(Page >> FEXCore::Utils::FEX_PAGE_SHIFT) % HotFaultSlots];
+  auto& Slot = HotFaults[(Page / MADEIRA_TRAP_PAGE_SIZE) % HotFaultSlots];
   if (Slot.Page != Page || Now - Slot.WindowStart > Frequency) {
     Slot = {Page, Now, 0};
   }
@@ -964,7 +1034,10 @@ void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uin
 }
 
 bool InvalidationTracker::ProtectRWXIntervalsInternal(uint64_t Address, uint64_t Size, bool ForWriteLocked) {
-  const auto End = Address + Size;
+  // MADEIRA 16K traps: whole host pages, see HandleRWXAccessViolation.
+  const auto End = (Address + Size + MADEIRA_TRAP_PAGE_SIZE - 1) & MADEIRA_TRAP_PAGE_MASK;
+  Address &= MADEIRA_TRAP_PAGE_MASK;
+  Size = End - Address;
   std::shared_lock Lock(IntervalsLock);
 
   if (SMCDetectionDisabled) {
@@ -998,12 +1071,12 @@ bool InvalidationTracker::ProtectRWXIntervalsInternal(uint64_t Address, uint64_t
       } else {
         // MADEIRA: never write-protect a hot page again; protect the runs of pages around it.
         uint64_t RunBegin = Address;
-        for (uint64_t Page = Address & FEXCore::Utils::FEX_PAGE_MASK; Page < ProtectEnd; Page += FEXCore::Utils::FEX_PAGE_SIZE) {
+        for (uint64_t Page = Address & MADEIRA_TRAP_PAGE_MASK; Page < ProtectEnd; Page += MADEIRA_TRAP_PAGE_SIZE) {
           if (IsHotSMCPage(Page)) {
             if (RunBegin < std::max(Page, Address)) {
               Protect(RunBegin, std::max(Page, Address));
             }
-            RunBegin = std::min(Page + FEXCore::Utils::FEX_PAGE_SIZE, ProtectEnd);
+            RunBegin = std::min(Page + MADEIRA_TRAP_PAGE_SIZE, ProtectEnd);
           }
         }
         if (RunBegin < ProtectEnd) {

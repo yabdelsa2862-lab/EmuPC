@@ -26,6 +26,25 @@
 #include <cfloat>
 #include <format>
 
+namespace {
+/* EmuPC: a swapchain made for a window that is still 0x0 (R.E.P.O. after its
+ * Unity 6 update creates it before Winios sizes the game window) took a 1x1
+ * backbuffer. Unity then reported a 1x1 screen, saved it, and drew one pixel
+ * stretched over the window. A 0x0 window now gets its monitor's size. */
+void getWindowSizeOrMonitor(HWND hWnd, uint32_t *pWidth, uint32_t *pHeight) {
+  dxmt::wsi::getWindowSize(hWnd, pWidth, pHeight);
+  if (*pWidth && *pHeight) return;
+  RECT rect = {};
+  if (dxmt::wsi::getDesktopCoordinates(dxmt::wsi::getWindowMonitor(hWnd), &rect) &&
+      rect.right > rect.left && rect.bottom > rect.top) {
+    *pWidth = uint32_t(rect.right - rect.left);
+    *pHeight = uint32_t(rect.bottom - rect.top);
+    dxmt::Logger::warn(dxmt::str::format("[swapchain] window size 0x0: using the monitor's ",
+                                         *pWidth, "x", *pHeight, " for the backbuffer"));
+  }
+}
+} // namespace
+
 /**
 Ref: https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-setmaximumframelatency
 This value is 1 by default.
@@ -155,9 +174,11 @@ public:
       frame_latency_fence_ = std::make_unique<CpuFence>();
     }
 
+    Logger::warn(str::format("[swapchain-size] create hwnd=", (void *)hWnd, " asked ", desc_.Width, "x", desc_.Height));
     if (desc_.Width == 0 || desc_.Height == 0) {
-      wsi::getWindowSize(hWnd, &desc_.Width, &desc_.Height);
+      getWindowSizeOrMonitor(hWnd, &desc_.Width, &desc_.Height);
     }
+    Logger::warn(str::format("[swapchain-size] create uses ", desc_.Width, "x", desc_.Height));
 
     if (pFullscreenDesc) {
       fullscreen_desc_ = *pFullscreenDesc;
@@ -479,8 +500,16 @@ public:
   ResizeBuffers(UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT Format,
                 UINT flags) final {
     /* BufferCount ignored */
+    {
+      static std::atomic<unsigned> n{0};
+      if (n.fetch_add(1) < 40) {
+        uint32_t ww = 0, wh = 0;
+        wsi::getWindowSize(hWnd, &ww, &wh);
+        Logger::warn(str::format("[swapchain-size] ResizeBuffers asked ", Width, "x", Height, " window ", ww, "x", wh));
+      }
+    }
     if (Width == 0 || Height == 0) {
-      wsi::getWindowSize(hWnd, &desc_.Width, &desc_.Height);
+      getWindowSizeOrMonitor(hWnd, &desc_.Width, &desc_.Height);
     } else {
       desc_.Width = Width;
       desc_.Height = Height;
@@ -539,6 +568,7 @@ public:
   HRESULT
   STDMETHODCALLTYPE
   ResizeTarget(const DXGI_MODE_DESC *pDesc) final {
+    if (pDesc) Logger::warn(str::format("[swapchain-size] ResizeTarget ", pDesc->Width, "x", pDesc->Height));
     if (!pDesc)
       return DXGI_ERROR_INVALID_CALL;
 

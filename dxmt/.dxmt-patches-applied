@@ -1,0 +1,3 @@
+The files in this folder already include every patch in build/dxmt-patches
+(0001-0008), so build/dxmt-patches/apply.sh skips them. Remove this file to
+apply the patches onto a clean dxmt checkout instead.

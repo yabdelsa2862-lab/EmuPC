@@ -26,12 +26,21 @@ namespace dxmt::env {
 
 std::string getEnvVar(const char *name) {
 #ifdef _WIN32
-  std::vector<WCHAR> result;
-  result.resize(MAX_PATH + 1);
-
-  DWORD len = ::GetEnvironmentVariableW(str::tows(name).c_str(), result.data(),
-                                        MAX_PATH);
-  result.resize(len);
+  // EmuPC #21: a value past MAX_PATH (DXMT_CONFIG with a chosen graphics card
+  // plus the memory options) came back empty, and every option was lost.
+  // GetEnvironmentVariableW returns the size it needs when the buffer is too
+  // small; grow to it and read again.
+  const std::wstring wname = str::tows(name);
+  std::vector<WCHAR> result(MAX_PATH + 1);
+  DWORD len = ::GetEnvironmentVariableW(wname.c_str(), result.data(), (DWORD)result.size());
+  if (len >= result.size()) {
+    result.resize(len + 1);
+    len = ::GetEnvironmentVariableW(wname.c_str(), result.data(), (DWORD)result.size());
+    if (len >= result.size())
+      len = 0;
+  }
+  result.resize(len + 1);
+  result[len] = 0;
 
   return str::fromws(result.data());
 #else
