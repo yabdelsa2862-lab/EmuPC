@@ -1048,6 +1048,11 @@ enum OpenGLGames {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: folder.path, isDirectory: &isDir) else { return false }
         if !isDir.boolValue { folder.deleteLastPathComponent() }
+        // Unreal games keep their program in <Game>/Binaries/Win64 (or Win32), two folders
+        // below the Engine folder: Direct3D, not OpenGL (Persona 3 Reload had the gl4es
+        // line, EmuPC #39).
+        let parts = folder.pathComponents.map { $0.lowercased() }
+        if parts.count >= 2, parts[parts.count - 2] == "binaries", ["win64", "win32", "wingdk"].contains(parts.last!) { return false }
         let programs = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         // Unity and Unreal games draw through their engine DLL (Direct3D 11/12 on Windows),
         // not the program, so a helper program beside them that imports opengl32 says
@@ -1096,7 +1101,11 @@ enum OpenGLGames {
             // Not an OpenGL game (any more): EmuPC's own line leaves the entry and,
             // when EmuPC put it there, the game's settings file too.
             let profile = GameProfile(windowsPath: path)
-            let inFile = added && fileLines.contains { $0.trimmingCharacters(in: .whitespaces) == line }
+            // Builds before 2.0.19 did not record that EmuPC added the line: for a program that
+            // only imports Direct3D, the exact line is EmuPC's old guess and goes too.
+            let api = entry.graphicsAPI ?? ""
+            let direct3DOnly = api.contains("D3D") && !api.localizedCaseInsensitiveContains("OpenGL") && !api.contains("DirectDraw")
+            let inFile = (added || direct3DOnly) && fileLines.contains { $0.trimmingCharacters(in: .whitespaces) == line }
             if inFile {
                 profile.text = fileLines.filter { $0.trimmingCharacters(in: .whitespaces) != line }.joined(separator: "\n")
                 LibraryPrefs.setGL4ESAdded(false, for: path)

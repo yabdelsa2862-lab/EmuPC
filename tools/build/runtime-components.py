@@ -261,7 +261,8 @@ def validate_ipa(ipa, sdk):
             safe_path(entry.filename.rstrip('/'))
             if (entry.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError(f'IPA symlink is not supported: {entry.filename}')
-        prefix = 'Payload/Madeira.app/'
+        apps = sorted({n.split('/')[1] for n in names if n.startswith('Payload/') and n.count('/') >= 2})
+        prefix = 'Payload/' + (apps[0] if len(apps) == 1 else 'EmuPC.app') + '/'
         manifest = json.loads(archive.read(prefix + MANIFEST))
         if manifest.get('schema') != 1 or manifest.get('tree') != git('rev-parse', 'HEAD^{tree}'):
             raise ValueError('IPA manifest does not match this source tree')
@@ -269,10 +270,13 @@ def validate_ipa(ipa, sdk):
             raise ValueError('IPA is missing runtime components')
         for name in CONTRACT:
             validate_manifest(name, manifest['components'][name], lambda p: archive.read(prefix + p), sdk)
-        for path in ['Madeira', 'Madeira.debug.dylib', 'prefix-template.tar.gz',
+        for path in ['Madeira', 'prefix-template.tar.gz',
                      'x86_64-vcruntime/vcruntime140.dll', 'i386-windows/ntdll.dll']:
             if not archive.read(prefix + path):
                 raise ValueError(f'empty app resource: {path}')
+        # A Debug build splits the program into Madeira.debug.dylib (ENABLE_DEBUG_DYLIB).
+        if prefix + 'Madeira.debug.dylib' in names and not archive.read(prefix + 'Madeira.debug.dylib'):
+            raise ValueError('empty app resource: Madeira.debug.dylib')
         if archive.testzip():
             raise ValueError('corrupt IPA archive')
     print(f'Validated complete IPA: {ipa}')

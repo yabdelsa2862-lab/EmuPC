@@ -34235,7 +34235,29 @@ static NTSTATUS ios_oversize_reserve( void **ret, SIZE_T *size_ptr, ULONG type, 
             SIZE_T sz = real, full = at ? want : ROUND_SIZE( 0, want, page_mask );
             unsigned slot;
 
-            if (allocate_virtual_memory( &base, &sz, type, protect, 0, 0, at ? 0 : align, 0 )) continue;
+            if (allocate_virtual_memory( &base, &sz, type, protect, 0, 0, at ? 0 : align, 0 ))
+            {
+                /* EmuPC #43 (2.0.19 log): the aligned search stays inside Wine's window
+                 * (below 0x7400000000) and found nothing, while the 32 GB gap above it
+                 * (0x7400000000..0x7c00000000 on the iPad) holds the aligned 0x7800000000.
+                 * Try each pool-aligned address directly, highest first, as the ml997
+                 * holdback does for a jumbo reserve. */
+                uintptr_t cand;
+                int placed = 0;
+                if (at) continue;
+                for (cand = (0x8000000000ULL - sz) & ~(uintptr_t)(pool - 1); cand >= pool; cand -= pool)
+                {
+                    base = (void *)cand;
+                    sz = real;
+                    if (!allocate_virtual_memory( &base, &sz, type, protect, 0, 0, 0, 0 ))
+                    {
+                        if ((uintptr_t)base == cand) { placed = 1; break; }
+                        { SIZE_T z = 0; NtFreeVirtualMemory( NtCurrentProcess(), &base, &z, MEM_RELEASE ); }
+                    }
+                }
+                if (!placed) continue;
+                dprintf( 2, "[oversize] EmuPC#43 aligned base %p placed directly (above the window search)\n", base );
+            }
             if (at && (uintptr_t)base != at) { SIZE_T z = 0; NtFreeVirtualMemory( NtCurrentProcess(), &base, &z, MEM_RELEASE ); continue; }
             pthread_mutex_lock( &ios_oversize_lock );
             slot = ios_oversize_n++ % IOS_OVERSIZE_SLOTS;

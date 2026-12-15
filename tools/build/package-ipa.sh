@@ -3,9 +3,11 @@ set -euo pipefail
 ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 DERIVED="$ROOT/app/DerivedData"
 DIST="$ROOT/dist"
-# Debug is the configuration that runs games (docs/BUILDING.md); Release builds
-# have crashed the guest.
-CONFIGURATION="${CONFIGURATION:-Debug}"
+# EmuPC's releases are Release builds (one binary, no debug dylib); CONFIGURATION=Debug
+# still works for local debugging.
+CONFIGURATION="${CONFIGURATION:-Release}"
+# The app ID and version the project carries (io.github.emupc.EmuPC in this repository).
+BUNDLE_ID="${MADEIRA_BUNDLE_IDENTIFIER:-}"
 APP="$DERIVED/Build/Products/$CONFIGURATION-iphoneos/Madeira.app"
 
 required=(
@@ -35,7 +37,7 @@ xcodebuild \
   -sdk iphoneos \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$DERIVED" \
-  IPHONEOS_DEPLOYMENT_TARGET=18.0 \
+  ${BUNDLE_ID:+MADEIRA_BUNDLE_IDENTIFIER="$BUNDLE_ID"} \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY='' \
@@ -45,12 +47,34 @@ xcodebuild \
 
 python3 "$ROOT/tools/build/runtime-components.py" bundle "$APP"
 
-# Preserve Madeira's requested JIT/debug entitlements in the IPA. SideStore will
-# replace this ad-hoc signature with the user's development signature while
-# retaining the supported entitlements.
-codesign --force --sign - \
-  --entitlements "$ROOT/app/Madeira/Madeira.entitlements" \
-  "$APP"
+# Entitlements with the build's app ID put in: codesign does not expand Xcode's
+# $(MADEIRA_BUNDLE_IDENTIFIER). The app extensions are signed before the app, each with
+# its own entitlements (the memory host gets the app's memory entitlements).
+APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+ENT="$DIST/entitlements"; rm -rf "$ENT"; mkdir -p "$ENT"
+expand_ent() { sed "s/\$(MADEIRA_BUNDLE_IDENTIFIER)/$APP_ID/g" "$1" > "$2"; }
+expand_ent "$ROOT/app/Madeira/Madeira.entitlements" "$ENT/app.plist"
+expand_ent "$ROOT/app/MadeiraJITHelper/MadeiraJITHelper.entitlements" "$ENT/jit-helper.plist"
+cp "$ROOT/app/MadeiraMemoryHost/MemoryHost.entitlements" "$ENT/memory-host.plist"
+/usr/libexec/PlistBuddy -c 'Add :com.apple.developer.kernel.extended-virtual-addressing bool true' \
+  -c 'Add :com.apple.developer.kernel.increased-memory-limit bool true' "$ENT/memory-host.plist" 2>/dev/null || true
+# Every extension carries the app's version.
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+for plist in "$APP"/PlugIns/*.appex/Info.plist; do
+  [[ -f "$plist" ]] || continue
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$plist"
+done
+codesign --force --deep --sign - "$APP"
+[[ -d "$APP/PlugIns/MadeiraJITHelper.appex" ]] && \
+  codesign --force --sign - --entitlements "$ENT/jit-helper.plist" "$APP/PlugIns/MadeiraJITHelper.appex"
+[[ -d "$APP/PlugIns/MadeiraMemoryHost.appex" ]] && \
+  codesign --force --sign - --entitlements "$ENT/memory-host.plist" "$APP/PlugIns/MadeiraMemoryHost.appex"
+# SideStore and AltStore replace this ad-hoc signature with the user's development
+# signature and keep the supported entitlements.
+codesign --force --sign - --entitlements "$ENT/app.plist" "$APP"
+codesign --verify --deep --strict "$APP"
+rm -rf "$ENT"
 
 bundle_required=(
   "$APP/Madeira"
@@ -67,13 +91,13 @@ codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q 'com.apple.security.c
 }
 
 mkdir -p "$DIST/Payload"
-ditto "$APP" "$DIST/Payload/Madeira.app"
-rm -f "$DIST/Madeira.ipa"
+ditto "$APP" "$DIST/Payload/EmuPC.app"
+rm -f "$DIST/EmuPC.ipa"
 (
   cd "$DIST"
-  /usr/bin/zip -qry Madeira.ipa Payload
+  /usr/bin/zip -qry EmuPC.ipa Payload
 )
 rm -rf "$DIST/Payload"
-[[ -s "$DIST/Madeira.ipa" ]] || { echo "ERROR: failed to create IPA" >&2; exit 1; }
-unzip -tq "$DIST/Madeira.ipa" >/dev/null
-python3 "$ROOT/tools/build/runtime-components.py" ipa "$DIST/Madeira.ipa"
+[[ -s "$DIST/EmuPC.ipa" ]] || { echo "ERROR: failed to create IPA" >&2; exit 1; }
+unzip -tq "$DIST/EmuPC.ipa" >/dev/null
+python3 "$ROOT/tools/build/runtime-components.py" ipa "$DIST/EmuPC.ipa"

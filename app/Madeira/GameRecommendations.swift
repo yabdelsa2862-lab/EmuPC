@@ -1578,7 +1578,7 @@ extension GameRecommendations {
     /// after patching its inline syscall stub on a code page; MADEIRA_SMC_REOPEN_STRICT stops ml1301 reopening that page
     /// behind FEX's back, so the patched code is translated again.
     static let persona3Reload = GameRecommendation(
-        id: "persona-3-reload", title: "Persona 3 Reload", version: 2,
+        id: "persona-3-reload", title: "Persona 3 Reload", version: 3,
         config: """
         # Madeira's recommended settings for Persona 3 Reload.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -1590,6 +1590,9 @@ extension GameRecommendations {
         env.MADEIRA_EC_HOOK_TRACE = 0
         # Its code patches itself (a syscall stub): let FEX drop the old translation (EmuPC #39).
         env.MADEIRA_SMC_REOPEN_STRICT = 1
+        # The touch controller is there from the start: it read nothing when the pad
+        # appeared 12 s after launch (EmuPC #39).
+        env.MADEIRA_PAD_EARLY_SLOT = 1
         """,
         avx: true, nvidia: false, wineVCRT: false)
 

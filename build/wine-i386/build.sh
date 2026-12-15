@@ -72,6 +72,7 @@ SKIP_REASON=(
   "aero.msstyles=7.4 MiB of theme data nothing in the prefix selects"
   "winedbg.exe=4.5 MiB debugger only the (unshown) crash dialog spawns; dbghelp.dll ships"
   "d3d11.dll|dxgi.dll|d3d10core.dll|winemetal.dll=DXMT-owned (installed below); Wine's are wined3d frontends with no backend here"
+  "d3d8.dll=d3d8to9's (build/d3d8to9/build.sh, onto DXMT's d3d9); Wine's imports wined3d"
   "d3d9.dll=DXMT-owned: the shim and the emulated frontend are installed below; Wine's goes in as d3d9-wined3d.dll"
 )
 SKIP=()

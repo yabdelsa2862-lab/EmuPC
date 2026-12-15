@@ -71,7 +71,7 @@ case "${1:-}" in
         cmake --build "$C/translator-build" --parallel "$JOBS"
         cmake --install "$C/translator-build"
     fi
-    export PATH="$LLVM/bin:$PATH"
+    export PATH="$PATH:$LLVM/bin"   # EmuPC #45: ahead of /usr/bin, Meson took its clang for Objective-C
     KK_WORK="$GRAPHICS_WORK" KK_MESA_SRC="$MESA_SRC" KK_OUT="$R/app/Madeira/gl" \
         bash "$R/build/mesa-ios/build-kosmickrisp.sh"
     cp "$MESA_SRC/docs/license.rst" "$R/app/Madeira/licenses/KosmicKrisp-Mesa-license.rst"

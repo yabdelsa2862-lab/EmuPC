@@ -51,6 +51,7 @@ done
 bash "$R/build/fex-arm64ec/build.sh"
 bash "$R/build/fex-wow64/build.sh"
 bash "$R/build/faultrep/build.sh"
+bash "$R/build/dcomp/build.sh"   # EmuPC #45: Wine's dcomp is an E_NOTIMPL stub
 "$TC/arm64ec-w64-mingw32-clang" -shared -O2 \
     -Wl,--no-insert-timestamp \
     -o "$R/app/Madeira/arm64ec-windows/wineios.drv" "$R/build/wineios-drv/wineios.c"

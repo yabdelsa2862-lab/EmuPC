@@ -47,6 +47,7 @@ log "Bootstrapping wineserver"
 
 log "Building Wine unix libraries"
 "$ROOT/build/ntdll-unix/build.sh"
+"$ROOT/build/gl4es-ios/build.sh"   # EmuPC #45: win32u links gl4es, or a stub without it
 "$ROOT/build/win32u-unix/build.sh"
 
 "$ROOT/tools/build/build-llvm-ios.sh"
@@ -62,7 +63,8 @@ log "Building and verifying the bundled runtime components"
 python3 "$ROOT/tools/build/runtime-components.py" build all
 if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
   "$ROOT/build/wine-i386/build.sh"
+  "$ROOT/build/d3d8to9/build.sh"   # EmuPC #45: i386 d3d8.dll is d3d8to9 on DXMT's d3d9
 fi
 "$ROOT/tools/build/package-ipa.sh"
 
-printf '\n\033[1;32mDone: %s/dist/Madeira.ipa\033[0m\n' "$ROOT"
+printf '\n\033[1;32mDone: %s/dist/EmuPC.ipa\033[0m\n' "$ROOT"

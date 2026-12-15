@@ -51,7 +51,7 @@ done
 # Step 1: build-machine compilers.
 if [ ! -x "$TOOLS/bin/kk_clc" ]; then
     mkdir -p "$WORK"
-    printf "[binaries]\nllvm-config = '%s'\n" "$(command -v "$LLVM_CONFIG")" > "$WORK/native-llvm.ini.new"
+    printf "[binaries]\nc = '/usr/bin/clang'\ncpp = '/usr/bin/clang++'\nobjc = '/usr/bin/clang'\nobjcpp = '/usr/bin/clang++'\nllvm-config = '%s'\n" "$(command -v "$LLVM_CONFIG")" > "$WORK/native-llvm.ini.new"
     if cmp -s "$WORK/native-llvm.ini.new" "$WORK/native-llvm.ini"; then rm "$WORK/native-llvm.ini.new"
     else mv "$WORK/native-llvm.ini.new" "$WORK/native-llvm.ini"; fi
     if [ ! -f "$NATIVE/build.ninja" ]; then

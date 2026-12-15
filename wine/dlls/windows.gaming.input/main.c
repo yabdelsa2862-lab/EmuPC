@@ -52,13 +52,6 @@ static LRESULT CALLBACK devnotify_wndproc( HWND hwnd, UINT msg, WPARAM wparam, L
 
     TRACE( "hwnd %p, msg %#x, wparam %#Ix, lparam %#Ix\n", hwnd, msg, wparam, lparam );
 
-    /* Madeira/iOS: host pads have no device notifications; poll their slots. */
-    if (msg == WM_TIMER)
-    {
-        provider_scan_host();
-        return 0;
-    }
-
     if (msg == WM_DEVICECHANGE)
     {
         switch (wparam)
@@ -135,8 +128,6 @@ static DWORD WINAPI monitor_thread_proc( void *param )
     hwnd = CreateWindowExW( 0, wndclass.lpszClassName, NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL );
     devnotify = RegisterDeviceNotificationW( hwnd, &filter, DEVICE_NOTIFY_ALL_INTERFACE_CLASSES );
     initialize_providers();
-    provider_scan_host();
-    SetTimer( hwnd, 1, 1000, NULL );
     SetEvent( start_event );
 
     do
