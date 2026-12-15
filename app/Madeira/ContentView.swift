@@ -4394,8 +4394,13 @@ final class TouchControlsModel: ObservableObject {
     /// ml1990: touch controls will feed player 1 this session (visible
     /// controller mappings, or the built-in a user without controls is about to get with MADEIRA_CONTROLS_XBOX_DEFAULT=1).
     var offersControllerInput: Bool {
-        visible && (controls.contains { $0.action.padName.map(TouchPadAction.supported) ?? false }
-                    || ControlPresetsModel.shared.defaultPending)
+        visible && hasPadControls
+    }
+
+    /// The layout has controller buttons (or its default one is still to come), shown or not.
+    var hasPadControls: Bool {
+        controls.contains { $0.action.padName.map(TouchPadAction.supported) ?? false }
+            || ControlPresetsModel.shared.defaultPending
     }
 
     func index(of id: UUID?) -> Int? {

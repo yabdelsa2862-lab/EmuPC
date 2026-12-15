@@ -43,13 +43,19 @@ final class GamepadInput: @unchecked Sendable {
     /// accessory profile or a brief reconnect cannot hide it from enumeration.
     @MainActor func reserveSessionSlot(touchControls: Bool) {
         guard Self.enabled else { return }
-        let touch = touchControls && Self.touchEnabled && Self.optIn("MADEIRA_PAD_EARLY_SLOT")
+        // EmuPC #39: the opt-in reserves the touch pad even when the controls are not on screen
+        // yet (a Steam launch shows them only when the game's scene appears, ~12 s in).
+        let early = Self.optIn("MADEIRA_PAD_EARLY_SLOT")
+        let touch = Self.touchEnabled && early && (touchControls || TouchControlsModel.shared.hasPadControls)
         let paired = !GCController.controllers().isEmpty || SteamControllerManager.shared.hasConnectedController
         // EmuPC: on a TV the phone is the controller (TVCompanion.swift). The pad must
         // be there when the game enumerates at startup, and stay through the TV scene
         // reconnecting at launch (Gang Beasts never saw a pad that came back 11 s later).
         let tv = Self.touchEnabled && TVCompanionModel.shared.tvActive
-        guard touch || paired || tv else { return }
+        guard touch || paired || tv else {
+            if early { LogStore.shared.log("[xinput] ml1990 early slot asked for, but no touch pad controls or controller (touch=\(Self.touchEnabled ? 1 : 0))") }
+            return
+        }
         queue.sync { touchState.reserved = true; sample() }
         LogStore.shared.log("[xinput] ml1990 slot=0 reserved for the session touch=\(touch ? 1 : 0) paired=\(paired ? 1 : 0) tv=\(tv ? 1 : 0)")
     }
@@ -179,8 +185,12 @@ final class GamepadInput: @unchecked Sendable {
     }
 
     /// The same sources, for behaviour that is off by default: only "1" enables.
+    /// The game's own lines first (its config and recommended settings, EmuPC #39), then the
+    /// process environment, then madeira.cfg.
     static func optIn(_ name: String) -> Bool {
-        (MadeiraConfig.get("env.\(name)") ?? ProcessInfo.processInfo.environment[name]) == "1"
+        if let v = MadeiraConfig.gameValue("env.\(name)") { return v == "1" }
+        if let e = getenv(name) { return String(cString: e) == "1" }
+        return MadeiraConfig.get("env.\(name)") == "1"
     }
 
     /// A Wi-Fi controller joins: `preferred` (the slot it had before it
