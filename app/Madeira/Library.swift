@@ -992,6 +992,10 @@ struct LibraryEntry: Codable, Identifiable {
         let values = [
             SteamInstallValue(hive: .user, key: key, name: "ScreenWidth", data: .dword(UInt32(parts[0])), followsInstall: true),
             SteamInstallValue(hive: .user, key: key, name: "ScreenHeight", data: .dword(UInt32(parts[1])), followsInstall: true),
+            // EmuPC #36 (2.1.1 log): in exclusive fullscreen the game shrank its window to 0x0 and hid it
+            // when Ubisoft Connect's window opened, and kept running unseen. Windowed, it stays shown;
+            // EmuPC's virtual monitor is the game's size anyway.
+            SteamInstallValue(hive: .user, key: key, name: "FullScreen", data: .dword(0), followsInstall: true),
         ]
         do {
             let changed = try SteamInstallRegistry.write(values, prefix: prefix)

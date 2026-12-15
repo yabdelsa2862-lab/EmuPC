@@ -34225,6 +34225,53 @@ static NTSTATUS ios_oversize_reserve( void **ret, SIZE_T *size_ptr, ULONG type, 
     else if (*ret && ios_oversize_pool_base && (uintptr_t)*ret == ios_oversize_pool_base &&
              want == ios_oversize_pool_size)
         at = ios_oversize_pool_base;   /* the exact reserve at the aligned base */
+    /* EmuPC #43 (2.1.1 log): the pool landed at 0x7800000000 with 16 GB real, and Chromium's first
+     * BackupRefPtr super page went 16 GB in, onto FEX's arena (commit at 0x7c00002000 failed). With
+     * env.MADEIRA_SC_PA_POOLS = 1 the arena starts 4 GB higher, as for Social Club's glued pools: give a
+     * 32 GB pool the same 20 GB real view there, the regular pool and the first 4 GB of the BRP pool. */
+    if (ios_sc_brp_layout && (pool == IOS_SC_GLUED_SIZE ||
+                              (at == IOS_SC_GLUED_BASE && want == IOS_SC_GLUED_SIZE)))
+    {
+        void *base = (void *)(uintptr_t)IOS_SC_GLUED_BASE;
+        SIZE_T sz = IOS_SC_BRP_HOLD_BASE + IOS_SC_BRP_HOLD_SIZE - IOS_SC_GLUED_BASE;   /* 20 GB */
+        SIZE_T full = at ? want : ROUND_SIZE( 0, want, page_mask );
+        unsigned slot;
+
+        if (ios_sc_brp_held)
+        {
+            mach_vm_deallocate( mach_task_self(), IOS_SC_BRP_HOLD_BASE, IOS_SC_BRP_HOLD_SIZE );
+            ios_sc_brp_held = 0;
+        }
+        if (!allocate_virtual_memory( &base, &sz, type, protect, 0, 0, 0, 0 ))
+        {
+            if ((uintptr_t)base == IOS_SC_GLUED_BASE)
+            {
+                pthread_mutex_lock( &ios_oversize_lock );
+                slot = ios_oversize_n++ % IOS_OVERSIZE_SLOTS;
+                ios_oversize[slot].base = (uintptr_t)base;
+                ios_oversize[slot].real = sz;
+                ios_oversize[slot].size = full;
+                if (pool) { ios_oversize_pool_base = (uintptr_t)base; ios_oversize_pool_size = pool; }
+                pthread_mutex_unlock( &ios_oversize_lock );
+                dprintf( 2, "[oversize] EmuPC#43 %s reserve of %llu MB: real %p+%llu MB (regular pool + 4 GB of "
+                         "BackupRefPtr, FEX arena moved by MADEIRA_SC_PA_POOLS)\n", at ? "exact pool" : "padded pool",
+                         (unsigned long long)(want >> 20), base, (unsigned long long)(sz >> 20) );
+                *ret = base;
+                *size_ptr = full;
+                return STATUS_SUCCESS;
+            }
+            { SIZE_T z = 0; NtFreeVirtualMemory( NtCurrentProcess(), &base, &z, MEM_RELEASE ); }
+        }
+        dprintf( 2, "[oversize] EmuPC#43 [0x%llx,0x%llx) is not free for the pool; trying the 16 GB placement\n",
+                 IOS_SC_GLUED_BASE, IOS_SC_BRP_HOLD_BASE + IOS_SC_BRP_HOLD_SIZE );
+    }
+    else if (pool == 0x800000000ULL && !ios_sc_brp_layout)
+    {
+        static int said;
+        if (!said++)
+            dprintf( 2, "[oversize] EmuPC#43 a 32 GB PartitionAlloc pool gets 16 GB real; Chromium's BackupRefPtr "
+                        "pool starts past that (on FEX's arena): env.MADEIRA_SC_PA_POOLS = 1 makes room for it\n" );
+    }
     if (pool || at)
     {
         real = (SIZE_T)cap_mb << 20;

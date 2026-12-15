@@ -43,8 +43,16 @@ enum StikJITHelper {
     /// enableJIT's open() reports it missing if the URL does not open.
     static var isAvailable: Bool {
         if detectionUnknown { return true }
-        guard let url = URL(string: "stikdebug://enable-jit") else { return false }
-        return UIApplication.shared.canOpenURL(url)
+        return installedScheme != nil
+    }
+
+    /// The scheme the installed StikDebug answers: `stikdebug`, else the `stikjit` that older
+    /// versions register alone (EmuPC #12: "Not detected" with StikDebug installed).
+    static var installedScheme: String? {
+        for scheme in ["stikdebug", "stikjit"] {
+            if let url = URL(string: "\(scheme)://enable-jit"), UIApplication.shared.canOpenURL(url) { return scheme }
+        }
+        return nil
     }
 
     /// True inside LiveContainer, where whether StikDebug is installed cannot be checked.
@@ -60,7 +68,7 @@ enum StikJITHelper {
             return
         }
         var components = URLComponents()
-        components.scheme = "stikdebug"
+        components.scheme = installedScheme ?? "stikdebug"
         components.host = "enable-jit"
         components.queryItems = [
             URLQueryItem(name: "bundle-id", value: bundleID),
