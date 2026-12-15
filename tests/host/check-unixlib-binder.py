@@ -73,6 +73,12 @@ assert len(dns) == 1, len(dns)
 assert "funcs64 = (const void *)dnsapi_unix_call_funcs;" in dns[0], dns[0]
 assert "funcs_wow64 = (const void *)dnsapi_unix_call_wow64_funcs;" in dns[0], dns[0]
 branches = [b for b in branches if b is not dns[0]]
+# icu's branch is new (#36: icu.dll backed by iOS libicucore); same rule.
+icu = [b for b in branches if 'strstr(match, "icu.dll")' in b.split("\n")[0]]
+assert len(icu) == 1, len(icu)
+assert "funcs64 = (const void *)icu_unix_call_funcs;" in icu[0], icu[0]
+assert "funcs_wow64 = (const void *)icu_unix_call_wow64_funcs;" in icu[0], icu[0]
+branches = [b for b in branches if b is not icu[0]]
 # The experimental Vulkan path is ARM64EC-only; reject accidental WoW64 binding.
 vulkan = [b for b in branches if 'strstr(match, "winevulkan")' in b.split("\n")[0]]
 assert len(vulkan) == 1

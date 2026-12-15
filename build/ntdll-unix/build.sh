@@ -203,6 +203,8 @@ compile_one "$BUILD_DIR/nsi_ip_ios.c" "nsi_ip"
 # /usr/lib/libresolv.9.dylib through dlopen, so nothing is added to the app's link.
 compile_unixlib "$BUILD_DIR/dnsapi_unixlib_ios.c" "dnsapi_unixlib" "dnsapi" \
     -I"$WINE_SRC/dlls/dnsapi"
+compile_unixlib "$BUILD_DIR/icu_unixlib_ios.c" "icu_unixlib" "icu" \
+    -I"$WINE_SRC/dlls/icu"
 # MADEIRA 2026-09-19: winegstreamer's unix side is GStreamer, which does not
 # exist on iOS -- so the Windows WMA decoder MFT (CLSID_CWMADecMediaObject ->
 # wmadmod.dll -> CLSID_wg_wma_decoder in winegstreamer.dll) was absent and
@@ -301,7 +303,7 @@ ar rcs "$OBJ_DIR/libntdll_unix.a" \
     "$OBJ_DIR/nsi_network_ios.o" "$OBJ_DIR/nsi_ndis.o" "$OBJ_DIR/nsi_ip.o" \
     "$OBJ_DIR/gnutls_symtab_ios.o" "$OBJ_DIR/ws2_32_unixlib.o" \
     "$OBJ_DIR/bcrypt_unixlib.o" "$OBJ_DIR/secur32_unixlib.o" "$OBJ_DIR/crypt32_unixlib.o" \
-    "$OBJ_DIR/dwrite_unixlib.o" "$OBJ_DIR/dnsapi_unixlib.o" "$OBJ_DIR/opengl32_wgl.o" "$OBJ_DIR/opengl32_thunks.o" \
+    "$OBJ_DIR/dwrite_unixlib.o" "$OBJ_DIR/dnsapi_unixlib.o" "$OBJ_DIR/icu_unixlib.o" "$OBJ_DIR/opengl32_wgl.o" "$OBJ_DIR/opengl32_thunks.o" \
     "$OBJ_DIR/winevulkan_vulkan.o" "$OBJ_DIR/winevulkan_thunks.o" \
     "$OBJ_DIR/winegstreamer_unixlib.o" "$OBJ_DIR/wg_parser_apple_ios.o" \
     "$OBJ_DIR/cdrom.o" "$OBJ_DIR/debug.o" "$OBJ_DIR/env.o" "$OBJ_DIR/file.o" \

@@ -1652,10 +1652,16 @@ extension GameRecommendations {
     /// (EmuPC #36: upc.exe exited 0xdeadc0de at start before willfaust/Madeira#615). Far Cry 3's launcher lines without
     /// its AMD adapter and audio-lead lines; not device-tested yet.
     static let raymanLegends = GameRecommendation(
-        id: "rayman-legends", title: "Rayman Legends", version: 1,
+        id: "rayman-legends", title: "Rayman Legends", version: 2,
         config: """
         # Madeira's recommended settings for Rayman Legends.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        # EmuPC #36 (sKiLdUsT, device-tested): the game finds the controller as an
+        # Xbox 360 pad that is there from the start, and runs a full 60 fps only
+        # with the frame limit at the display maximum. 1280x720 (16:9) keeps the
+        # UbiArt menus and HUD centred.
+        env.MADEIRA_PAD_MODE = xbox360
+        env.MADEIRA_PAD_EARLY_SLOT = 1
         pool-split = 1
         env.MADEIRA_EC_HOOK_TRACE = 0
         env.MADEIRA_POOL_CODE_FOREGROUND = 1
@@ -1667,7 +1673,7 @@ extension GameRecommendations {
         env.MADEIRA_CTX_CPU_AREA = 2
         env.MADEIRA_WAIT_CHILDREN = 1
         env.MADEIRA_JIT_DUMP = 0
-        """)
+        """, fpsMode: 0, resolution: "1280x720")
 
     /// Far Cry 4 (Steam App ID 298110, 64-bit), started through Madeira Dock and Ubisoft Connect (docs/UBISOFT.md).
     /// Device-tested on an iPhone18,2 (2026-11-11): it signs in and plays at its 40 fps cap. FC64.dll hooks ntdll and

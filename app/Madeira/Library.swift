@@ -929,7 +929,9 @@ struct LibraryEntry: Codable, Identifiable {
             // the virtual monitor follows this entry's Resolution, as below. "The game" starts
             // its own program below, like any library game.
             if !startsSteamGameDirectly {
-                GuestDisplay.configureSessionDefault(view: CGSize(width: 1280, height: 720), knob: sessionResolution)
+                let size = sessionResolution
+                GuestDisplay.configureSessionDefault(view: CGSize(width: 1280, height: 720), knob: size)
+                syncGameDisplayRegistry(resolution: size)
                 return
             }
         }
@@ -967,7 +969,38 @@ struct LibraryEntry: Codable, Identifiable {
         // Every session's virtual monitor takes this entry's Resolution
         // (MADEIRA_SCREEN_W/H, source "knob"); for the Desktop entry it is the
         // same size as its /desktop= argument.
-        GuestDisplay.configureSessionDefault(view: CGSize(width: 1280, height: 720), knob: sessionResolution)
+        let size = sessionResolution
+        GuestDisplay.configureSessionDefault(view: CGSize(width: 1280, height: 720), knob: size)
+        syncGameDisplayRegistry(resolution: size)
+    }
+
+    /// Updates saved HKCU display dimensions for games that cache their first-run
+    /// resolution in the registry and render into a top-left sub-viewport when the
+    /// virtual monitor changes later (Rayman Legends: HKCU\Software\Ubisoft\Rayman Legends\Settings
+    /// ScreenWidth/ScreenHeight). Only rewrites an existing Settings key while no
+    /// wineserver runs, leaving first-boot initialization and other settings untouched.
+    private func syncGameDisplayRegistry(resolution: String) {
+        guard wineserver_is_running() == 0,
+              GameRecommendations.recommendation(for: self)?.id == GameRecommendations.raymanLegends.id else { return }
+        let parts = resolution.lowercased().split(separator: "x").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count == 2, (640...3840).contains(parts[0]), (360...2160).contains(parts[1]) else { return }
+        let prefix = MadeiraDock.prefix
+        let key = "Software\\Ubisoft\\Rayman Legends\\Settings"
+        let header = "[" + SteamInstallRegistry.text(key, quote: "[]") + "]"
+        guard let text = try? String(contentsOf: prefix.appendingPathComponent("user.reg"), encoding: .utf8),
+              text.range(of: header, options: .caseInsensitive) != nil else { return }
+        let values = [
+            SteamInstallValue(hive: .user, key: key, name: "ScreenWidth", data: .dword(UInt32(parts[0])), followsInstall: true),
+            SteamInstallValue(hive: .user, key: key, name: "ScreenHeight", data: .dword(UInt32(parts[1])), followsInstall: true),
+        ]
+        do {
+            let changed = try SteamInstallRegistry.write(values, prefix: prefix)
+            if changed > 0 {
+                LogStore.shared.log("[display-shape] Rayman Legends registry synced to \(parts[0])x\(parts[1])")
+            }
+        } catch {
+            LogStore.shared.log("[display-shape] could not sync Rayman Legends registry: \(error.localizedDescription)")
+        }
     }
 }
 
