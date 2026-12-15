@@ -39,7 +39,7 @@ def plain(md):
     return md.strip()
 
 
-NEWS_SHOTS = ["home.jpg", "store.jpg", "game-card.jpg", "ets2-drive.jpg", "download.jpg", "quake2-action.jpg"]
+NEWS_SHOTS = ["home-touch.jpg", "store-touch.jpg", "game-sheet.jpg", "auto-controller.jpg", "ets2-drive.jpg", "home.jpg"]
 
 
 def highlights(md, n=3):
@@ -79,7 +79,7 @@ def news_items(rels):
         "caption": "Install, turn on JIT, sign in to your stores and play. The setup guide walks you through it.",
         "date": "2026-11-30",
         "tintColor": TINT,
-        "imageURL": f"{SITE}/screenshots/guide.jpg{SHOTS_V}",
+        "imageURL": f"{SITE}/screenshots/library.jpg{SHOTS_V}",
         "url": f"{SITE}/setup.html",
         "notify": False,
     })

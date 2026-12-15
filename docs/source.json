@@ -146,7 +146,7 @@
       "caption": "On-screen controller for controller games · On-screen controls follow your real controller · Microphone pill",
       "date": "2026-12-14",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home-touch.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.19",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -157,7 +157,7 @@
       "caption": "New home screen · Controller home · Simpler game page",
       "date": "2026-12-14",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store-touch.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.18",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -168,7 +168,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. 32-bit games crashed right at startup on 2.0.15 and 2.0.16",
       "date": "2026-12-13",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-card.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-sheet.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.17",
       "notify": false
     },
@@ -178,7 +178,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. OpenGL games that grow their render size · The 60 FPS limit no longer halves OpenGL games",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/auto-controller.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.16",
       "notify": false
     },
@@ -188,7 +188,7 @@
       "caption": "Beta, install the IPA from GitHub over your current EmuPC. 32-bit games' memory stays inside their own 4 GB space · Locks held by threads that already ended are released",
       "date": "2026-12-12",
       "tintColor": "#FF9F0A",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/download.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.15",
       "notify": false
     },
@@ -198,7 +198,7 @@
       "caption": "Install, turn on JIT, sign in to your stores and play. The setup guide walks you through it.",
       "date": "2026-11-30",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/guide.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/library.jpg?v=7",
       "url": "https://yabdelsa2862-lab.github.io/EmuPC/setup.html",
       "notify": false
     }
