@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-14T23:13:45Z",
- "reports": 8,
+ "updated": "2026-12-15T01:03:54Z",
+ "reports": 9,
  "games": [
   {
    "game": "Brotato",
@@ -177,6 +177,28 @@
      "number": 36,
      "result": "Doesn't start",
      "created": "2026-12-13"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "game": "The Binding of Isaac: Rebirth",
+   "reports": 1,
+   "results": {
+    "Plays well": 1
+   },
+   "devices": [
+    "iPhone18,2, 11 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.0.19",
+   "issues": [
+    {
+     "number": 46,
+     "result": "Plays well",
+     "created": "2026-12-15"
     }
    ],
    "notes": []
