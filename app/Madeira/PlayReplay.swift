@@ -219,14 +219,14 @@ struct ReplayStats {
         }
         var colors: [Color] {
             switch self {
-            case .nightOwl: return [.indigo, .purple, .black]
-            case .earlyBird: return [.orange, .pink, .yellow]
-            case .marathoner: return [.red, .orange, .purple]
-            case .sampler: return [.teal, .blue, .mint]
-            case .loyalist: return [.pink, .red, .purple]
-            case .weekendWarrior: return [.green, .teal, .blue]
-            case .tinkerer: return [.cyan, .green, .black]
-            case .regular: return [.blue, .indigo, .teal]
+            case .nightOwl: return [ReplayPalette.navy, Color(red: 0.1, green: 0.25, blue: 0.6), ReplayPalette.teal]
+            case .earlyBird: return [ReplayPalette.amber, ReplayPalette.coral, Color(red: 1, green: 0.85, blue: 0.4)]
+            case .marathoner: return [ReplayPalette.crimson, ReplayPalette.coral, ReplayPalette.wine]
+            case .sampler: return [ReplayPalette.teal, ReplayPalette.amber, ReplayPalette.navy]
+            case .loyalist: return [ReplayPalette.crimson, ReplayPalette.coral, ReplayPalette.wine]
+            case .weekendWarrior: return [ReplayPalette.teal, Color(red: 0.2, green: 0.75, blue: 0.4), ReplayPalette.navy]
+            case .tinkerer: return [ReplayPalette.deepTeal, ReplayPalette.teal, ReplayPalette.amber]
+            case .regular: return [ReplayPalette.navy, ReplayPalette.teal, ReplayPalette.coral]
             }
         }
     }
@@ -493,16 +493,17 @@ struct ReplayView: View {
     }
 
     private func palette(_ id: Int) -> [Color] {
+        let p = ReplayPalette.self
         switch id {
-        case 0: return [.black, Color(red: 0.05, green: 0.2, blue: 0.1), .green]
-        case 1: return [.purple, .pink, .orange]
-        case 2: return [.blue, .indigo, .cyan]
-        case 3: return [.orange, .red, .pink]
-        case 4: return [Color(red: 0.02, green: 0.15, blue: 0.1), .green, .teal]
-        case 5: return [.indigo, .blue, .purple]
+        case 0: return [.black, p.deepTeal, p.wine]
+        case 1: return [p.crimson, p.coral, p.amber]
+        case 2: return [p.navy, p.teal, p.crimson]
+        case 3: return [p.coral, p.crimson, p.wine]
+        case 4: return [p.deepTeal, p.teal, p.navy]
+        case 5: return [p.navy, p.amber, p.crimson]
         case 6: return stats.style.colors
-        case 7: return [.black, .cyan, .blue]
-        default: return [.purple, .indigo, .pink]
+        case 7: return [.black, p.teal, p.navy]
+        default: return [p.wine, p.crimson, p.amber]
         }
     }
 
@@ -600,7 +601,7 @@ private struct ReplayScanlines: View {
         Canvas { context, size in
             var y: CGFloat = 0
             while y < size.height {
-                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.18)))
+                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.07)))
                 y += 4
             }
         }
@@ -704,39 +705,66 @@ private struct ReplayHours: View {
     }
 }
 
-/// A game's cover, else a bold tile with its initials.
+/// A game's cover: its Library art, else Steam's art for a game of the same name on
+/// the account (a game since removed from the Library), else a tile with its initials.
 private struct ReplayCover: View {
     let id: UUID
     let title: String
     var width: CGFloat
-    @State private var image: UIImage?
     var body: some View {
+        let entry = LibraryModel.shared.entries.first { $0.id == id }
+        let hasArt = entry.map { $0.coverFile != nil || $0.steamID != nil || $0.steamAppID != nil } ?? false
         ZStack {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+            if let entry, hasArt {
+                LibraryArtwork(entry: entry)
+            } else if let appID = ReplayArt.steamAppID(for: title) {
+                AsyncImage(url: SteamCatalog.cover(appID)) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: { initials }
             } else {
-                LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Text(title.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-                    .font(.system(size: width * 0.3, weight: .black))
+                initials
             }
         }
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: width * 0.08, style: .continuous))
-        .task { load() }
     }
-    private func load() {
-        guard let entry = LibraryModel.shared.entries.first(where: { $0.id == id }),
-              let source = LibraryCoverCache.Source.entry(entry) else { return }
-        let pixels = Int(width * UIScreen.main.scale)
-        if let hit = LibraryCoverCache.shared.image(for: source, pixelWidth: pixels) { image = hit.image; if hit.exact { return } }
-        // The cache loads it in the background; look again shortly.
-        Task {
-            for _ in 0..<10 {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                if let hit = LibraryCoverCache.shared.image(for: source, pixelWidth: pixels) { image = hit.image; if hit.exact { return } }
-            }
+    private var initials: some View {
+        ZStack {
+            LinearGradient(colors: [ReplayPalette.crimson, ReplayPalette.amber], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(title.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
+                .font(.system(size: width * 0.3, weight: .black)).foregroundStyle(.white)
         }
     }
+}
+
+@MainActor enum ReplayArt {
+    private static var memo: [String: Int?] = [:]
+    private static func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+    /// The Steam game on the account whose name matches `title` (exactly, else one name
+    /// inside the other).
+    static func steamAppID(for title: String) -> Int? {
+        let k = key(title)
+        if let known = memo[k] { return known }
+        let owned = SteamOwnedLibrary.shared.owned
+        let found = owned.first { key($0.name) == k }?.id
+            ?? owned.first { game -> Bool in
+                let n = key(game.name)
+                return n.count > 4 && k.count > 4 && (n.hasPrefix(k) || k.hasPrefix(n))
+            }?.id
+        memo[k] = found
+        return found
+    }
+}
+
+/// Replay's colours: warm reds and amber over deep navy and teal (no purple).
+enum ReplayPalette {
+    static let crimson = Color(red: 0.86, green: 0.12, blue: 0.27)
+    static let coral = Color(red: 1, green: 0.42, blue: 0.33)
+    static let amber = Color(red: 1, green: 0.68, blue: 0.22)
+    static let wine = Color(red: 0.34, green: 0.03, blue: 0.11)
+    static let navy = Color(red: 0.04, green: 0.1, blue: 0.3)
+    static let teal = Color(red: 0.06, green: 0.6, blue: 0.58)
+    static let deepTeal = Color(red: 0.02, green: 0.2, blue: 0.2)
 }
 
 private struct ReplayTopGame: View {
@@ -823,34 +851,31 @@ private struct ReplayYearGrid: View {
     let stats: ReplayStats
     @State private var reveal: Double = 0
     var body: some View {
-        let calendar = Calendar.current
-        let first = calendar.date(from: DateComponents(year: stats.year, month: 1, day: 1)) ?? Date()
-        let offset = calendar.component(.weekday, from: first) - 1
-        let daysInYear = calendar.range(of: .day, in: .year, for: first)?.count ?? 365
-        let weeks = (daysInYear + offset + 6) / 7
+        let layout = ReplayMonthLayout(width: UIScreen.main.bounds.width - 56)
         VStack(alignment: .leading, spacing: 16) {
-            Spacer()
-            Text("Your year, day by day").font(.system(size: 34, weight: .black)).rise(0)
-            ReplayDayGrid(days: stats.daySeconds, most: max(stats.daySeconds.values.max() ?? 1, 1),
-                          offset: offset, daysInYear: daysInYear, weeks: weeks, reveal: reveal)
-                .frame(height: 7 * 16)
+            Spacer(minLength: 0)
+            Text("Your year, day by day").font(.system(size: 32, weight: .black)).rise(0)
+            ReplayMonthGrid(year: stats.year, days: stats.daySeconds, most: max(stats.daySeconds.values.max() ?? 1, 1),
+                            layout: layout, reveal: reveal)
+                .frame(width: layout.width, height: layout.height)
+                .frame(maxWidth: .infinity)
             HStack(spacing: 10) {
                 fact("\(stats.activeDays)", "days played")
                 fact("\(stats.longestStreak)", "days in a row, best streak")
             }
-            .rise(1.6)
+            .rise(1.4)
             if let busiest = stats.busiestDay {
-                Text("Your biggest day was \(busiest.date.formatted(.dateTime.month(.wide).day())): \(hours(busiest.seconds)) in one day.")
-                    .font(.headline).rise(2.2)
+                Text("Your biggest day was \(busiest.date.formatted(.dateTime.month(.wide).day())): \(hours(busiest.seconds)).")
+                    .font(.headline).rise(1.9)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        // A wave across the year, left to right: one animated number drawing one Canvas.
-        .onAppear { withAnimation(.easeOut(duration: 1.4).delay(0.3)) { reveal = Double(weeks) } }
+        // Month after month lights up: one animated number drawing one Canvas.
+        .onAppear { withAnimation(.easeOut(duration: 1.6).delay(0.3)) { reveal = 12 } }
     }
     private func fact(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 34, weight: .black, design: .rounded))
+            Text(value).font(.system(size: 30, weight: .black, design: .rounded))
             Text(label).font(.caption.weight(.semibold)).opacity(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -859,30 +884,56 @@ private struct ReplayYearGrid: View {
     }
 }
 
-private struct ReplayDayGrid: View, Animatable {
+/// Twelve small month calendars, three across: each day is a square big enough to see.
+private struct ReplayMonthLayout {
+    let cell: CGFloat
+    let gap: CGFloat = 2
+    let monthGap: CGFloat = 16
+    let label: CGFloat = 18
+    init(width: CGFloat) {
+        let month = (width - 2 * 16) / 3
+        cell = min((month - 6 * 2) / 7, 20)
+    }
+    var monthWidth: CGFloat { 7 * cell + 6 * gap }
+    var monthHeight: CGFloat { label + 6 * cell + 5 * gap }
+    var width: CGFloat { 3 * monthWidth + 2 * monthGap }
+    var height: CGFloat { 4 * monthHeight + 3 * monthGap }
+}
+
+private struct ReplayMonthGrid: View, Animatable {
+    let year: Int
     let days: [Int: TimeInterval]
     let most: TimeInterval
-    let offset: Int
-    let daysInYear: Int
-    let weeks: Int
+    let layout: ReplayMonthLayout
     var reveal: Double
     var animatableData: Double { get { reveal } set { reveal = newValue } }
+    private static let names = Calendar.current.shortMonthSymbols
     var body: some View {
-        Canvas { context, size in
-            let cell = min((size.width - CGFloat(weeks - 1) * 2) / CGFloat(weeks), 14)
-            for week in 0..<weeks {
-                let grow = min(max(reveal - Double(week), 0), 1)
-                guard grow > 0 else { break }
-                for weekday in 0..<7 {
-                    let day = week * 7 + weekday - offset + 1
-                    guard day >= 1, day <= daysInYear else { continue }
-                    let seconds = days[day] ?? 0
-                    let side = cell * grow
-                    let x = CGFloat(week) * (cell + 2) + (cell - side) / 2
-                    let y = CGFloat(weekday) * (cell + 2) + (cell - side) / 2
-                    let color: Color = seconds > 0 ? .green.opacity(0.35 + 0.65 * seconds / most) : .white.opacity(0.08)
-                    context.fill(Path(roundedRect: CGRect(x: x, y: y, width: side, height: side), cornerRadius: side * 0.25), with: .color(color))
+        Canvas { context, _ in
+            let calendar = Calendar.current
+            var dayOfYear = 0
+            for month in 0..<12 {
+                guard let first = calendar.date(from: DateComponents(year: year, month: month + 1, day: 1)) else { continue }
+                let count = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
+                let offset = calendar.component(.weekday, from: first) - 1
+                let grow = min(max(reveal - Double(month), 0), 1)
+                let ox = CGFloat(month % 3) * (layout.monthWidth + layout.monthGap)
+                let oy = CGFloat(month / 3) * (layout.monthHeight + layout.monthGap)
+                context.draw(Text(Self.names[month].uppercased()).font(.caption2.weight(.heavy)).foregroundStyle(.white.opacity(0.8)),
+                             at: CGPoint(x: ox, y: oy), anchor: .topLeading)
+                for day in 0..<count {
+                    let slot = day + offset
+                    let seconds = days[dayOfYear + day + 1] ?? 0
+                    let side = layout.cell * grow
+                    guard side > 0.5 else { continue }
+                    let x = ox + CGFloat(slot % 7) * (layout.cell + layout.gap) + (layout.cell - side) / 2
+                    let y = oy + layout.label + CGFloat(slot / 7) * (layout.cell + layout.gap) + (layout.cell - side) / 2
+                    let color: Color = seconds > 0
+                        ? Color(red: 1, green: 0.78, blue: 0.3).opacity(0.45 + 0.55 * seconds / most)
+                        : .white.opacity(0.1)
+                    context.fill(Path(roundedRect: CGRect(x: x, y: y, width: side, height: side), cornerRadius: side * 0.28), with: .color(color))
                 }
+                dayOfYear += count
             }
         }
     }
@@ -1192,7 +1243,7 @@ struct ReplayTopCard: View {
                             .background(.black.opacity(0.55), in: Capsule()).padding(8)
                     }
             } else {
-                LinearGradient(colors: [Color(red: 0.95, green: 0.25, blue: 0.42), Color(red: 0.35, green: 0.08, blue: 0.45)],
+                LinearGradient(colors: [ReplayPalette.crimson, ReplayPalette.wine],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 VStack(spacing: 6) {
                     Text("#1").font(.system(size: width * 0.32, weight: .black, design: .rounded))
