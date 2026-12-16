@@ -3769,6 +3769,8 @@ struct LibraryView: View {
         .modifier(SigningRefreshOffer())
         // A setup opened from Files, a chat or a madeira://setup link (GameSetupShare.swift).
         .modifier(GameSetupInboxPresenter())
+        // Replay: your year of play (PlayReplay.swift).
+        .modifier(PlayReplayPresenter())
         .onAppear {
             // An ended desktop session's surface never stays over the library.
             EndedSessionSurface.install(); EndedSessionSurface.hide(reason: "library-appeared")
@@ -3795,6 +3797,8 @@ struct LibraryView: View {
     /// Layout, group and sort: in the toolbar, or in the iPhone Duo's bottom bar (CompactTabs).
     private var libraryOptionsMenu: some View {
     Menu {
+        Button { PlayReplay.shared.open() } label: { Label("Your Replay", systemImage: "sparkles") }
+        Divider()
         if zoomableGrid {
             // The new grid is sized by pinching, so the layout menu has no card sizes: one "Cards" entry
             // stands for the grid (either stored size), and the pinched size is kept.

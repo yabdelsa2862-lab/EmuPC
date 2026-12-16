@@ -114,6 +114,7 @@ final class SessionDoctor: ObservableObject {
                                minAvailableMB: Int.max, lastAvailableMB: Int.max, background: false,
                                fastCPU: entry.fastCPU == true)
         warned = false; lowMemory = false
+        PlayJournal.shared.begin()
         sample(force: true)
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.sample() }
@@ -155,6 +156,7 @@ final class SessionDoctor: ObservableObject {
     func end() {
         cooling = false
         timer?.invalidate(); timer = nil
+        if let record { PlayJournal.shared.add(record, end: Date(), closedWithApp: false) }
         if let record { AutoFit.sessionEnded(record.id, minutes: Int(Date().timeIntervalSince(record.started) / 60)) }
         if let record { LogStore.shared.log("[doctor] ended \(record.title) peak=\(record.peakMB)MB min-available=\(record.minAvailableMB == Int.max ? -1 : record.minAvailableMB)MB") }
         record = nil; lowMemory = false
@@ -206,6 +208,7 @@ final class SessionDoctor: ObservableObject {
         guard let data = try? Data(contentsOf: Self.url),
               let record = try? JSONDecoder().decode(SessionRecord.self, from: data) else { return }
         try? FileManager.default.removeItem(at: Self.url)
+        PlayJournal.shared.add(record, end: record.updated, closedWithApp: true)
         let cause: SessionReport.Cause
         if record.minAvailableMB < Self.memoryCauseMB || record.lastAvailableMB < Self.memoryCauseMB {
             cause = .memory

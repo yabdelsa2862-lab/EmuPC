@@ -233,6 +233,7 @@
 		A1000785 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000785 /* Theme.swift */; };
 		A1000787 /* StoreInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000787 /* StoreInfo.swift */; };
 		A1000788 /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000788 /* Profile.swift */; };
+		A1F0C1A7 /* PlayReplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F0C1A7 /* PlayReplay.swift */; };
 		A1000977 /* LibraryCoverSpot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000977 /* LibraryCoverSpot.swift */; };
 		A1000976 /* LibraryGridZoomStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000976 /* LibraryGridZoomStart.swift */; };
 		A1000975 /* LibraryGridZoomIdle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000975 /* LibraryGridZoomIdle.swift */; };
@@ -569,6 +570,7 @@
 		A2000785 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A2000787 /* StoreInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreInfo.swift; sourceTree = "<group>"; };
 		A2000788 /* Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Profile.swift; sourceTree = "<group>"; };
+		A2F0C1A7 /* PlayReplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayReplay.swift; sourceTree = "<group>"; };
 		A2000977 /* LibraryCoverSpot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryCoverSpot.swift"; sourceTree = "<group>"; };
 		A2000976 /* LibraryGridZoomStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryGridZoomStart.swift"; sourceTree = "<group>"; };
 		A2000975 /* LibraryGridZoomIdle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryGridZoomIdle.swift"; sourceTree = "<group>"; };
@@ -853,6 +855,7 @@
 				A2000785 /* Theme.swift */,
 				A2000787 /* StoreInfo.swift */,
 				A2000788 /* Profile.swift */,
+				A2F0C1A7 /* PlayReplay.swift */,
 				A2000977 /* LibraryCoverSpot.swift */,
 				A2000976 /* LibraryGridZoomStart.swift */,
 				A2000975 /* LibraryGridZoomIdle.swift */,
@@ -1359,6 +1362,7 @@
 				A1000785 /* Theme.swift in Sources */,
 				A1000787 /* StoreInfo.swift in Sources */,
 				A1000788 /* Profile.swift in Sources */,
+				A1F0C1A7 /* PlayReplay.swift in Sources */,
 				A1000977 /* LibraryCoverSpot.swift in Sources */,
 				A1000976 /* LibraryGridZoomStart.swift in Sources */,
 				A1000975 /* LibraryGridZoomIdle.swift in Sources */,

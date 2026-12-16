@@ -11,6 +11,7 @@ enum StikJITHelper {
         case scriptMissing
         case invalidRequest
         case unavailable
+        case unavailableInLiveContainer
         case timedOut
 
         var errorDescription: String? {
@@ -21,6 +22,8 @@ enum StikJITHelper {
                 return "EmuPC could not create the StikDebug request."
             case .unavailable:
                 return "StikDebug is not installed. Install it, or configure Built-in StikJIT."
+            case .unavailableInLiveContainer:
+                return "LiveContainer did not let EmuPC open StikDebug. In LiveContainer, open EmuPC's settings and turn on Launch with JIT instead."
             case .timedOut:
                 return "StikDebug did not attach to EmuPC within 90 seconds. Check its pairing file and LocalDevVPN, then try again."
             }
@@ -75,13 +78,23 @@ enum StikJITHelper {
     /// PID targets this running process rather than asking StikDebug to launch a
     /// replacement instance by bundle ID.
     static func enableJIT(completion: @escaping (Result<Void, Error>) -> Void) {
+        enableJIT(schemes: installedScheme.map { [$0] } ?? ["stikdebug", "stikjit"], completion: completion)
+    }
+
+    /// EmuPC #12 (2.1, LiveContainer, StikDebug 3.3.0): canOpenURL can't answer there, so the
+    /// scheme is unknown; open stikdebug:// and, if iOS refuses it, the older stikjit://.
+    private static func enableJIT(schemes: [String], completion: @escaping (Result<Void, Error>) -> Void) {
+        guard let scheme = schemes.first else {
+            completion(.failure(detectionUnknown ? RequestError.unavailableInLiveContainer : RequestError.unavailable))
+            return
+        }
         guard let bundleID = Bundle.main.bundleIdentifier,
               let scriptData else {
             completion(.failure(RequestError.scriptMissing))
             return
         }
         var components = URLComponents()
-        components.scheme = installedScheme ?? "stikdebug"
+        components.scheme = scheme
         components.host = "enable-jit"
         components.queryItems = [
             URLQueryItem(name: "bundle-id", value: bundleID),
@@ -98,8 +111,8 @@ enum StikJITHelper {
 
         UIApplication.shared.open(url, options: [:]) { success in
             if !success {
-                LogStore.shared.log("Failed to open StikDebug. Is it installed?\(detectionUnknown ? " (inside LiveContainer: its URL scheme did not open)" : "")", level: .error)
-                completion(.failure(RequestError.unavailable))
+                LogStore.shared.log("Failed to open StikDebug via \(scheme)://. Is it installed?\(detectionUnknown ? " (inside LiveContainer: its URL scheme did not open)" : "")", level: .error)
+                enableJIT(schemes: Array(schemes.dropFirst()), completion: completion)
                 return
             }
             waitForDebugger(completion: completion)
