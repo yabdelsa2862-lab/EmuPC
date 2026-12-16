@@ -29393,6 +29393,38 @@ void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 )
         }
     }
 
+    /* EmuPC#43: env.MADEIRA_V8_WIDE_HIGHEST=1 -- the same report for any
+     * Chromium/Electron program (Vortex). V8 CHECKs its 1 TB sandbox against
+     * lpMaximumApplicationAddress before reserving anything; ml990's 512 GB
+     * makes it die with int3 (0x80000003, RAX=0x7fffffffff, 39 bits). Told
+     * 2 TB it falls back to a partially reserved sandbox instead. Only the
+     * report changes: user_space_limit and every placement keep the real
+     * limit (see ios_sc2_reported_highest). */
+    if (!wow64 && (ULONG_PTR)info->HighestUserAddress < IOS_SC2_WIDE_HIGHEST)
+    {
+        static int wide = -1;
+        if (wide < 0)
+        {
+            const char *v = getenv( "MADEIRA_V8_WIDE_HIGHEST" );
+            wide = (v && *v && *v != '0') ? 1 : 0;
+        }
+        if (wide)
+        {
+            static void *said;
+            void *peb = ios_jit_current_peb();
+            ULONG_PTR real = (ULONG_PTR)info->HighestUserAddress;
+
+            info->HighestUserAddress = (void *)IOS_SC2_WIDE_HIGHEST;
+            if (said != peb)
+            {
+                said = peb;
+                dprintf( 2, "[v8-wide] EmuPC#43 env.MADEIRA_V8_WIDE_HIGHEST: peb=%p told HighestUserAddress=%p "
+                            "(V8's 1 TB sandbox CHECK); placement keeps %p\n",
+                         peb, (void *)IOS_SC2_WIDE_HIGHEST, (void *)real );
+            }
+        }
+    }
+
     /* ml991: report, once, exactly what an application is told about memory.
      *
      * rdr59's wall is a 0x700000000 (28,672 MB) MEM_RESERVE that cannot be

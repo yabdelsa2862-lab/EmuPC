@@ -1037,6 +1037,24 @@ enum OpenGLGames {
             || entry.graphicsAPI?.localizedCaseInsensitiveContains("DirectDraw") == true
             || GOGLaunchOverride.wantsOpenGL(entry)
             || folderImportsOpenGL(entry)
+            || startsUbisoftConnect(entry)
+    }
+
+    /// A game that starts Ubisoft Connect (a uplay_r1/r2 loader beside its program), or
+    /// Ubisoft Connect itself: upc.exe runs its Chromium with --in-process-gpu, and that
+    /// GPU thread draws through wined3d, which cannot use the plain OpenGL ES driver
+    /// ("Invalid OpenGL version string", then a call to address 0 and a white window).
+    /// With gl4es its window draws (EmuPC #36: Rayman Legends' Ubisoft Connect opened
+    /// with the line and crashed without it).
+    private static func startsUbisoftConnect(_ entry: LibraryEntry) -> Bool {
+        let fm = FileManager.default
+        var folder = LibraryModel.drive.appendingPathComponent(entry.relativePath)
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: folder.path, isDirectory: &isDir) else { return false }
+        if !isDir.boolValue { folder.deleteLastPathComponent() }
+        if folder.lastPathComponent.caseInsensitiveCompare("Ubisoft Game Launcher") == .orderedSame { return true }
+        let names = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).map { $0.lowercased() }
+        return names.contains { $0.hasPrefix("uplay_r1_loader") || $0.hasPrefix("uplay_r2_loader") || $0.hasPrefix("upc_r1_loader") || $0.hasPrefix("upc_r2_loader") }
     }
 
     /// A game whose library scan has not named its graphics API (or named another

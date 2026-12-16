@@ -156,6 +156,14 @@ OVERLAY = {
                         "relocations that can only run there (Red Dead Redemption 2). It moves other programs' "
                         "images too (GTA V Enhanced's, for one), so set it only in such a game's own file; read at "
                         "session start."},
+    "env.MADEIRA_V8_WIDE_HIGHEST": {"category": "Memory & JIT pool", "title": "Report 2 TB of address space to Chromium programs",
+                "kind": "bool", "default": "0",
+                "note": "Default off. 1: a 64-bit program is told its highest address is 2 TB instead of this "
+                        "device's 512 GB, so a Chromium/Electron program (Vortex) passes V8's 1 TB sandbox check "
+                        "and builds a smaller sandbox instead of stopping with a breakpoint (exit code 0x80000003) "
+                        "at startup. Only the report changes; memory is still placed below the real limit. Pair "
+                        "it with env.MADEIRA_SC_PA_POOLS = 1 and oversize-reserve = 1 for Vortex. Read once per "
+                        "process."},
     "env.MADEIRA_RDR2_VA_HOLD": {"category": "Memory & JIT pool", "title": "Keep 8960 MB free for Red Dead Redemption 2",
                 "kind": "bool", "default": "0",
                 "note": "Default off; only with env.MADEIRA_SC_PA_POOLS = 2. 1: Social Club's layout 2 keeps libcef.dll's "
