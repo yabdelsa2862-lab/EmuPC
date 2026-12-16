@@ -70,6 +70,97 @@ final class PlayJournal {
         LogStore.shared.log("[replay] kept \(record.title) \(Int(session.seconds / 60)) min frames=\(frames)\(closedWithApp ? " closed-with-app" : "")")
     }
 
+    // MARK: Sessions from before the journal
+
+    private static let importedKey = "emupcReplayImportedLogs"
+
+    /// The journal starts empty, but EmuPC keeps the newest 40 game logs
+    /// (Documents/logs/<exe>-<yyyy-MM-dd_HH-mm-ss>.txt, LogStore.startSessionLog).
+    /// Each has "[HH:mm:ss.SSS] [INFO] [doctor] watching <title>" at the start and,
+    /// when the game ended inside EmuPC, "[doctor] ended <title> peak=<n>MB". Those
+    /// become sessions, once per file; a log without "ended" ends at its last write
+    /// and counts as closed with the app. `titles` maps library titles to their ids.
+    func importLogs(titles: [String: UUID]) {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("logs")
+        var done = Set(UserDefaults.standard.stringArray(forKey: Self.importedKey) ?? [])
+        let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter { $0.pathExtension == "txt" && !done.contains($0.lastPathComponent) }
+        guard !files.isEmpty else { return }
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        var found: [PlaySession] = []
+        for file in files {
+            done.insert(file.lastPathComponent)
+            let name = file.deletingPathExtension().lastPathComponent
+            guard name.count > 20, let named = stamp.date(from: String(name.suffix(19))),
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { continue }
+            guard let (watchTime, title) = Self.line(in: data, after: "[doctor] watching ") else { continue }
+            let start = Self.date(watchTime, near: named)
+            var end = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? start
+            var peak = 0
+            var closed = true
+            if let (endTime, rest) = Self.line(in: data, after: "[doctor] ended ") {
+                end = Self.date(endTime, near: start)
+                closed = false
+                if let range = rest.range(of: " peak=") {
+                    peak = Int(rest[range.upperBound...].prefix { $0.isNumber }) ?? 0
+                }
+            }
+            guard end.timeIntervalSince(start) >= 60, end.timeIntervalSince(start) < 24 * 3600 else { continue }
+            let id = titles[title] ?? Self.stableID(title)
+            found.append(PlaySession(game: id, title: title, steamAppID: nil, start: start, end: end,
+                                     peakMB: peak, frames: 0, closedWithApp: closed))
+        }
+        // A session the journal already has (same game, started within 2 minutes) is not added twice.
+        // One run can have two names (a launcher and its game: PlayGTAV.exe and
+        // Rockstar-Games-Launcher.exe link the same log), so the import dedupes itself too.
+        var fresh: [PlaySession] = []
+        for new in found.sorted(by: { $0.start < $1.start })
+        where !(sessions + fresh).contains(where: { $0.title == new.title && abs($0.start.timeIntervalSince(new.start)) < 120 }) {
+            fresh.append(new)
+        }
+        UserDefaults.standard.set(Array(done), forKey: Self.importedKey)
+        guard !fresh.isEmpty else { return }
+        sessions = (sessions + fresh).sorted { $0.start < $1.start }
+        let snapshot = sessions
+        queue.async { try? JSONEncoder().encode(snapshot).write(to: Self.url, options: .atomic) }
+        LogStore.shared.log("[replay] imported \(fresh.count) session(s) from \(files.count) game log(s)")
+    }
+
+    /// The first line with `marker`: its "[HH:mm:ss" time and the rest of the line.
+    private static func line(in data: Data, after marker: String) -> (time: DateComponents, rest: String)? {
+        guard let range = data.range(of: Data(marker.utf8)) else { return nil }
+        let lineEnd = data[range.upperBound...].firstIndex(of: 0x0A) ?? data.endIndex
+        let rest = String(decoding: data[range.upperBound..<lineEnd], as: UTF8.self)
+        var lineStart = range.lowerBound
+        while lineStart > data.startIndex, data[lineStart - 1] != 0x0A { lineStart -= 1 }
+        let head = String(decoding: data[lineStart..<min(lineStart + 13, range.lowerBound)], as: UTF8.self)
+        let parts = head.dropFirst().prefix(8).split(separator: ":").compactMap { Int($0) }
+        guard head.hasPrefix("["), parts.count == 3 else { return nil }
+        let title = rest.range(of: " peak=").map { String(rest[..<$0.lowerBound]) } ?? rest
+        return (DateComponents(hour: parts[0], minute: parts[1], second: parts[2]), marker.hasSuffix("watching ") ? title.trimmingCharacters(in: .whitespaces) : rest)
+    }
+
+    /// A clock time on the day of `near`, or the next day when that would be before it.
+    private static func date(_ time: DateComponents, near: Date) -> Date {
+        let calendar = Calendar.current
+        guard let same = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: near) else { return near }
+        return same < near.addingTimeInterval(-3600) ? calendar.date(byAdding: .day, value: 1, to: same) ?? same : same
+    }
+
+    /// The same id for the same title every time (a game no longer in the library).
+    private static func stableID(_ title: String) -> UUID {
+        var a: UInt64 = 0xcbf29ce484222325, b: UInt64 = 0x84222325cbf29ce4
+        for byte in title.utf8 { a = (a ^ UInt64(byte)) &* 0x100000001b3; b = (b ^ UInt64(byte)) &* 0x1000193 &+ a }
+        var bytes = [UInt8](repeating: 0, count: 16)
+        for i in 0..<8 { bytes[i] = UInt8(truncatingIfNeeded: a >> (i * 8)); bytes[i + 8] = UInt8(truncatingIfNeeded: b >> (i * 8)) }
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
     func sessions(in year: Int) -> [PlaySession] {
         let calendar = Calendar.current
         return sessions.filter { calendar.component(.year, from: $0.start) == year }
@@ -246,9 +337,22 @@ struct ReplayStats {
 @MainActor final class PlayReplay: ObservableObject {
     static let shared = PlayReplay()
     @Published var shown = false
+    private var opening = false
+    /// Reads any game logs not imported yet (PlayJournal.importLogs) off the main
+    /// thread, then shows the story.
     func open() {
-        LogStore.shared.log("[replay] opened sessions=\(PlayJournal.shared.sessions.count)")
-        shown = true
+        guard !opening else { return }
+        opening = true
+        var titles: [String: UUID] = [:]
+        for entry in LibraryModel.shared.entries { titles[entry.title] = entry.id }
+        DispatchQueue.global(qos: .userInitiated).async {
+            PlayJournal.shared.importLogs(titles: titles)
+            DispatchQueue.main.async {
+                self.opening = false
+                LogStore.shared.log("[replay] opened sessions=\(PlayJournal.shared.sessions.count)")
+                self.shown = true
+            }
+        }
     }
 }
 
