@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-16T20:16:22Z",
+ "updated": "2026-12-16T20:22:09Z",
  "reports": 10,
  "games": [
   {
@@ -28,7 +28,12 @@
      "created": "2026-12-15"
     }
    ],
-   "notes": []
+   "notes": [
+    {
+     "number": 49,
+     "text": "Would you like me to run a report on every game that works or wait so we don't fill up the issue reports"
+    }
+   ]
   },
   {
    "game": "Brotato",
