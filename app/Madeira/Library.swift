@@ -3797,8 +3797,10 @@ struct LibraryView: View {
     /// Layout, group and sort: in the toolbar, or in the iPhone Duo's bottom bar (CompactTabs).
     private var libraryOptionsMenu: some View {
     Menu {
-        Button { PlayReplay.shared.open() } label: { Label("Your Replay", systemImage: "sparkles") }
-        Divider()
+        if PlayReplay.enabled {
+            Button { PlayReplay.shared.open() } label: { Label("Your Replay", systemImage: "sparkles") }
+            Divider()
+        }
         if zoomableGrid {
             // The new grid is sized by pinching, so the layout menu has no card sizes: one "Cards" entry
             // stands for the grid (either stored size), and the pinched size is kept.
@@ -8024,6 +8026,7 @@ struct LibraryHome: View {
     @State private var coverFrame: CGRect = .zero
     @State private var launching: LibraryEntry?
     @ObservedObject private var gameTheme = GameTheme.shared
+    @ObservedObject private var replay = PlayReplay.shared
     @State private var heroVisible = true
 
     /// Games to show, newest play first: games added by hand, and installed Steam games with
@@ -8072,13 +8075,19 @@ struct LibraryHome: View {
         let games = Array(list.games.prefix(11))
         if let hero = games.first {
             VStack(alignment: .leading, spacing: 18) {
-                banner(hero.entry, played: hero.played, eyebrow: list.played ? "CONTINUE PLAYING" : "READY TO PLAY")
-                if games.count > 1 {
+                // Replay season (PlayReplay.swift): Replay is the banner, and the game it
+                // would have shown leads the shelf.
+                if let stats = replay.heroStats {
+                    replayBanner(stats)
+                } else {
+                    banner(hero.entry, played: hero.played, eyebrow: list.played ? "CONTINUE PLAYING" : "READY TO PLAY")
+                }
+                if games.count > (replay.heroStats == nil ? 1 : 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(list.played ? "Played recently" : "Your games").font(.title3.bold())
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
-                                ForEach(Array(games.dropFirst().enumerated()), id: \.element.entry.relativePath) { i, item in
+                                ForEach(Array((replay.heroStats == nil ? Array(games.dropFirst()) : games).enumerated()), id: \.element.entry.relativePath) { i, item in
                                     shelfItem(item.entry, played: item.played)
                                         .opacity(appeared ? 1 : 0)
                                         .offset(y: appeared ? 0 : 28)
@@ -8113,6 +8122,74 @@ struct LibraryHome: View {
     /// Banner "iii": the game's wide art edge to edge with no frame, fading into the page,
     /// and its cover sitting over the art's lower edge with the name and Play beside it.
     /// Pulling down stretches the art; scrolling moves it slower than the page.
+    /// Replay as the banner (PlayReplay.swift): a dark field with a slow mosaic of the year's
+    /// covers, the "Replay" wordmark, and the #1 game kept as a secret card until the
+    /// year's Replay has been watched.
+    private func replayBanner(_ stats: ReplayStats) -> some View {
+        let h = bannerHeight
+        let cover = coverSize
+        let watched = replay.watched(stats.year)
+        let entries = stats.games.compactMap { game in model.entries.first { $0.id == game.id } }
+        let top = entries.first.flatMap { $0.id == stats.games.first?.id ? $0 : nil }
+        return VStack(alignment: .leading, spacing: 0) {
+            ReplayBannerField(year: stats.year, covers: Array((watched ? entries : Array(entries.dropFirst())).prefix(8)),
+                              topInset: Self.topInset)
+                .frame(height: h).frame(maxWidth: .infinity)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .visualEffect { content, proxy in
+                    let y = proxy.frame(in: .global).minY
+                    return content
+                        .scaleEffect(y > 0 ? 1 + y / h : 1, anchor: .bottom)
+                        .offset(y: y > 0 ? 0 : -y * 0.4)
+                }
+                .opacity(appeared ? 1 : 0)
+                .padding(.horizontal, -16)
+                .contentShape(Rectangle())
+                .onTapGesture { replay.open() }
+            HStack(alignment: .bottom, spacing: 14) {
+                ReplayTopCard(entry: watched ? top : nil, width: cover.width, height: cover.height)
+                    .scaleEffect(appeared ? 1 : 0.82)
+                    .offset(y: appeared ? 0 : 36)
+                    .opacity(appeared ? 1 : 0)
+                    .onTapGesture { replay.open() }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("YOUR \(String(stats.year)) REPLAY").font(.caption.weight(.heavy)).tracking(0.6).foregroundStyle(.secondary)
+                    Text(watched ? (stats.games.first?.title ?? "Your year in play") : "Your year in play")
+                        .font(.title2.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(watched
+                         ? "Your #1 · \(replayHours(stats.games.first?.seconds ?? 0)) of \(replayHours(stats.totalSeconds))"
+                         : "\(replayHours(stats.totalSeconds)) · \(stats.games.count) \(stats.games.count == 1 ? "game" : "games") · your #1 is a secret")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    Button { replay.open() } label: {
+                        Label(watched ? "Watch again" : "Watch", systemImage: "play.fill").font(.headline).lineLimit(1).fixedSize().padding(.horizontal, 4)
+                    }
+                    .modifier(EmuGlassButton(prominent: true)).tint(theme.accent.color)
+                    .controlSize(width < 500 ? .regular : .large)
+                    .padding(.top, 4)
+                }
+                .opacity(appeared ? 1 : 0)
+                .offset(x: appeared ? 0 : -12)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, -cover.height * 0.62)
+            Text("Replay can be turned off in Settings › Appearance.")
+                .font(.caption).foregroundStyle(.tertiary)
+                .padding(.top, 10)
+        }
+        .contextMenu {
+            Button(watched ? "Watch again" : "Watch Replay", systemImage: "play.fill") { replay.open() }
+            Button("Hide for this year", systemImage: "eye.slash") { replay.hideBanner() }
+        }
+        .id("hero-replay")
+        .transition(.opacity)
+        .onAppear {
+            guard !appeared else { return }
+            withAnimation(.easeOut(duration: 0.6)) { appeared = true }
+        }
+    }
+
     private func banner(_ entry: LibraryEntry, played: Date?, eyebrow: String) -> some View {
         let h = bannerHeight
         let cover = coverSize

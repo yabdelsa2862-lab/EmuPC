@@ -337,21 +337,62 @@ struct ReplayStats {
 @MainActor final class PlayReplay: ObservableObject {
     static let shared = PlayReplay()
     @Published var shown = false
-    private var opening = false
+    /// The year's numbers, once the game logs are read (refresh()).
+    @Published private(set) var stats: ReplayStats?
+    @Published private var hiddenYear = UserDefaults.standard.integer(forKey: "emupcReplayBannerHidden")
+    private var busy = false
+
+    /// Replay is the Library's banner from December 1 to January 7, when there is
+    /// enough to show and the banner was not hidden for that year.
+    static let enabledKey = "emupcReplayOn"
+    /// Settings › Appearance › Replay. Off hides the banner and the menu entry; the
+    /// journal keeps recording.
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    /// The year whose Replay was watched to its #1 game: until then the banner keeps it secret.
+    @Published private var watchedYear = UserDefaults.standard.integer(forKey: "emupcReplayWatched")
+    func watched(_ year: Int) -> Bool { watchedYear == year }
+    func markWatched(_ year: Int) {
+        guard watchedYear != year else { return }
+        UserDefaults.standard.set(year, forKey: "emupcReplayWatched")
+        watchedYear = year
+    }
+
+    var heroStats: ReplayStats? {
+        guard Self.enabled, let stats, stats.enough, hiddenYear != stats.year else { return nil }
+        let calendar = Calendar.current, now = Date()
+        let month = calendar.component(.month, from: now), day = calendar.component(.day, from: now)
+        return month == 12 || (month == 1 && day <= 7) ? stats : nil
+    }
+
+    func hideBanner() {
+        guard let year = stats?.year else { return }
+        UserDefaults.standard.set(year, forKey: "emupcReplayBannerHidden")
+        withAnimation { hiddenYear = year }
+    }
+
     /// Reads any game logs not imported yet (PlayJournal.importLogs) off the main
-    /// thread, then shows the story.
-    func open() {
-        guard !opening else { return }
-        opening = true
+    /// thread, then works out the year.
+    func refresh(then done: (() -> Void)? = nil) {
+        guard !busy else { return }
+        busy = true
         var titles: [String: UUID] = [:]
         for entry in LibraryModel.shared.entries { titles[entry.title] = entry.id }
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .utility).async {
             PlayJournal.shared.importLogs(titles: titles)
+            let fresh = ReplayStats.current()
             DispatchQueue.main.async {
-                self.opening = false
-                LogStore.shared.log("[replay] opened sessions=\(PlayJournal.shared.sessions.count)")
-                self.shown = true
+                self.busy = false
+                withAnimation(.easeInOut(duration: 0.5)) { self.stats = fresh }
+                done?()
             }
+        }
+    }
+
+    func open() {
+        refresh {
+            LogStore.shared.log("[replay] opened sessions=\(PlayJournal.shared.sessions.count)")
+            self.shown = true
         }
     }
 }
@@ -359,8 +400,10 @@ struct ReplayStats {
 struct PlayReplayPresenter: ViewModifier {
     @ObservedObject private var replay = PlayReplay.shared
     func body(content: Content) -> some View {
-        content.fullScreenCover(isPresented: $replay.shown) {
-            ReplayView(stats: .current()) { replay.shown = false }
+        content
+            .onAppear { replay.refresh() }
+            .fullScreenCover(isPresented: $replay.shown) {
+            ReplayView(stats: replay.stats ?? .current()) { replay.shown = false }
         }
     }
 }
@@ -372,11 +415,9 @@ struct ReplayView: View {
     var close: () -> Void
 
     @State private var page = 0
-    @State private var progress: Double = 0
-    @State private var paused = false
-    @State private var shareImage: UIImage?
-    private let pageSeconds: Double = 7
-    private let tick = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
+    /// The page timer lives in its own object, watched only by the bars at the top:
+    /// a 30 Hz @State here rebuilt every page view 30 times a second.
+    @StateObject private var clock = ReplayPageClock()
 
     private var pages: [Int] { stats.enough ? Array(0..<9) : [100] }
 
@@ -396,9 +437,9 @@ struct ReplayView: View {
                 Color.clear.contentShape(Rectangle()).onTapGesture { go(1) }
                     .frame(maxWidth: .infinity)
             }
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.25).onChanged { _ in paused = true })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.25).onChanged { _ in clock.paused = true })
             .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { value in
-                paused = false
+                clock.paused = false
                 if value.translation.height > 120 { close() }
             })
             .allowsHitTesting(pages[page] != 8 && pages[page] != 100)
@@ -410,10 +451,15 @@ struct ReplayView: View {
         .foregroundStyle(.white)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .onReceive(tick) { _ in
-            guard !paused, pages.count > 1, pages[page] != 8 else { return }
-            progress += 1.0 / 30 / pageSeconds
-            if progress >= 1 { go(1) }
+        .onAppear {
+            clock.running = pages.count > 1 && pages[page] != 8
+            clock.finished = { go(1) }
+            clock.start()
+        }
+        .onDisappear { clock.stop() }
+        .onChange(of: page) { _, now in
+            clock.running = pages.count > 1 && pages[now] != 8
+            if pages[now] == 2 { PlayReplay.shared.markWatched(stats.year) }
         }
         .sensoryFeedback(.selection, trigger: page)
     }
@@ -421,18 +467,7 @@ struct ReplayView: View {
     private var header: some View {
         VStack(spacing: 10) {
             if pages.count > 1 {
-                HStack(spacing: 4) {
-                    ForEach(pages.indices, id: \.self) { index in
-                        GeometryReader { geo in
-                            Capsule().fill(.white.opacity(0.25))
-                                .overlay(alignment: .leading) {
-                                    Capsule().fill(.white)
-                                        .frame(width: geo.size.width * (index < page ? 1 : index == page ? progress : 0))
-                                }
-                        }
-                        .frame(height: 3)
-                    }
-                }
+                ReplayProgressBars(count: pages.count, page: page, clock: clock)
             }
             HStack {
                 Label("Replay \(String(stats.year))", systemImage: "sparkles")
@@ -451,10 +486,10 @@ struct ReplayView: View {
 
     private func go(_ step: Int) {
         let next = page + step
-        guard next >= 0 else { progress = 0; return }
+        guard next >= 0 else { clock.progress = 0; return }
         guard next < pages.count else { close(); return }
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { page = next }
-        progress = 0
+        clock.progress = 0
     }
 
     private func palette(_ id: Int) -> [Color] {
@@ -481,46 +516,95 @@ struct ReplayView: View {
         case 5: ReplayClock(stats: stats)
         case 6: ReplayStyle(style: stats.style)
         case 7: ReplayUnderTheHood(stats: stats)
-        case 8: ReplayShare(stats: stats, again: { withAnimation { page = 0 }; progress = 0 })
+        case 8: ReplayShare(stats: stats, again: { withAnimation { page = 0 }; clock.progress = 0 })
         default: ReplayWarmUp(stats: stats, close: close)
+        }
+    }
+}
+
+// MARK: - Page clock
+
+@MainActor final class ReplayPageClock: ObservableObject {
+    @Published var progress: Double = 0
+    var paused = false
+    var running = false
+    var finished: () -> Void = {}
+    private var timer: Timer?
+    private let seconds: Double = 7
+
+    func start() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.running, !self.paused else { return }
+                self.progress += 1.0 / 20 / self.seconds
+                if self.progress >= 1 { self.progress = 0; self.finished() }
+            }
+        }
+    }
+    func stop() { timer?.invalidate(); timer = nil }
+}
+
+private struct ReplayProgressBars: View {
+    let count: Int
+    let page: Int
+    @ObservedObject var clock: ReplayPageClock
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { index in
+                Capsule().fill(.white.opacity(0.25))
+                    .overlay {
+                        Capsule().fill(.white)
+                            .scaleEffect(x: index < page ? 1 : index == page ? clock.progress : 0, y: 1, anchor: .leading)
+                    }
+                    .frame(height: 3)
+            }
         }
     }
 }
 
 // MARK: - Backdrop
 
-/// Three soft lights drifting over black, recoloured for each page.
+/// Three soft lights drifting over black, recoloured for each page. Radial
+/// gradients (no blur) moved by Core Animation: nothing is redrawn per frame.
 private struct ReplayBackdrop: View {
     var colors: [Color]
+    @State private var drift = false
+    private let from: [(CGFloat, CGFloat)] = [(0.8, 0.7), (0.2, 0.2), (0.6, 0.35)]
+    private let to: [(CGFloat, CGFloat)] = [(0.15, 0.25), (0.85, 0.55), (0.4, 0.9)]
     var body: some View {
-        TimelineView(.animation) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack {
-                    Color.black
-                    ForEach(0..<3, id: \.self) { i in
-                        let phase = t * (0.18 + Double(i) * 0.07) + Double(i) * 2.1
-                        Circle()
-                            .fill(colors[i % colors.count])
-                            .frame(width: w * 1.1, height: w * 1.1)
-                            .position(x: w * (0.5 + 0.38 * cos(phase)), y: h * (0.5 + 0.32 * sin(phase * 1.3)))
-                            .blur(radius: 90)
-                            .opacity(0.75)
-                    }
-                    // A faint scanline grain: it is an emulator, after all.
-                    Canvas { context, size in
-                        var y: CGFloat = 0
-                        while y < size.height {
-                            context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.18)))
-                            y += 4
-                        }
-                    }
-                    .blendMode(.multiply)
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                Color.black
+                ForEach(0..<3, id: \.self) { i in
+                    let color = colors[i % colors.count]
+                    let at = drift ? to[i] : from[i]
+                    Circle()
+                        .fill(RadialGradient(colors: [color.opacity(0.85), color.opacity(0)], center: .center, startRadius: 0, endRadius: w * 0.75))
+                        .frame(width: w * 1.5, height: w * 1.5)
+                        .position(x: w * at.0, y: h * at.1)
+                        .animation(.easeInOut(duration: 9 + Double(i) * 2).repeatForever(autoreverses: true), value: drift)
                 }
+                ReplayScanlines().allowsHitTesting(false)
             }
         }
         .ignoresSafeArea()
+        .onAppear { drift = true }
+    }
+}
+
+/// A faint scanline grain, drawn once.
+private struct ReplayScanlines: View {
+    var body: some View {
+        Canvas { context, size in
+            var y: CGFloat = 0
+            while y < size.height {
+                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.18)))
+                y += 4
+            }
+        }
+        .drawingGroup()
     }
 }
 
@@ -553,7 +637,7 @@ private struct Rise: ViewModifier {
     var delay: Double
     @State private var on = false
     func body(content: Content) -> some View {
-        content.opacity(on ? 1 : 0).offset(y: on ? 0 : 24).blur(radius: on ? 0 : 6)
+        content.opacity(on ? 1 : 0).offset(y: on ? 0 : 24)
             .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.8).delay(delay)) { on = true } }
     }
 }
@@ -737,9 +821,8 @@ private struct ReplayTopFive: View {
 
 private struct ReplayYearGrid: View {
     let stats: ReplayStats
-    @State private var lit = 0
+    @State private var reveal: Double = 0
     var body: some View {
-        let most = max(stats.daySeconds.values.max() ?? 1, 1)
         let calendar = Calendar.current
         let first = calendar.date(from: DateComponents(year: stats.year, month: 1, day: 1)) ?? Date()
         let offset = calendar.component(.weekday, from: first) - 1
@@ -748,26 +831,9 @@ private struct ReplayYearGrid: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Text("Your year, day by day").font(.system(size: 34, weight: .black)).rise(0)
-            GeometryReader { geo in
-                let cell = min((geo.size.width - CGFloat(weeks - 1) * 2) / CGFloat(weeks), 14)
-                HStack(alignment: .top, spacing: 2) {
-                    ForEach(0..<weeks, id: \.self) { week in
-                        VStack(spacing: 2) {
-                            ForEach(0..<7, id: \.self) { weekday in
-                                let day = week * 7 + weekday - offset + 1
-                                let seconds = stats.daySeconds[day] ?? 0
-                                RoundedRectangle(cornerRadius: cell * 0.25, style: .continuous)
-                                    .fill(day < 1 || day > daysInYear ? .clear
-                                          : seconds > 0 ? Color.green.opacity(0.35 + 0.65 * seconds / most) : .white.opacity(0.08))
-                                    .frame(width: cell, height: cell)
-                                    .scaleEffect(week <= lit ? 1 : 0.1)
-                                    .opacity(week <= lit ? 1 : 0)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(height: 7 * 16)
+            ReplayDayGrid(days: stats.daySeconds, most: max(stats.daySeconds.values.max() ?? 1, 1),
+                          offset: offset, daysInYear: daysInYear, weeks: weeks, reveal: reveal)
+                .frame(height: 7 * 16)
             HStack(spacing: 10) {
                 fact("\(stats.activeDays)", "days played")
                 fact("\(stats.longestStreak)", "days in a row, best streak")
@@ -779,13 +845,8 @@ private struct ReplayYearGrid: View {
             }
             Spacer()
         }
-        .task {
-            // A wave across the year, left to right.
-            for week in 0...weeks {
-                try? await Task.sleep(nanoseconds: 22_000_000)
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { lit = week }
-            }
-        }
+        // A wave across the year, left to right: one animated number drawing one Canvas.
+        .onAppear { withAnimation(.easeOut(duration: 1.4).delay(0.3)) { reveal = Double(weeks) } }
     }
     private func fact(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -795,6 +856,35 @@ private struct ReplayYearGrid: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct ReplayDayGrid: View, Animatable {
+    let days: [Int: TimeInterval]
+    let most: TimeInterval
+    let offset: Int
+    let daysInYear: Int
+    let weeks: Int
+    var reveal: Double
+    var animatableData: Double { get { reveal } set { reveal = newValue } }
+    var body: some View {
+        Canvas { context, size in
+            let cell = min((size.width - CGFloat(weeks - 1) * 2) / CGFloat(weeks), 14)
+            for week in 0..<weeks {
+                let grow = min(max(reveal - Double(week), 0), 1)
+                guard grow > 0 else { break }
+                for weekday in 0..<7 {
+                    let day = week * 7 + weekday - offset + 1
+                    guard day >= 1, day <= daysInYear else { continue }
+                    let seconds = days[day] ?? 0
+                    let side = cell * grow
+                    let x = CGFloat(week) * (cell + 2) + (cell - side) / 2
+                    let y = CGFloat(weekday) * (cell + 2) + (cell - side) / 2
+                    let color: Color = seconds > 0 ? .green.opacity(0.35 + 0.65 * seconds / most) : .white.opacity(0.08)
+                    context.fill(Path(roundedRect: CGRect(x: x, y: y, width: side, height: side), cornerRadius: side * 0.25), with: .color(color))
+                }
+            }
+        }
     }
 }
 
@@ -1024,5 +1114,96 @@ private struct ReplayWarmUp: View {
                 .controlSize(.large)
             Spacer()
         }
+    }
+}
+
+// MARK: - Banner pieces (Library.swift's replayBanner)
+
+/// The banner's field: deep colour, a slow drifting mosaic of the year's covers
+/// (one Core Animation move, nothing redrawn per frame) and the Replay wordmark.
+struct ReplayBannerField: View {
+    let year: Int
+    let covers: [LibraryEntry]
+    let topInset: CGFloat
+    @State private var drift = false
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let tile = max(w / 4.2, 90)
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.32, green: 0.02, blue: 0.12), Color(red: 0.08, green: 0.02, blue: 0.16), .black],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                if !covers.isEmpty {
+                    // Four rows of covers on a slant, drifting slowly sideways.
+                    VStack(spacing: 10) {
+                        ForEach(0..<4, id: \.self) { row in
+                            HStack(spacing: 10) {
+                                ForEach(0..<8, id: \.self) { column in
+                                    LibraryArtwork(entry: covers[(row * 3 + column) % covers.count])
+                                        .frame(width: tile, height: tile * 1.5)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                            }
+                            .offset(x: (row.isMultiple(of: 2) ? -1 : 1) * (drift ? tile * 0.8 : 0) - tile)
+                        }
+                    }
+                    .rotationEffect(.degrees(-12))
+                    .frame(width: w, height: h)
+                    .opacity(0.38)
+                    .animation(.linear(duration: 40).repeatForever(autoreverses: true), value: drift)
+                }
+                // Light from the top left, dark toward the text.
+                RadialGradient(colors: [Color(red: 1, green: 0.25, blue: 0.4).opacity(0.55), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: w * 0.9)
+                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: -6) {
+                    Text("Replay")
+                        .font(.system(size: min(w * 0.2, 120), weight: .black, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [.white, Color(red: 1, green: 0.62, blue: 0.72)],
+                                                        startPoint: .top, endPoint: .bottom))
+                    Text(String(year))
+                        .font(.system(size: min(w * 0.09, 54), weight: .heavy, design: .rounded))
+                        .tracking(6)
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .shadow(color: .black.opacity(0.35), radius: 20)
+                .padding(.top, topInset)
+                .offset(y: -h * 0.08)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .onAppear { drift = true }
+    }
+}
+
+/// The #1 game's cover, or until the Replay is watched, a secret card.
+struct ReplayTopCard: View {
+    let entry: LibraryEntry?
+    let width: CGFloat
+    let height: CGFloat
+    var body: some View {
+        ZStack {
+            if let entry {
+                LibraryArtwork(entry: entry)
+                    .overlay(alignment: .topLeading) {
+                        Text("#1").font(.headline.weight(.black)).foregroundStyle(.white)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(.black.opacity(0.55), in: Capsule()).padding(8)
+                    }
+            } else {
+                LinearGradient(colors: [Color(red: 0.95, green: 0.25, blue: 0.42), Color(red: 0.35, green: 0.08, blue: 0.45)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(spacing: 6) {
+                    Text("#1").font(.system(size: width * 0.32, weight: .black, design: .rounded))
+                    Image(systemName: "questionmark").font(.system(size: width * 0.22, weight: .heavy))
+                        .symbolEffect(.pulse, options: .repeating)
+                }
+                .foregroundStyle(.white)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
     }
 }

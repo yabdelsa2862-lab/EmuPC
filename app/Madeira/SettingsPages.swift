@@ -188,6 +188,7 @@ struct SettingsPageView: View {
     @ObservedObject private var input = InputSettings.shared
     @ObservedObject private var liquidMetal = LiquidMetalSetting.shared
     @AppStorage(LibraryGridArm.key) private var zoomableGrid = false
+    @AppStorage(PlayReplay.enabledKey) private var replayOn = true
     @AppStorage(GridZoomHapticPlayer.key) private var zoomHaptics = true
     @AppStorage(TouchControlStyle.key) private var controlStyle = "glass"
     @State private var developerUI = !FrontendChoice.preferNew
@@ -286,6 +287,13 @@ struct SettingsPageView: View {
             }
         } footer: {
             Text("Pinch the library's cards to change how many fit across. Off, the cards use the original grid. Zoom haptics click as the pinch crosses a size.")
+        }
+        Section {
+            Toggle("Replay", isOn: Binding(get: { replayOn }, set: { on in
+                replayOn = on; PlayReplay.shared.objectWillChange.send()
+            }))
+        } footer: {
+            Text("Your year of play as a story: hours, top games, the year day by day and your play style. On, it is the Library's banner in December and the first week of January, and in the Library's sort menu all year. EmuPC still keeps track of your play while it's off.")
         }
         Section {
             Toggle("Game music and trailers", isOn: Binding(get: { gameThemeOn }, set: { on in
