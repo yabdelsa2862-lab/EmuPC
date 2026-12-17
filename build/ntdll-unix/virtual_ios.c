@@ -34358,6 +34358,53 @@ static NTSTATUS ios_oversize_reserve( void **ret, SIZE_T *size_ptr, ULONG type, 
         if (at) return STATUS_NO_MEMORY;
     }
 plain:
+    /* EmuPC #48 (PUKEY GODDESS SHOT TRICK, Unreal Engine 5): MallocBinned3 reserves one 1 GB slice per
+     * small-block pool up front, 48 GB unhinted (0xc00000000), and hangs when that fails. On a free
+     * Apple ID's map the largest hole is 32 GB (above Wine's window, 0x7400000000..0x7c00000000), so
+     * with oversize-reserve = 1 a reserve between 32 and 64 GB that is not a Chromium padded pool gets
+     * the biggest real part that fits (down to 1 GB), placed directly from the top as for #43. Pools
+     * are filled from the start of their slice, so the low pools (the small sizes UE uses most) are
+     * real; a commit past the real part is logged by ios_oversize_commit_failed. */
+    if (!*ret && want > 0x800000000ULL && want < IOS_OVERSIZE_MIN && !pool &&
+        (type & ~MEM_TOP_DOWN) == MEM_RESERVE && cap_mb > 0)
+    {
+        SIZE_T full = ROUND_SIZE( 0, want, page_mask ), step = (SIZE_T)1 << 30;
+        for (real = 0x800000000ULL; real >= step; real -= step)
+        {
+            void *base = NULL;
+            SIZE_T sz = real;
+            uintptr_t cand;
+            int placed = 0;
+            unsigned slot;
+
+            if (!allocate_virtual_memory( &base, &sz, type, protect, 0, 0, IOS_OVERSIZE_ALIGN, 0 )) placed = 1;
+            for (cand = (0x8000000000ULL - real) & ~(uintptr_t)(IOS_OVERSIZE_ALIGN - 1);
+                 !placed && cand >= 0x7000000000ULL; cand -= step)   /* the top window; the aligned search covered Wine's */
+            {
+                base = (void *)cand;
+                sz = real;
+                if (allocate_virtual_memory( &base, &sz, type, protect, 0, 0, 0, 0 )) continue;
+                if ((uintptr_t)base == cand) { placed = 1; break; }
+                { SIZE_T z = 0; NtFreeVirtualMemory( NtCurrentProcess(), &base, &z, MEM_RELEASE ); }
+            }
+            if (!placed) continue;
+            pthread_mutex_lock( &ios_oversize_lock );
+            slot = ios_oversize_n++ % IOS_OVERSIZE_SLOTS;
+            ios_oversize[slot].base = (uintptr_t)base;
+            ios_oversize[slot].real = sz;
+            ios_oversize[slot].size = full;
+            pthread_mutex_unlock( &ios_oversize_lock );
+            dprintf( 2, "[oversize] EmuPC#48 unhinted reserve of %llu MB: real %p+%llu MB, the other %llu MB "
+                     "is not mapped\n", (unsigned long long)(want >> 20), base, (unsigned long long)(sz >> 20),
+                     (unsigned long long)((full - sz) >> 20) );
+            *ret = base;
+            *size_ptr = full;
+            return STATUS_SUCCESS;
+        }
+        dprintf( 2, "[oversize] EmuPC#48 unhinted reserve of %llu MB: no hole of 1 GB or more\n",
+                 (unsigned long long)(want >> 20) );
+        return STATUS_NO_MEMORY;
+    }
     if (*ret || want < IOS_OVERSIZE_MIN || (type & ~MEM_TOP_DOWN) != MEM_RESERVE) return STATUS_NO_MEMORY;
     if (cap_mb <= 0)
     {
