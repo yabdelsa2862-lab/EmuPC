@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-16T20:22:09Z",
- "reports": 10,
+ "updated": "2026-12-17T00:23:32Z",
+ "reports": 11,
  "games": [
   {
    "game": "The Binding of Isaac: Rebirth",
@@ -88,6 +88,28 @@
      "text": "MADEIRA HANDOFF Game: Cards & Tankards, store Steam, App ID 1506850 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\Cards & Tankards\\Cards & Tankards.exe, 64-bit, Unity IL2CPP (VR title with flatsc"
     }
    ]
+  },
+  {
+   "game": "Castle Crashers",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1",
+   "issues": [
+    {
+     "number": 50,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-17"
+    }
+   ],
+   "notes": []
   },
   {
    "game": "DAVE THE DIVER",
