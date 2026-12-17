@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-17T00:23:32Z",
- "reports": 11,
+ "updated": "2026-12-17T21:51:01Z",
+ "reports": 12,
  "games": [
   {
    "game": "The Binding of Isaac: Rebirth",
@@ -32,6 +32,33 @@
     {
      "number": 49,
      "text": "Would you like me to run a report on every game that works or wait so we don't fill up the issue reports"
+    }
+   ]
+  },
+  {
+   "game": "Bento Blocks",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1",
+   "issues": [
+    {
+     "number": 51,
+     "result": "Doesn't start",
+     "created": "2026-12-17"
+    }
+   ],
+   "notes": [
+    {
+     "number": 51,
+     "text": "Game does not load and the 64bit game memory limits screen pops up. Interesting as its a small directx11 game that requires 2gb memory. [madeira-last-game-log.txt](https://github.com/user-attachments/"
     }
    ]
   },
