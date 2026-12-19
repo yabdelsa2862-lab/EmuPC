@@ -2,6 +2,25 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.1.1
+
+Your year in play as a story, plus fixes for Vortex, Ubisoft Connect, Unreal Engine games and StikDebug.
+
+#### New: Replay
+- **Your year in play.** In December, the top of the Library shows **Replay**: a tap-through story of your year in EmuPC. It covers your hours, your top game and top five, a calendar of the days you played, your play clock and play style, and what EmuPC did under the hood. It ends with a card you can share. Your #1 game stays a secret until you watch it.
+- It uses your real play history, including sessions from before this version, read from the game logs EmuPC keeps.
+- Don't want it? Turn it off in **Settings › Appearance › Replay**, or long-press the banner › **Hide for this year**.
+
+#### Game fixes
+- **Vortex and other Electron apps**: a new setting, `env.MADEIRA_V8_WIDE_HIGHEST = 1`, lets Chromium's JavaScript engine (V8) pass its 1 TB sandbox check. Before, it stopped on purpose right after the memory pools (#43).
+- **Rayman Legends and other Ubisoft Connect games**: EmuPC turns on OpenGL through gl4es by itself for any game that starts Ubisoft Connect, and for Ubisoft Connect itself, so its window draws instead of a white box that took the game with it (#36).
+- **Unreal Engine games that reserve 48 GB at startup**: **Large memory reservations** now also covers requests between 32 and 64 GB, which Unreal Engine 5's memory allocator makes. Before, such a game (PUKEY GODDESS SHOT TRICK) waited forever at 0 frames (#48).
+
+#### JIT
+- **StikDebug inside LiveContainer**: EmuPC tries both of StikDebug's link types, and when LiveContainer blocks it, it tells you to use LiveContainer's own **Launch with JIT** (#12).
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.1
 
 A round of game fixes, from Ubisoft Connect to Vortex, plus StikDebug inside LiveContainer.
