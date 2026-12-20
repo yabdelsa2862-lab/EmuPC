@@ -2619,11 +2619,20 @@ struct LibraryArtwork: View {
     /// The blurred backdrop: a small copy of a cover file stretched (no live blur), or a
     /// blurred store image when there is no file.
     var soft = false
+    /// No grey fill or controller glyph behind the art (Replay's banner mosaic).
+    var bare = false
+    /// A cover file that decodes, or a Steam id to fetch one: what `bare` tiles need to show anything.
+    static func hasArt(_ entry: LibraryEntry) -> Bool {
+        if let name = entry.coverFile, ArtworkImages.cover(name) != nil { return true }
+        return (entry.steamID ?? entry.steamAppID) != nil
+    }
     var body: some View {
         GeometryReader { geometry in
         ZStack {
-            Color(uiColor: .secondarySystemFill)
-            Image(systemName: entry.desktop == true ? "desktopcomputer" : "gamecontroller.fill").font(.largeTitle).foregroundStyle(.secondary)
+            if !bare {
+                Color(uiColor: .secondarySystemFill)
+                Image(systemName: entry.desktop == true ? "desktopcomputer" : "gamecontroller.fill").font(.largeTitle).foregroundStyle(.secondary)
+            }
             if let name = entry.coverFile, let image = soft ? ArtworkImages.soft(name) : ArtworkImages.cover(name) {
                 Image(uiImage: image).resizable().interpolation(soft ? .medium : .high).scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height, alignment: .center).clipped()
@@ -8139,6 +8148,17 @@ struct LibraryHome: View {
     /// Replay as the banner (PlayReplay.swift): a dark field with a slow mosaic of the year's
     /// covers, the "Replay" wordmark, and the #1 game kept as a secret card until the
     /// year's Replay has been watched.
+    /// The banner mosaic's covers: the year's games that have art (never a grey placeholder tile),
+    /// topped up from the rest of the library when the year has few, and never the secret #1.
+    private func replayMosaic(entries: [LibraryEntry], hiding secret: LibraryEntry?) -> [LibraryEntry] {
+        var seen = Set<UUID>(), out: [LibraryEntry] = []
+        if let secret { seen.insert(secret.id) }
+        for entry in entries + model.entries where out.count < 12 && LibraryArtwork.hasArt(entry) {
+            if seen.insert(entry.id).inserted { out.append(entry) }
+        }
+        return out
+    }
+
     private func replayBanner(_ stats: ReplayStats) -> some View {
         let h = bannerHeight
         let cover = coverSize
@@ -8146,7 +8166,7 @@ struct LibraryHome: View {
         let entries = stats.games.compactMap { game in model.entries.first { $0.id == game.id } }
         let top = entries.first.flatMap { $0.id == stats.games.first?.id ? $0 : nil }
         return VStack(alignment: .leading, spacing: 0) {
-            ReplayBannerField(year: stats.year, covers: Array((watched ? entries : Array(entries.dropFirst())).prefix(8)),
+            ReplayBannerField(year: stats.year, covers: replayMosaic(entries: entries, hiding: watched ? nil : top),
                               topInset: Self.topInset)
                 .frame(height: h).frame(maxWidth: .infinity)
                 .clipped()

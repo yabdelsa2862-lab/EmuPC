@@ -1190,7 +1190,8 @@ struct ReplayBannerField: View {
                         ForEach(0..<4, id: \.self) { row in
                             HStack(spacing: 10) {
                                 ForEach(0..<8, id: \.self) { column in
-                                    LibraryArtwork(entry: covers[(row * 3 + column) % covers.count])
+                                    LibraryArtwork(entry: covers[(row * 3 + column) % covers.count], bare: true)
+                                        .background(Color.white.opacity(0.06))
                                         .frame(width: tile, height: tile * 1.5)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
