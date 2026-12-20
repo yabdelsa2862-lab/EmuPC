@@ -2055,10 +2055,12 @@ extension GameRecommendations {
     /// Marvel's Spider-Man: Miles Morales (Steam App ID 1817190). Ported on 2026-10-26 from thebcd69's (BCD) tested
     /// list for it (its version 1); not device-tested here.
     static let marvelsSpiderManMilesMorales = GameRecommendation(
-        id: "marvels-spider-man-miles-morales", title: "Marvel's Spider-Man: Miles Morales", version: 1,
+        id: "marvels-spider-man-miles-morales", title: "Marvel's Spider-Man: Miles Morales", version: 2,
         config: """
         # Madeira's recommended settings for Marvel's Spider-Man: Miles Morales.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        # L3 + R3 is the suit power, so it doesn't open the controller keyboard (EmuPC #54).
+        env.MADEIRA_PAD_KEYBOARD_CHORD = 0
         mip0-full = 1
         quiet-log = 1
         env.MADEIRA_EC_HOOK_TRACE = 0
@@ -2202,10 +2204,12 @@ extension GameRecommendations {
     /// Marvel's Spider-Man Remastered (Steam App ID 1817070). Ported on 2026-10-26 from thebcd69's (BCD) tested list
     /// for it (its version 2); not device-tested here.
     static let marvelsSpiderManRemastered = GameRecommendation(
-        id: "marvels-spider-man-remastered", title: "Marvel's Spider-Man Remastered", version: 1,
+        id: "marvels-spider-man-remastered", title: "Marvel's Spider-Man Remastered", version: 2,
         config: """
         # Madeira's recommended settings for Marvel's Spider-Man Remastered.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        # L3 + R3 is the suit power, so it doesn't open the controller keyboard (EmuPC #54).
+        env.MADEIRA_PAD_KEYBOARD_CHORD = 0
         env.MADEIRA_EC_HOOK_TRACE = 0
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
         mip0-full = 1
@@ -2222,10 +2226,12 @@ extension GameRecommendations {
     /// Marvel's Spider-Man 2 (Steam App ID 2651280). Ported on 2026-10-26 from the tested list for it in thebcd69's BCD (its
     /// version 1); not device-tested here.
     static let marvelsSpiderMan2 = GameRecommendation(
-        id: "marvels-spider-man-2", title: "Marvel's Spider-Man 2", version: 1,
+        id: "marvels-spider-man-2", title: "Marvel's Spider-Man 2", version: 2,
         config: """
         # Madeira's recommended settings for Marvel's Spider-Man 2.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        # L3 + R3 is the suit power, so it doesn't open the controller keyboard (EmuPC #54).
+        env.MADEIRA_PAD_KEYBOARD_CHORD = 0
         env.MADEIRA_EC_HOOK_TRACE = 0
         env.MADEIRA_X64_IMAGE_NOCOPY = 1
         env.MADEIRA_CAGE_RELEASE = 1

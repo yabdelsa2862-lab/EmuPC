@@ -84,7 +84,11 @@ typedef struct gnutls_x509_spki_st *gnutls_x509_spki_t;
 
 union key_data
 {
-    gnutls_cipher_hd_t cipher;
+    struct
+    {
+        gnutls_cipher_hd_t cipher;
+        unsigned int       cipher_mode;   /* iOS-Madeira: the chaining mode the handle was made for */
+    };
     struct
     {
         gnutls_privkey_t   privkey;
@@ -659,6 +663,19 @@ static NTSTATUS init_cipher_handle( struct key *key )
     gnutls_datum_t secret, vector;
     int ret;
 
+    /* iOS-Madeira (EmuPC #53, A Plague Tale: Innocence): BCryptSetProperty(BCRYPT_CHAINING_MODE) on a key that
+     * already has a handle changes key->u.s.mode but kept the old handle, so a key used as AES-CBC and then
+     * switched to CFB passed check_cbc_length (CFB takes any length) and handed an unaligned length to the CBC
+     * handle: nettle_cbc_decrypt asserted and the game was killed. A handle made for another mode is remade. */
+    if (key_data(key)->cipher && key_data(key)->cipher_mode != key->u.s.mode)
+    {
+        static unsigned int said;
+        if (said++ < 4)
+            ERR( "[bcrypt-guard] chaining mode changed %u -> %u on a key with a cipher handle: remaking it\n",
+                 key_data(key)->cipher_mode, key->u.s.mode );
+        pgnutls_cipher_deinit( key_data(key)->cipher );
+        key_data(key)->cipher = NULL;
+    }
     if (key_data(key)->cipher) return STATUS_SUCCESS;
     if ((cipher = get_gnutls_cipher( key )) == GNUTLS_CIPHER_UNKNOWN) return STATUS_NOT_SUPPORTED;
 
@@ -673,6 +690,7 @@ static NTSTATUS init_cipher_handle( struct key *key )
         pgnutls_perror( ret );
         return STATUS_INTERNAL_ERROR;
     }
+    key_data(key)->cipher_mode = key->u.s.mode;
 
     return STATUS_SUCCESS;
 }

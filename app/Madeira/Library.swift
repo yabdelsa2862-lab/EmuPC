@@ -156,7 +156,9 @@ final class LibraryController: ObservableObject, @unchecked Sendable {
         // EmuPC: the Xbox (Home) button opens the guide too, in menus and in games.
         else if pressed & 0x0400 != 0 { command = own ? "guide" : "menu" }
         // Both sticks clicked together (L3 + R3): the controller keyboard, in games and in it.
-        else if buttons & 0xC0 == 0xC0, pressed & 0xC0 != 0 { command = "keyboard" }
+        // EmuPC #54: env.MADEIRA_PAD_KEYBOARD_CHORD = 0 in a game's config leaves L3 + R3 to that game
+        // (Spider-Man's suit power); the keyboard is still in the in-game menu.
+        else if buttons & 0xC0 == 0xC0, pressed & 0xC0 != 0, own || padKeyboardChordInGame() { command = "keyboard" }
         // EmuPC: View + D-pad down in a game mutes or unmutes the microphone.
         else if !own, buttons & 0x22 == 0x22, pressed & 0x22 != 0 { command = "mic" }
         else if own {
@@ -166,6 +168,18 @@ final class LibraryController: ObservableObject, @unchecked Sendable {
         }
         if let command { DispatchQueue.main.async { self.commands.send(command) } }
     }
+}
+
+/// EmuPC #54: whether L3 + R3 opens the controller keyboard in the running game. Off with
+/// env.MADEIRA_PAD_KEYBOARD_CHORD = 0 in the game's own config (or madeira.cfg). Read only when both
+/// sticks are clicked, so a change applies at the next click.
+func padKeyboardChordInGame() -> Bool {
+    let value = MadeiraConfig.gameValue("env.MADEIRA_PAD_KEYBOARD_CHORD") ?? MadeiraConfig.get("env.MADEIRA_PAD_KEYBOARD_CHORD")
+    if value?.trimmingCharacters(in: .whitespaces) == "0" {
+        fputs("[frontend-controller] L3 + R3 left to the game (env.MADEIRA_PAD_KEYBOARD_CHORD = 0)\n", stderr)
+        return false
+    }
+    return true
 }
 
 /// Which interface Madeira starts with: the library (the default) or the
