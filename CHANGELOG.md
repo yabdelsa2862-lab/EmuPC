@@ -2,6 +2,19 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.1.2
+
+Fixes for A Plague Tale: Innocence and Spider-Man, and a cleaner Replay banner.
+
+#### Game fixes
+- **A Plague Tale: Innocence** no longer stops about 35 seconds in. The game changes an encryption key's mode after using it, and Wine kept the old cipher, which crashed on the next decrypt. EmuPC now rebuilds the cipher for the new mode (#53).
+- **Marvel's Spider-Man Remastered, Miles Morales and Spider-Man 2**: clicking both sticks (the suit power) no longer opens EmuPC's controller keyboard. Their recommended settings include the new `env.MADEIRA_PAD_KEYBOARD_CHORD = 0`, and any game can use it. The keyboard is still in the in-game menu (#54).
+
+#### Replay
+- The banner's cover mosaic shows only games that have art, with no grey placeholder tiles.
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.1.1
 
 Your year in play as a story, plus fixes for Vortex, Ubisoft Connect, Unreal Engine games and StikDebug.
