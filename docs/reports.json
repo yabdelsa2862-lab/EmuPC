@@ -1,7 +1,45 @@
 {
- "updated": "2026-12-17T21:51:01Z",
- "reports": 12,
+ "updated": "2026-12-20T05:26:28Z",
+ "reports": 13,
  "games": [
+  {
+   "game": "Persona 3 Reload",
+   "reports": 2,
+   "results": {
+    "Starts, but isn't playable": 1,
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.2.1",
+    "iPhone Duo"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.1",
+   "issues": [
+    {
+     "number": 55,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-20"
+    },
+    {
+     "number": 39,
+     "result": "Doesn't start",
+     "created": "2026-12-14"
+    }
+   ],
+   "notes": [
+    {
+     "number": 55,
+     "text": "I can start the game but it will only recognize or allow keyboard inputs it will not recognize my controller for some reason."
+    },
+    {
+     "number": 39,
+     "text": "Game: Persona 3 Reload, store Steam, App ID 2161700 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\P3R\\P3R\\Binaries\\Win64\\P3R.exe, 64-bit, API d3d11/d3d12 (not reached) Build: [build] v2.0.18 (42)"
+    }
+   ]
+  },
   {
    "game": "The Binding of Isaac: Rebirth",
    "reports": 2,
@@ -211,33 +249,6 @@
     {
      "number": 44,
      "text": "Runs at the very lowest of graphics in EmuPC and set in game too. Not a pleasant experience overall."
-    }
-   ]
-  },
-  {
-   "game": "Persona 3 Reload",
-   "reports": 1,
-   "results": {
-    "Doesn't start": 1
-   },
-   "devices": [
-    "iPhone Duo"
-   ],
-   "stores": [
-    "Steam"
-   ],
-   "latestVersion": "2.0.18",
-   "issues": [
-    {
-     "number": 39,
-     "result": "Doesn't start",
-     "created": "2026-12-14"
-    }
-   ],
-   "notes": [
-    {
-     "number": 39,
-     "text": "Game: Persona 3 Reload, store Steam, App ID 2161700 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\P3R\\P3R\\Binaries\\Win64\\P3R.exe, 64-bit, API d3d11/d3d12 (not reached) Build: [build] v2.0.18 (42)"
     }
    ]
   },
