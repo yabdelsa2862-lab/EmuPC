@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-21T02:03:48Z",
- "reports": 13,
+ "updated": "2026-12-21T15:01:53Z",
+ "reports": 14,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -249,6 +249,33 @@
     {
      "number": 44,
      "text": "Runs at the very lowest of graphics in EmuPC and set in game too. Not a pleasant experience overall."
+    }
+   ]
+  },
+  {
+   "game": "Poppy playtime 5",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone17,2, 8 GB RAM, IOS 27.3"
+   ],
+   "stores": [
+    "Added manually"
+   ],
+   "latestVersion": "2.1.1",
+   "issues": [
+    {
+     "number": 58,
+     "result": "Doesn't start",
+     "created": "2026-12-21"
+    }
+   ],
+   "notes": [
+    {
+     "number": 58,
+     "text": "Poppy Playtime 5 opens to a black screen. The app starts, but nothing appears beyond that and it never reaches the main menu"
     }
    ]
   },
