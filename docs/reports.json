@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-21T15:01:53Z",
- "reports": 14,
+ "updated": "2026-12-21T21:50:36Z",
+ "reports": 15,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -200,6 +200,33 @@
     {
      "number": 26,
      "text": "DAVE THE DIVER repeatedly stalls after launch on this device. Stea version EmuPC 2.0. (build 33). Tested at 944x664, MetalFX upscale 2x wit env.MADEIRA_GL4ES = 1. Increased Memory Limit enabled.The ca"
+    }
+   ]
+  },
+  {
+   "game": "Digimon Story Time Stranger",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.2",
+   "issues": [
+    {
+     "number": 60,
+     "result": "Doesn't start",
+     "created": "2026-12-21"
+    }
+   ],
+   "notes": [
+    {
+     "number": 60,
+     "text": "MADEIRA HANDOFF (updated for v2.1.2) Game: Digimon Story Time Stranger, Steam, App ID 1984270 Exe: 64-bit, API D3D11 Build: v2.1.2 (48) Device: iPhone (Duo), iOS 27.3 Symptom: Starts through Madeira D"
     }
    ]
   },
