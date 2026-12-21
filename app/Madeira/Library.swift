@@ -3630,6 +3630,8 @@ struct LibraryView: View {
         jit.connectionProblem.flatMap { model.error == $0.message ? $0 : nil }
     }
     @State private var browser = false
+    /// Steam Friends and chat, from the library's toolbar (SteamChat.swift).
+    @State private var steamFriends = false
     @State private var selected: LibraryEntry?
     @State private var search = ""
     /// The Settings tab's own search text, kept apart from the library's.
@@ -3739,6 +3741,9 @@ struct LibraryView: View {
             if CompactTabs.on {
                 HStack(spacing: 8) {
                     if tab == 0 { libraryOptionsMenu.modifier(CompactBarButton()) }
+                    if tab == 0, SteamSignIn.isSignedIn {
+                        SteamFriendsButton { steamFriends = true }.modifier(CompactBarButton())
+                    }
                     if tab == 1 {
                         Button(action: enableJIT) { Image(systemName: "bolt.fill") }
                             .disabled(jitState.enabled)
@@ -3794,6 +3799,7 @@ struct LibraryView: View {
         .modifier(GameSetupInboxPresenter())
         // Replay: your year of play (PlayReplay.swift).
         .modifier(PlayReplayPresenter())
+        .sheet(isPresented: $steamFriends) { SteamFriendsView() }
         .onAppear {
             // An ended desktop session's surface never stays over the library.
             EndedSessionSurface.install(); EndedSessionSurface.hide(reason: "library-appeared")
@@ -3814,6 +3820,9 @@ struct LibraryView: View {
         }
     }
     @ToolbarContentBuilder private var libraryToolbar: some ToolbarContent {
+        if SteamSignIn.isSignedIn {
+            ToolbarItem(placement: .topBarTrailing) { SteamFriendsButton { steamFriends = true } }
+        }
         ToolbarItem(placement: .topBarTrailing) { libraryOptionsMenu }
         ToolbarItem(placement: .topBarTrailing) { Button { browser = true } label: { Label("Add executable", systemImage: "plus") } }
     }

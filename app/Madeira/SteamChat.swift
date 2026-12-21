@@ -80,6 +80,14 @@ final class SteamChatModel: ObservableObject {
 
     func lastMessage(_ friend: UInt64) -> SteamChatMessage? { conversations[friend]?.last }
 
+    /// Steam's own unread counts (GetActiveMessageSessions), so messages that came in
+    /// while EmuPC was closed show too. Steam's count wins; the open chat stays at 0.
+    func seedUnread(_ counts: [UInt64: Int]) {
+        for (friend, count) in counts where friend != openFriend {
+            unread[friend] = count > 0 ? count : nil
+        }
+    }
+
     // MARK: Incoming
 
     /// One FriendMessagesClient.IncomingMessage notification (SteamFriendsModel forwards it).
@@ -509,5 +517,29 @@ final class SteamChatNotifications: NSObject, UNUserNotificationCenterDelegate {
             Task { @MainActor in SteamChatModel.shared.open(id) }
         }
         completionHandler()
+    }
+}
+
+// MARK: - Library button
+
+/// Steam Friends and chat from the touch library's toolbar, with the unread count.
+struct SteamFriendsButton: View {
+    @ObservedObject private var chat = SteamChatModel.shared
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "person.2.fill")
+                .overlay(alignment: .topTrailing) {
+                    if chat.totalUnread > 0 {
+                        Text(chat.totalUnread > 99 ? "99+" : "\(chat.totalUnread)")
+                            .font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 10, y: -8)
+                    }
+                }
+        }
+        .accessibilityLabel(chat.totalUnread > 0 ? "Steam Friends, \(chat.totalUnread) unread" : "Steam Friends")
     }
 }

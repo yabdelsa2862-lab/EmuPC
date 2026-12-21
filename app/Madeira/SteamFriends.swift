@@ -511,6 +511,13 @@ final class SteamFriendsModel: ObservableObject {
         let sessions = try await session.callServiceMethod(method: .friendMessagesActiveSessions, body: request.data, timeout: 15)
         var found: [SteamGameInvite] = []
         let me = session.steamID & 0xFFFFFFFF
+        // Unread counts for Steam chat's badges: 4 unread_message_count per session.
+        var unreadCounts: [UInt64: Int] = [:]
+        for chat in Proto.messages(sessions, 1) {
+            let c = Proto.fields(chat)
+            if let account = c[1]?.first?.u64 { unreadCounts[Self.steamID64Base + account] = Int(c[4]?.first?.u64 ?? 0) }
+        }
+        SteamChatModel.shared.seedUnread(unreadCounts)
         // 1 message_sessions { 1 accountid_friend, 2 last_message }
         for chat in Proto.messages(sessions, 1).prefix(25) {
             let c = Proto.fields(chat)
