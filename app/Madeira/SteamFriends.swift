@@ -40,8 +40,16 @@ struct SteamFriend: Identifiable, Equatable {
     var gameServerIP: UInt32 = 0
     var gameServerPort: UInt32 = 0
     var richPresence: [String: String] = [:]
+    /// The avatar's SHA-1 as hex (persona field 31), for avatars.steamstatic.com.
+    var avatarHash = ""
 
     var online: Bool { state != 0 }
+
+    /// The friend's Steam avatar (the default one when they have none).
+    var avatarURL: URL? {
+        let hash = avatarHash.isEmpty || avatarHash.allSatisfy({ $0 == "0" }) ? "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb" : avatarHash
+        return URL(string: "https://avatars.steamstatic.com/\(hash)_full.jpg")
+    }
     var inGame: Bool { appID != 0 || !gameName.isEmpty }
 
     /// The friend's active Matchmaking Lobby ID, from either `steamid_source` (field 14)
@@ -390,6 +398,9 @@ final class SteamFriendsModel: ObservableObject {
         if let port = f[5]?.first?.u64 { friend.gameServerPort = UInt32(truncatingIfNeeded: port) }
         if let sourceID = f[14]?.first?.u64 { friend.lobbyID = sourceID }
         if let game = f[55]?.first?.string { friend.gameName = game }
+        if let hash = f[31]?.first?.bytes, !hash.isEmpty {
+            friend.avatarHash = hash.map { String(format: "%02x", $0) }.joined()
+        }
         if let kvs = f[71] {
             var rp: [String: String] = [:]
             for kv in kvs {
@@ -528,6 +539,8 @@ final class SteamFriendsModel: ObservableObject {
             r.writeFixed64(fieldNumber: 2, value: friend)            // steamid2
             r.writeUInt32(fieldNumber: 3, value: 30)                 // count
             r.writeBool(fieldNumber: 6, value: true)                 // bbcode_format
+            // time_last: messages up to this time. Unset it is 0, and Steam returns none.
+            r.writeUInt32(fieldNumber: 8, value: UInt32.max)
             guard let messages = try? await session.callServiceMethod(method: .friendMessagesRecent, body: r.data, timeout: 15) else { continue }
             // 1 messages { 1 accountid, 2 timestamp, 3 message, 4 ordinal }
             for message in Proto.messages(messages, 1) {
@@ -627,7 +640,7 @@ final class SteamFriendsModel: ObservableObject {
             } else if let connect = selfPersona?.connect, !connect.isEmpty {
                 messageText = "[gameinvite appid=\"\(appID)\" connect=\"\(connect)\"][/gameinvite]"
             } else {
-                let gameTitle = SteamOwnedLibrary.shared.game(appID)?.name ?? LibraryModel.shared.activeEntry?.title ?? "App \(appID)"
+                let gameTitle = SteamOwnedLibrary.shared.game(appID)?.name ?? LibraryModel.shared.activeEntry?.title ?? SteamAppNames.shared.name(appID)
                 messageText = "[gameinvite appid=\"\(appID)\" connect=\"+connect_steamid \(chatSession.steamID)\"][/gameinvite] Join me in \(gameTitle)!"
             }
 
@@ -889,7 +902,7 @@ struct SteamInviteBanner: View {
         let resolved = (appID != nil && appID != 0) ? appID : model.friends[friendID]?.appID
         guard let resolved, resolved != 0 else { return "Steam Game" }
         if let friendGame = model.friends[friendID]?.gameName, !friendGame.isEmpty { return friendGame }
-        return SteamOwnedLibrary.shared.game(resolved)?.name ?? "App \(resolved)"
+        return SteamOwnedLibrary.shared.game(resolved)?.name ?? SteamAppNames.shared.name(resolved)
     }
 }
 
@@ -904,6 +917,7 @@ struct SteamFriendsView: View {
     var initialChat: UInt64? = nil
     @ObservedObject private var model = SteamFriendsModel.shared
     @ObservedObject private var chat = SteamChatModel.shared
+    @ObservedObject private var appNames = SteamAppNames.shared
     @ObservedObject private var pad = LibraryController.shared
     /// Open conversations (SteamChat.swift), pushed over the list.
     @State private var chatPath: [UInt64] = []
@@ -1129,14 +1143,8 @@ struct SteamFriendsView: View {
         let id = invite?.from ?? friend?.id ?? 0
         let name = invite != nil ? model.name(id) : ((friend?.name.isEmpty ?? true) ? "A friend" : friend!.name)
         let inGame = friend?.inGame ?? false
-        let dot: Color = invite != nil || inGame ? .green : (friend?.online ?? false) ? .blue : .gray
         return HStack(spacing: 14) {
-            ZStack(alignment: .bottomTrailing) {
-                Circle().fill(.white.opacity(0.1)).frame(width: 44, height: 44)
-                    .overlay(Text(String(name.prefix(1)).uppercased()).font(.headline))
-                Circle().fill(dot).frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(Color.black, lineWidth: 2))
-            }
+            SteamAvatar(friend: friend ?? SteamFriend(id: id, name: name), size: 46, showsStatus: true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(name).font(.body.weight(.semibold)).lineLimit(1)
@@ -1146,10 +1154,11 @@ struct SteamFriendsView: View {
                 Group {
                     if let invite {
                         Text("\(gameName(invite.appID, from: invite.from)) · \(invite.time.formatted(.relative(presentation: .named)))")
-                    } else if let friend, inGame {
-                        Text(friend.gameName.isEmpty ? gameName(friend.appID, from: friend.id) : friend.gameName).foregroundStyle(.green)
+                    } else if let friend {
+                        Text(inGame ? "Playing \(friend.statusText)" : friend.statusText)
+                            .foregroundStyle(SteamStatusColor.of(friend))
                     } else {
-                        Text((friend?.online ?? false) ? "Online" : "Offline")
+                        Text("Offline")
                     }
                 }
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -1165,7 +1174,7 @@ struct SteamFriendsView: View {
             if case .friend = row, let count = chat.unread[id], count > 0 {
                 Text("\(count)").font(.caption.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(SteamStatusColor.online.opacity(0.9), in: Capsule())
             }
             if invite != nil || (inGame && friend?.connect != nil) {
                 Button("Join") { primary(row) }.buttonStyle(.borderedProminent).tint(.green)
@@ -1195,7 +1204,7 @@ struct SteamFriendsView: View {
         let resolved = (appID != nil && appID != 0) ? appID : (friendID != 0 ? model.friends[friendID]?.appID : nil)
         guard let resolved, resolved != 0 else { return "A game" }
         if friendID != 0, let name = model.friends[friendID]?.gameName, !name.isEmpty { return name }
-        return SteamOwnedLibrary.shared.game(resolved)?.name ?? "App \(resolved)"
+        return SteamOwnedLibrary.shared.game(resolved)?.name ?? SteamAppNames.shared.name(resolved)
     }
 
     private func join(_ appID: Int?, _ arguments: String?, friendID: UInt64 = 0, lobbyID: UInt64? = nil) {

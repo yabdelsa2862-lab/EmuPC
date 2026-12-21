@@ -229,6 +229,8 @@ final class SteamChatModel: ObservableObject {
             r.writeUInt32(fieldNumber: 3, value: 60)
             r.writeBool(fieldNumber: 4, value: false)
             r.writeBool(fieldNumber: 6, value: true)
+            // time_last: messages up to this time. Unset it is 0, and Steam returns none.
+            r.writeUInt32(fieldNumber: 8, value: UInt32.max)
             let body = try await session.callServiceMethod(method: .friendMessagesRecent, body: r.data, timeout: 15)
             let me = session.steamID & 0xFFFFFFFF
             var count = 0
@@ -328,6 +330,103 @@ final class SteamChatModel: ObservableObject {
     }
 }
 
+// MARK: - Look
+
+/// Steam's status colours: in a game green, online blue, offline grey.
+enum SteamStatusColor {
+    static let inGame = Color(red: 0.57, green: 0.75, blue: 0.27)
+    static let online = Color(red: 0.34, green: 0.78, blue: 0.93)
+    static let offline = Color(white: 0.5)
+    static func of(_ friend: SteamFriend?) -> Color {
+        guard let friend else { return offline }
+        return friend.inGame ? inGame : friend.online ? online : offline
+    }
+}
+
+/// A friend's Steam avatar, round, with Steam's status colour as a ring.
+struct SteamAvatar: View {
+    let friend: SteamFriend
+    var size: CGFloat = 40
+    var showsStatus = false
+
+    var body: some View {
+        AsyncImage(url: friend.avatarURL, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFill()
+            } else {
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.32), Color(white: 0.2)], startPoint: .top, endPoint: .bottom)
+                    Text(String(friend.name.prefix(1)).uppercased())
+                        .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .padding(showsStatus ? max(2, size * 0.05) : 0)
+        .overlay {
+            if showsStatus {
+                Circle().strokeBorder(SteamStatusColor.of(friend), lineWidth: max(2, size * 0.05))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Names of Steam games the account doesn't own (a friend's game), from the store,
+/// cached across launches.
+@MainActor
+final class SteamAppNames: ObservableObject {
+    static let shared = SteamAppNames()
+    private static let key = "madeira.steamAppNames"
+    @Published private var names: [Int: String]
+    private var asked: Set<Int> = []
+
+    private init() {
+        let saved = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String] ?? [:]
+        names = Dictionary(uniqueKeysWithValues: saved.compactMap { k, v in Int(k).map { ($0, v) } })
+    }
+
+    /// The game's name, or "A Steam game" while it is looked up.
+    func name(_ appID: Int) -> String {
+        if let known = names[appID] { return known }
+        fetch(appID)
+        return "A Steam game"
+    }
+
+    private func fetch(_ appID: Int) {
+        guard appID > 0, !asked.contains(appID),
+              let url = URL(string: "https://store.steampowered.com/api/appdetails?appids=\(appID)&filters=basic&l=english") else { return }
+        asked.insert(appID)
+        Task { @MainActor in
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let entry = root[String(appID)] as? [String: Any],
+                  let info = entry["data"] as? [String: Any],
+                  let name = info["name"] as? String, !name.isEmpty else { return }
+            names[appID] = name
+            UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: names.map { (String($0.key), $0.value) }), forKey: Self.key)
+        }
+    }
+}
+
+extension SteamFriend {
+    /// "Playing <game>", "Online" or "Offline", with the game's real name.
+    @MainActor var statusText: String {
+        if inGame {
+            if !gameName.isEmpty { return gameName }
+            return SteamOwnedLibrary.shared.game(appID)?.name ?? SteamAppNames.shared.name(appID)
+        }
+        switch state {
+        case 0: return "Offline"
+        case 2: return "Busy"
+        case 3, 4: return "Away"
+        default: return "Online"
+        }
+    }
+}
+
 // MARK: - Chat banner
 
 /// The in-app banner for a new message (SteamInviteBanner shows it when no invite is up).
@@ -339,26 +438,23 @@ struct SteamChatBanner: View {
         if let message = chat.banner {
             Button { chat.open(message.friendID) } label: {
                 HStack(spacing: 12) {
-                    Circle().fill(.white.opacity(0.12)).frame(width: 36, height: 36)
-                        .overlay(Text(String(friends.name(message.friendID).prefix(1)).uppercased())
-                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white))
+                    SteamAvatar(friend: friends.friends[message.friendID] ?? SteamFriend(id: message.friendID, name: friends.name(message.friendID)), size: 38)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(friends.name(message.friendID))
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                         Text(message.text)
-                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                            .font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
                     }
                     Spacer(minLength: 6)
                     Button { chat.dismissBanner() } label: {
                         Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.65)).frame(width: 24, height: 24)
-                    }.buttonStyle(.plain)
+                            .foregroundStyle(.white.opacity(0.65)).frame(width: 26, height: 26)
+                    }.buttonStyle(.plain).accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: 390)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.14)))
-                .shadow(color: .black.opacity(0.4), radius: 12, y: 5)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
             }
             .buttonStyle(.plain)
             .environment(\.colorScheme, .dark)
@@ -373,62 +469,67 @@ struct SteamChatView: View {
     let friendID: UInt64
     @ObservedObject private var chat = SteamChatModel.shared
     @ObservedObject private var friends = SteamFriendsModel.shared
+    @ObservedObject private var appNames = SteamAppNames.shared
+    @Environment(\.verticalSizeClass) private var verticalSize
     @State private var draft = ""
-    @FocusState private var typing: Bool
+    @FocusState private var composing: Bool
 
     private var messages: [SteamChatMessage] { chat.conversations[friendID] ?? [] }
-    private var friend: SteamFriend? { friends.friends[friendID] }
+    private var friend: SteamFriend { friends.friends[friendID] ?? SteamFriend(id: friendID, name: friends.name(friendID)) }
+    private static let mine = Color(red: 0.10, green: 0.56, blue: 1.0)
+    private static let theirs = Color(white: 0.17)
 
     var body: some View {
         ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(spacing: 6) {
-                    if chat.loadingHistory.contains(friendID) && messages.isEmpty {
-                        ProgressView().padding(.top, 30)
-                    } else if messages.isEmpty {
-                        Text("No messages yet. Say hi!")
-                            .font(.subheadline).foregroundStyle(.secondary).padding(.top, 30)
-                    }
-                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-                        if index == 0 || message.time.timeIntervalSince(messages[index - 1].time) > 30 * 60 {
-                            Text(message.time.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption2).foregroundStyle(.secondary).padding(.top, 10)
+                LazyVStack(spacing: 2) {
+                    if messages.isEmpty {
+                        emptyState
+                    } else {
+                        if chat.loadingHistory.contains(friendID) { ProgressView().padding(.vertical, 12) }
+                        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                            let previous = index > 0 ? messages[index - 1] : nil
+                            let next = index + 1 < messages.count ? messages[index + 1] : nil
+                            let newTime = previous == nil || message.time.timeIntervalSince(previous!.time) > 15 * 60
+                            if newTime { timeStamp(message.time) }
+                            let startsGroup = newTime || previous?.fromMe != message.fromMe
+                            let endsGroup = next == nil || next!.fromMe != message.fromMe
+                                || next!.time.timeIntervalSince(message.time) > 15 * 60
+                            bubble(message, endsGroup: endsGroup)
+                                .padding(.top, startsGroup && !newTime ? 8 : 0)
+                                .id(message.id)
                         }
-                        bubble(message).id(message.id)
                     }
-                    if chat.typing[friendID] != nil {
-                        HStack {
-                            Text("\(friends.name(friendID)) is typing…")
-                                .font(.caption).foregroundStyle(.secondary).padding(.leading, 6)
-                            Spacer()
-                        }.id("typing")
-                    }
+                    if chat.typing[friendID] != nil { typingBubble.id("typing") }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(maxWidth: 720).frame(maxWidth: .infinity)
+                .padding(.horizontal, 12).padding(.vertical, 12)
+                .frame(maxWidth: 760).frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: messages.last?.id) { _, id in
                 guard let id else { return }
-                withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(id, anchor: .bottom) }
+                withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(id, anchor: .bottom) }
             }
             .onChange(of: chat.typing[friendID] != nil) { _, on in
                 if on { withAnimation { scroller.scrollTo("typing", anchor: .bottom) } }
             }
-        }
-        .safeAreaInset(edge: .bottom) { composer }
-        .background(LinearGradient(colors: [Color(red: 0.09, green: 0.12, blue: 0.18), Color(red: 0.04, green: 0.05, blue: 0.08)],
-                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea())
-        .navigationTitle(friends.name(friendID))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text(friends.name(friendID)).font(.headline)
-                    Text(status).font(.caption2).foregroundStyle(friend?.inGame == true ? .green : .secondary)
+            .onChange(of: composing) { _, on in
+                if on, let id = messages.last?.id {
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        withAnimation { scroller.scrollTo(id, anchor: .bottom) }
+                    }
                 }
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle(friend.name.isEmpty ? "Chat" : friend.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) { header }
         }
         .task { await chat.opened(friendID) }
         .onDisappear { chat.closed(friendID) }
@@ -438,58 +539,152 @@ struct SteamChatView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private var status: String {
-        guard let friend else { return "" }
-        if friend.inGame { return friend.gameName.isEmpty ? "In a game" : "Playing \(friend.gameName)" }
-        return friend.online ? "Online" : "Offline"
+    // MARK: Pieces
+
+    /// Avatar, name and status, one line in a short (landscape) bar.
+    private var header: some View {
+        HStack(spacing: 8) {
+            SteamAvatar(friend: friend, size: verticalSize == .compact ? 24 : 32)
+            if verticalSize == .compact {
+                HStack(spacing: 6) {
+                    Text(friend.name).font(.subheadline.weight(.semibold))
+                    Text(friend.statusText).font(.caption).foregroundStyle(SteamStatusColor.of(friend))
+                }
+                .lineLimit(1)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(friend.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(friend.statusText).font(.caption2).foregroundStyle(SteamStatusColor.of(friend)).lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: 280)
+        .accessibilityElement(children: .combine)
     }
 
-    private func bubble(_ message: SteamChatMessage) -> some View {
-        HStack {
-            if message.fromMe { Spacer(minLength: 50) }
-            VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 2) {
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            if chat.loadingHistory.contains(friendID) {
+                ProgressView().padding(.top, 60)
+            } else {
+                SteamAvatar(friend: friend, size: 88, showsStatus: true).padding(.top, 40)
+                Text(friend.name).font(.title2.weight(.bold))
+                Text(friend.statusText).font(.subheadline).foregroundStyle(SteamStatusColor.of(friend))
+                Text("No messages yet. Messages you send here show in Steam chat on their PC and phone too.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .frame(maxWidth: 300).padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func timeStamp(_ date: Date) -> some View {
+        Text(Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened)
+             : date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+            .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 6)
+    }
+
+    private func bubble(_ message: SteamChatMessage, endsGroup: Bool) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            if message.fromMe {
+                Spacer(minLength: 56)
+            } else {
+                // Their avatar beside the last message of a run, as in Messages.
+                Group {
+                    if endsGroup { SteamAvatar(friend: friend, size: 28) } else { Color.clear.frame(width: 28, height: 28) }
+                }
+            }
+            VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 3) {
                 Text(message.text)
-                    .textSelection(.enabled)
                     .font(.body)
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(message.fromMe ? Color.accentColor.opacity(message.pending ? 0.55 : 0.9) : Color.white.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 13).padding(.vertical, 8)
+                    .background(message.fromMe ? Self.mine : Self.theirs,
+                                in: UnevenRoundedRectangle(cornerRadii: corners(fromMe: message.fromMe, tail: endsGroup), style: .continuous))
+                    .opacity(message.pending ? 0.6 : 1)
                 if message.failed {
                     Button { Task { await chat.retry(message) } } label: {
-                        Label("Not sent. Tap to retry", systemImage: "exclamationmark.circle")
+                        Label("Not delivered. Tap to retry", systemImage: "exclamationmark.circle.fill")
                             .font(.caption2).foregroundStyle(.red)
                     }.buttonStyle(.plain)
                 }
             }
-            if !message.fromMe { Spacer(minLength: 50) }
+            if !message.fromMe { Spacer(minLength: 56) }
         }
+        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+    }
+
+    /// Rounded all round, with the corner by the sender tightened on a run's last message.
+    private func corners(fromMe: Bool, tail: Bool) -> RectangleCornerRadii {
+        let big: CGFloat = 19, small: CGFloat = 5
+        return fromMe
+            ? RectangleCornerRadii(topLeading: big, bottomLeading: big, bottomTrailing: tail ? small : big, topTrailing: big)
+            : RectangleCornerRadii(topLeading: big, bottomLeading: tail ? small : big, bottomTrailing: big, topTrailing: big)
+    }
+
+    private var typingBubble: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            SteamAvatar(friend: friend, size: 28)
+            TypingDots()
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Self.theirs, in: Capsule())
+            Spacer()
+        }
+        .padding(.top, 8)
+        .accessibilityLabel("\(friend.name) is typing")
     }
 
     private var composer: some View {
-        HStack(spacing: 10) {
-            TextField("Message", text: $draft, axis: .vertical)
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Message \(friend.name.isEmpty ? "" : friend.name)", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
-                .focused($typing)
+                .focused($composing)
                 .submitLabel(.send)
                 .onSubmit(send)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
-            }
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityLabel("Send")
+                .padding(.leading, 14).padding(.trailing, 40).padding(.vertical, 8)
+                .frame(minHeight: 36)
+                .background(Capsule().strokeBorder(Color.white.opacity(0.18)))
+                .overlay(alignment: .bottomTrailing) {
+                    if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(action: send) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 28)).foregroundStyle(.white, Self.mine)
+                        }
+                        .padding(4)
+                        .accessibilityLabel("Send")
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(response: 0.25, dampingFraction: 0.8), value: draft.isEmpty)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
+        .background(.bar)
     }
 
     private func send() {
         let text = draft
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         draft = ""
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         Task { await chat.send(text, to: friendID) }
+    }
+}
+
+/// Three dots pulsing in turn, as a "typing" bubble.
+private struct TypingDots: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.05)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 4) {
+                ForEach(0..<3) { i in
+                    let phase = (sin((t * 5) - Double(i) * 0.8) + 1) / 2
+                    Circle().fill(Color.white.opacity(0.35 + 0.5 * phase)).frame(width: 7, height: 7)
+                        .scaleEffect(0.85 + 0.2 * phase)
+                }
+            }
+        }
     }
 }
 
