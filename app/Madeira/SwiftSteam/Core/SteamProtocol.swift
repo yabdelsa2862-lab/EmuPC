@@ -88,6 +88,8 @@ enum SteamServiceMethod: String {
     case friendMessagesActiveSessions = "FriendMessages.GetActiveMessageSessions#1"
     case friendMessagesRecent = "FriendMessages.GetRecentMessages#1"
     case friendMessagesSendMessage = "FriendMessages.SendMessage#1"
+    /// Steam chat (SteamChat.swift): read marks, a notification without a reply.
+    case friendMessagesAck = "FriendMessages.AckMessage#1"
     /// Steam Workshop (SteamWorkshop.swift): the account's subscribed items,
     /// browsing and searching an app's items, item details, subscribing.
     case workshopGetUserFiles = "PublishedFile.GetUserFiles#1"

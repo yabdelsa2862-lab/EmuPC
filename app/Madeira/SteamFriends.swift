@@ -227,17 +227,37 @@ final class SteamFriendsModel: ObservableObject {
     /// When a game session starts, disconnects the companion CM session so Madeira Dock's
     /// Steam client holds the account without competing for the refresh token.
     func startMonitoring() {
+        SteamChatNotifications.install()
         guard monitorTask == nil else { return }
         monitorTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled {
                 if SteamOwnedLibrary.shared.gameSessionRunning || LibraryModel.shared.current != nil {
-                    await self.chatSession.disconnectGracefully()
+                    // "Chat while playing" (SteamChat.swift): stay online for messages only,
+                    // without the friends/invites polling.
+                    if SteamChatModel.whilePlaying, SteamSignIn.isSignedIn { await self.keepChatOnline() }
+                    else { await self.chatSession.disconnectGracefully() }
                 } else if SteamSignIn.isSignedIn {
                     await self.refresh()
                 }
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
+        }
+    }
+
+    /// Connected with the handlers installed, so chat messages keep arriving as pushes
+    /// (a game session with "Chat while playing" on).
+    func keepChatOnline() async {
+        do {
+            let fresh = chatSession.connectionState != .authenticated
+            try await chatSession.ensureConnected()
+            installHandler(chatSession)
+            if fresh {
+                await setPersonaOnline(chatSession)
+                SteamLog.event("[steam-chat] online during the game session")
+            }
+        } catch {
+            SteamLog.event("[steam-chat] could not stay online during the game: \(error)")
         }
     }
 
@@ -396,7 +416,10 @@ final class SteamFriendsModel: ObservableObject {
         // CFriendMessages_IncomingMessage_Notification:
         // 1 steamid_friend (fixed64), 2 chat_entry_type, 4 message (string),
         // 5 rtime32_server_timestamp (fixed32), 6 ordinal (uint32), 7 local_echo (bool).
+        // Every message and typing notice also goes to Steam chat (SteamChat.swift).
+        SteamChatModel.shared.ingest(notification: message.body)
         let f = Proto.fields(message.body)
+        if f[2]?.first?.u64 == 2 { return } // A typing notice
         if f[7]?.first?.u64 == 1 { return } // Ignore our own sent messages
         guard let from = f[1]?.first?.u64, from != chatSession.steamID,
               let text = f[4]?.first?.string, !text.isEmpty else { return }
@@ -763,9 +786,21 @@ enum Proto {
 /// Steam Overlay-style invite toast shown at the top-right when a friend sends a game invite.
 struct SteamInviteBanner: View {
     @ObservedObject private var model = SteamFriendsModel.shared
+    @ObservedObject private var chat = SteamChatModel.shared
     @State private var problem: String?
 
     var body: some View {
+        // Always laid out (an empty frame when nothing shows), so the chat sheet a
+        // banner tap opens has a host that outlives the banner.
+        ZStack(alignment: .topTrailing) {
+            Color.clear.frame(width: 1, height: 1)
+            if model.activeBannerInvite != nil { inviteBanner }
+            else { SteamChatBanner() }
+        }
+        .sheet(item: $chat.presented) { SteamFriendsView(initialChat: $0.id) }
+    }
+
+    @ViewBuilder private var inviteBanner: some View {
         if let invite = model.activeBannerInvite {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
@@ -858,8 +893,15 @@ struct SteamInviteBanner: View {
 @MainActor enum SteamOverlayPad { static var open = false }
 
 struct SteamFriendsView: View {
+    /// A conversation to open on appear (a chat banner or notification).
+    var initialChat: UInt64? = nil
     @ObservedObject private var model = SteamFriendsModel.shared
+    @ObservedObject private var chat = SteamChatModel.shared
     @ObservedObject private var pad = LibraryController.shared
+    /// Open conversations (SteamChat.swift), pushed over the list.
+    @State private var chatPath: [UInt64] = []
+    @AppStorage(SteamChatModel.notifyKey) private var chatNotify = true
+    @AppStorage(SteamChatModel.whilePlayingKey) private var chatWhilePlaying = false
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     /// The focused row, for the controller.
@@ -888,7 +930,7 @@ struct SteamFriendsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $chatPath) {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -912,8 +954,21 @@ struct SteamFriendsView: View {
                         section("Friends · \(model.sortedFriends.filter(\.online).count) online") {
                             ForEach(Array(all.enumerated()).filter { if case .friend = $0.element { return true }; return false }, id: \.element.id) { index, row in
                                 rowView(row, focused: pad.connected && focus == index).id(row.id)
-                                    .onTapGesture { focus = index }
+                                    .onTapGesture { focus = index; if case .friend(let f) = row { chatPath.append(f.id) } }
                             }
+                        }
+                        section("Chat") {
+                            VStack(spacing: 0) {
+                                Toggle("Message notifications", isOn: $chatNotify)
+                                    .padding(.vertical, 10)
+                                Divider()
+                                Toggle("Chat while playing", isOn: $chatWhilePlaying)
+                                    .padding(.vertical, 10)
+                            }
+                            .padding(.horizontal, 14)
+                            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            Text("Tap a friend to chat. With Chat while playing on, EmuPC stays signed in to Steam chat during a game, so messages still arrive. It is a second Steam sign-in beside the game's own; turn it off if a game's Steam features act up.")
+                                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
                         }
                         Text(SteamOwnedLibrary.shared.gameSessionRunning
                              ? "Joining the game you are playing sends the lobby invite straight to it, without closing it."
@@ -933,6 +988,7 @@ struct SteamFriendsView: View {
             .background(LinearGradient(colors: [Color(red: 0.09, green: 0.12, blue: 0.18), Color(red: 0.04, green: 0.05, blue: 0.08)],
                                        startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             .navigationTitle("Friends").navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: UInt64.self) { SteamChatView(friendID: $0) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .topBarLeading) {
@@ -943,10 +999,11 @@ struct SteamFriendsView: View {
             }
             .refreshable { await model.refresh() }
             .task {
+                if let initialChat, chatPath.isEmpty { chatPath = [initialChat] }
                 if SteamOwnedLibrary.shared.gameSessionRunning {
                     if model.friends.isEmpty {
                         await model.refresh()
-                        await model.chatSession.disconnectGracefully()
+                        if !SteamChatModel.whilePlaying { await model.chatSession.disconnectGracefully() }
                     }
                     return
                 }
@@ -959,7 +1016,7 @@ struct SteamFriendsView: View {
             .onAppear { SteamOverlayPad.open = true }
             .onDisappear {
                 SteamOverlayPad.open = false
-                if SteamOwnedLibrary.shared.gameSessionRunning {
+                if SteamOwnedLibrary.shared.gameSessionRunning, !SteamChatModel.whilePlaying {
                     Task { await model.chatSession.disconnectGracefully() }
                 }
             }
@@ -975,6 +1032,11 @@ struct SteamFriendsView: View {
 
     private func command(_ command: String) {
         if problem != nil { if ["accept", "back"].contains(command) { problem = nil }; return }
+        // In a conversation B goes back to the list; typing is on the keyboard.
+        if !chatPath.isEmpty {
+            if command == "back" { chatPath.removeLast() } else if ["guide", "menu"].contains(command) { dismiss() }
+            return
+        }
         let count = rows.count
         switch command {
         case "up": if focus > 0 { focus -= 1; tick() }
@@ -998,8 +1060,10 @@ struct SteamFriendsView: View {
     private func primary(_ row: Row) {
         switch row {
         case .invite(let i): join(i.appID, i.arguments, friendID: i.from, lobbyID: i.lobbyID)
-        case .lobby(let f), .friend(let f):
+        case .lobby(let f):
             if f.inGame, let connect = f.connect { join(f.appID, connect, friendID: f.id, lobbyID: f.joinableLobbyID) }
+        case .friend(let f):
+            chatPath.append(f.id)
         }
     }
 
@@ -1007,7 +1071,7 @@ struct SteamFriendsView: View {
 
     private var hintBar: some View {
         HStack(spacing: 18) {
-            ButtonHint(glyph: "a.circle.fill", label: "Join")
+            ButtonHint(glyph: "a.circle.fill", label: "Join / Chat")
             if model.canSendInvite { ButtonHint(glyph: "y.circle.fill", label: "Invite") }
             ButtonHint(glyph: "x.circle.fill", label: "Refresh")
             ButtonHint(glyph: "b.circle.fill", label: "Close")
@@ -1085,8 +1149,17 @@ struct SteamFriendsView: View {
                 if invite == nil, let detail = friend?.presenceDetail {
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                if case .friend = row, let last = chat.lastMessage(id) {
+                    Text((last.fromMe ? "You: " : "") + last.text)
+                        .font(.caption).foregroundStyle(chat.unread[id] != nil ? .primary : .secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
+            if case .friend = row, let count = chat.unread[id], count > 0 {
+                Text("\(count)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color.accentColor, in: Capsule())
+            }
             if invite != nil || (inGame && friend?.connect != nil) {
                 Button("Join") { primary(row) }.buttonStyle(.borderedProminent).tint(.green)
             }
