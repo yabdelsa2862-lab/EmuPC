@@ -125,8 +125,10 @@ Compatibility page:
   reject the Apple GPU or need NVIDIA extensions.
 - Pause threads fully: Automatic turns it on for Unity IL2CPP games
   (GameAssembly.dll); On fixes some loading crashes.
-- CPU cores reported, Large memory reservations (64 GB+ requests),
-  Wine's C++ runtime instead of the game's.
+- CPU cores reported, Wine's C++ runtime instead of the game's.
+- Large memory reservations: turn on when the log has "[oversize] ml1298
+  ... would serve it in part" (a 64 GB+ request failed). The game often
+  crashes right after on a tiny address such as 0xc9; that is this, not Steam.
 Steam page: Smaller JIT pool for Dock, One-time installs (Run / Skip;
 Skip fixes a hang on the .NET 3.5 web installer), Steam starts (pick the
 exe Steam launches), game version (betas), Steam Cloud.

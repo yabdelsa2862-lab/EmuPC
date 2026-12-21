@@ -94,6 +94,8 @@ enum LogSummary {
         /// space ([alloc-fail] status=c0000017), and whether the app has
         /// extended virtual addressing ("extended-virtual-addressing: true").
         var bigReserveFailed = 0
+        /// ntdll said this game's `oversize-reserve` (Large memory reservations) would have served it (EmuPC #60).
+        var oversizeWouldServe = false
         var bigReserveMB: UInt64 = 0
         var extendedVA: Bool?
         /// EmuPC issue #6: the emulator's preferred address range was refused
@@ -169,6 +171,7 @@ enum LogSummary {
             }
             if line.contains("(preferred FEX)) -> refused") { facts.fexRangeRefused = true }
             if line.contains("wineserver crashed") { facts.wineserverCrashed = true }
+            if line.contains("[oversize] ml1298"), line.contains("would serve it") { facts.oversizeWouldServe = true }
             if let r = line.range(of: "[alloc-fail] ") {
                 let fields = LogSummary.fields(String(line[r.upperBound...]))
                 // Only a request with no address hint means the space was really full. A hinted
@@ -325,11 +328,14 @@ enum LogSummary {
         }
         if f.bigReserveFailed > 0 {
             problems.append("The game could not reserve memory space \(f.bigReserveFailed)x (\(f.bigReserveMB) MB blocks): the address space was full, and the game usually crashes right after."
-                + (f.extendedVA == false
+                + (f.oversizeWouldServe
+                    ? " Turn on Large memory reservations in Game details (`oversize-reserve = 1` in the game's config): it is made for requests this big."
+                    : "")
+                + (f.extendedVA == false && !f.oversizeWouldServe
                     ? " EmuPC is signed without extended virtual addressing, which leaves too little space for large 64-bit games (Unity games reserve 512 MB blocks). It needs a paid Apple developer account; with one, add it with GetMoreRam, then re-sign EmuPC."
                     : ""))
         }
-        if f.smallPool, let mb = f.poolMB {
+        if f.smallPool, let mb = f.poolMB, f.poolWantedMB.map({ mb < $0 }) ?? true {
             problems.append("The JIT pool (the memory games' code runs from) got \(mb) MB"
                 + (f.poolWantedMB.map { " instead of \($0) MB" } ?? "")
                 + ": iPadOS had no larger free space at launch. Big games may run out of it."
