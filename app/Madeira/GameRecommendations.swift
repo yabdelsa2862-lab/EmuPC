@@ -1578,7 +1578,7 @@ extension GameRecommendations {
     /// after patching its inline syscall stub on a code page; MADEIRA_SMC_REOPEN_STRICT stops ml1301 reopening that page
     /// behind FEX's back, so the patched code is translated again.
     static let persona3Reload = GameRecommendation(
-        id: "persona-3-reload", title: "Persona 3 Reload", version: 3,
+        id: "persona-3-reload", title: "Persona 3 Reload", version: 4,
         config: """
         # Madeira's recommended settings for Persona 3 Reload.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
@@ -1593,6 +1593,9 @@ extension GameRecommendations {
         # The touch controller is there from the start: it read nothing when the pad
         # appeared 12 s after launch (EmuPC #39).
         env.MADEIRA_PAD_EARLY_SLOT = 1
+        # Without Steam's overlay in the game: with it only Steam reads the pad and
+        # the game never asks for one (EmuPC #55, device-tested with a GameSir G8+).
+        env.WINEDLLOVERRIDES = gameoverlayrenderer64=
         """,
         avx: true, nvidia: false, wineVCRT: false)
 

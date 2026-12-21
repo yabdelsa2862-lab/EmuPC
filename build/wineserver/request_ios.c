@@ -1085,6 +1085,15 @@ static void create_dir( const char *name, struct stat *st )
     }
     if (!S_ISDIR(st->st_mode)) fatal_error( "%s is not a directory\n", name );
     if (st->st_uid != getuid()) fatal_error( "%s is not owned by you\n", name );
+    /* EmuPC #59: a phone transfer, a backup or a copy in Files brings Documents back with
+     * other permissions (0755), and refusing them here ended every session before any game
+     * ran. The app's container is private to it, so make the directory ours again. */
+    if (st->st_mode & 077)
+    {
+        ws_log( "[wineserver] ml2340 %s had mode %03o: set to 700", name, st->st_mode & 0777 );
+        if (chmod( name, 0700 ) == -1 || lstat( name, st ) == -1)
+            fatal_error( "chmod %s: %s\n", name, strerror( errno ));
+    }
     if (st->st_mode & 077) fatal_error( "%s must not be accessible by other users\n", name );
 }
 
