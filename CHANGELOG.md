@@ -2,6 +2,26 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.1.3
+
+Steam chat comes to EmuPC, plus fixes for games that wouldn't start after switching phones and for controllers in Persona 3 Reload.
+
+#### New: Steam chat
+- **Message your Steam friends from EmuPC.** Tap the new friends button at the top of the Library, or a friend in Steam Friends. You get your past messages, typing dots, unread counts, Steam avatars and the name of the game each friend is playing.
+- **Notifications**: a banner inside EmuPC, or an iOS notification, when a message arrives while EmuPC is running. iOS pauses EmuPC a little while after you leave it, so messages sent after that wait until you come back.
+- **Chat while playing** is off by default. Turn it on in Steam Friends to keep getting messages during a game. It is a second Steam sign-in beside the game's own, so turn it off if a game's Steam features act up.
+
+#### Fixes
+- **"The session could not start" on every game** after moving to a new phone or restoring a backup: EmuPC now repairs the permissions of the folder that stopped it (#59).
+- **Persona 3 Reload**: the game now finds your controller. Its recommended settings keep Steam's overlay out of the game, because with it only Steam read the controller (#55).
+- **`env.MADEIRA_PAD_MODE = xbox360` works again.** The Xbox 360 controller it adds was missing from 2.1.1 and 2.1.2. Rayman Legends and Far Cry 4 use it (#36).
+
+#### Help with crashes
+- When a game crashes because it asked for a huge block of memory space, the log summary now tells you to turn on **Large memory reservations** (#60).
+- The summary no longer warns about a small JIT pool when the pool is bigger than it asked for.
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.1.2
 
 Fixes for A Plague Tale: Innocence and Spider-Man, and a cleaner Replay banner.
