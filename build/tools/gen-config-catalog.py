@@ -966,6 +966,11 @@ OVERLAY = {
                         "(Social Club, Steam) frees caches below 1000 MB and 400 MB left, and a game can see memory "
                         "running out. Set it in the game's own file; read at session start."},
     # madeira-bcd: the memory before the game (2026-10-09, virtual_ios.c ios_avail_phys / ios_swap_image_flush).
+    "avail-phys-min-mb": {"category": "Memory & JIT pool", "title": "Report at least this much free memory (MB)",
+                "note": "0 (default): off. N: games are told that at least N MB of memory is free, never more than the "
+                        "reported total. iOS keeps little memory free and makes room when an app needs it, so a game that "
+                        "checks can refuse to start (\"Insufficient memory or disk space\"). Only the number changes: the "
+                        "game gets no extra memory. Set it in the game's own file. Read at launch."},
     "avail-phys-cef-mb": {"category": "Memory & JIT pool", "title": "Available memory Chromium sees (MB)",
                 "kind": "int", "default": "0",
                 "note": "0 (default): off. N: Social Club's SocialClubHelper.exe and Steam's steamwebhelper.exe see at "

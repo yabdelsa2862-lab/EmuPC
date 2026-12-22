@@ -29046,13 +29046,23 @@ static int ios_avail_phys_chromium( void )
  * every 5 s check from the helper's start (full V8 GC, PartitionAlloc and
  * discardable purges, Skia/tile caches dropped); 400-999 MB (e.g. 900)
  * reports MODERATE every 10 s. The game and the launcher keep the real figure.
+ *
+ * EmuPC#60: avail-phys-min-mb = N (0 = off) reports at least N MB available.
+ * iOS keeps little memory free and makes room when an app needs it, so the
+ * phone's free + inactive figure can be far below what this app may still
+ * use. A game that checks it at start can refuse to run ("Insufficient memory
+ * or disk space"). Only the report changes. Never above the reported total:
+ * GlobalMemoryStatusEx subtracts one from the other, unsigned. Not for the
+ * Chromium browsers, whose pressure handling relies on the real figure.
  */
 unsigned long long ios_avail_phys( unsigned long long host_free )
 {
     extern size_t os_proc_available_memory( void );
     static int on = -1, band = -1, said, capped;
-    static unsigned long long memsize, cef;
-    unsigned long long left, value = host_free;
+    static unsigned long long memsize, cef, floor_bytes;
+    static int told;
+    SYSTEM_BASIC_INFORMATION sbi;
+    unsigned long long left, total, value = host_free;
     int now;
 
     if (on < 0)
@@ -29066,6 +29076,9 @@ unsigned long long ios_avail_phys( unsigned long long host_free )
         /* MB of available memory SocialClubHelper.exe / steamwebhelper.exe see at most (0 = off; 300 = Chromium's critical level). */
         mb = madeira_cfg_int( "avail-phys-cef-mb", 0 );
         cef = mb > 0 && mb <= 65536 ? (unsigned long long)mb << 20 : 0;
+        /* Report at least this many MB of available memory to games (0 = off). */
+        mb = madeira_cfg_int( "avail-phys-min-mb", 0 );
+        floor_bytes = mb > 0 && mb <= 65536 ? (unsigned long long)mb << 20 : 0;
         if (cef) dprintf( 2, "[avail-phys] Chromium browsers (SocialClubHelper.exe, steamwebhelper.exe) see at most "
                           "%llu MB available: %s (madeira.cfg avail-phys-cef-mb = %lld)\n", cef >> 20,
                           mb < 400 ? "Chromium's critical level, purges every 5 s" :
@@ -29093,6 +29106,18 @@ unsigned long long ios_avail_phys( unsigned long long host_free )
             dprintf( 2, "[avail-phys] a Chromium browser asked: %llu MB reported instead of %llu MB "
                      "(madeira.cfg avail-phys-cef-mb)\n", cef >> 20, value >> 20 );
         value = cef;
+    }
+    if (floor_bytes && value < floor_bytes && !ios_avail_phys_chromium()) value = floor_bytes;
+    virtual_get_system_info( &sbi, FALSE );
+    total = (unsigned long long)sbi.MmNumberOfPhysicalPages * sbi.PageSize;
+    if (total && value > total) value = total;
+    if (told < 8)
+    {
+        told++;
+        dprintf( 2, "[avail-phys] tid=%04x told %llu MB available of %llu MB (phone free %llu MB, left before the "
+                 "app's limit %llu MB, avail-phys-min-mb %llu)\n", (unsigned int)GetCurrentThreadId(), value >> 20,
+                 total >> 20, host_free >> 20, (unsigned long long)os_proc_available_memory() >> 20,
+                 floor_bytes >> 20 );
     }
     return value;
 }
