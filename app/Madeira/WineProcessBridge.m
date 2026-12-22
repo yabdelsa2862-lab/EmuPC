@@ -2705,24 +2705,33 @@ static void *wine_process_thread(void *arg) {
              * already restored the builtin opengl32 for this session, so off
              * only has to drop the overlay's other files. A game folder that
              * ships its own opengl32.dll still comes first. */
-            if (use_arm64ec) {
+            {
                 NSString *glSource = [bundlePath stringByAppendingPathComponent:@"x86_64-opengl"];
                 const char *glSwitch = getenv("MADEIRA_OPENGL");
                 const BOOL glOn = glSwitch && !strcmp(glSwitch, "mesa");
                 int glLinked = 0;
+                /* A Steam game started through the Dock is an x64 child of an
+                 * aarch64 session: its opengl32 comes from sysx64, not system32.
+                 * There system32 keeps the session's own opengl32 and only gets
+                 * the names the session has no file for (libgallium_wgl.dll). */
+                NSString *sysx64Dir = [prefix stringByAppendingPathComponent:@"drive_c/windows/sysx64"];
+                NSString *ecSource = [bundlePath stringByAppendingPathComponent:@"arm64ec-windows"];
                 for (NSString *dll in [fm contentsOfDirectoryAtPath:glSource error:nil]) {
                     if (![[[dll pathExtension] lowercaseString] isEqualToString:@"dll"]) continue;
                     NSString *src = [glSource stringByAppendingPathComponent:dll];
-                    NSString *dst = [sys32Dir stringByAppendingPathComponent:dll];
-                    if (glOn) {
-                        [fm removeItemAtPath:dst error:nil];
-                        if ([fm createSymbolicLinkAtPath:dst withDestinationPath:src error:nil]) glLinked++;
-                    } else if ([[fm destinationOfSymbolicLinkAtPath:dst error:nil] isEqualToString:src] &&
-                               ![fm fileExistsAtPath:[dllSource stringByAppendingPathComponent:dll]]) {
-                        [fm removeItemAtPath:dst error:nil];
+                    for (int farm = 0; farm < 2; farm++) {
+                        NSString *dst = [(farm ? sysx64Dir : sys32Dir) stringByAppendingPathComponent:dll];
+                        const BOOL builtin = [fm fileExistsAtPath:[(farm ? ecSource : dllSource) stringByAppendingPathComponent:dll]];
+                        if (glOn && (farm || use_arm64ec || !builtin)) {
+                            [fm removeItemAtPath:dst error:nil];
+                            if ([fm createSymbolicLinkAtPath:dst withDestinationPath:src error:nil]) glLinked++;
+                        } else if (!glOn && !builtin &&
+                                   [[[fm destinationOfSymbolicLinkAtPath:dst error:nil] lastPathComponent] isEqualToString:dll]) {
+                            [fm removeItemAtPath:dst error:nil];   /* a link of ours, the bundle path may have changed */
+                        }
                     }
                 }
-                dprintf(STDERR_FILENO, "[WineProc] OpenGL: %s (%d Mesa DLLs linked over the builtin)\n",
+                dprintf(STDERR_FILENO, "[WineProc] OpenGL: %s (%d Mesa links in system32 + sysx64)\n",
                         glOn ? "Mesa on D3D12" : "Wine builtin", glLinked);
             }
         }

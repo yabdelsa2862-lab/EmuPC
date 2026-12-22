@@ -222,6 +222,10 @@ final class MetalBackedView: UIView {
     /// presented into it (before that it is the 800x600 seed or the last
     /// session's size, and Aspect would letterbox against the wrong shape).
     private func drawableAspect() -> CGSize {
+        // Desktop sessions (Steam games through the Dock too) present each window
+        // to its own layer inside the desktop rect; the shared layer keeps its
+        // 800x600 seed there and Aspect squeezed the whole desktop into 4:3.
+        if let desktop = getenv("MADEIRA_DESKTOP"), desktop.pointee == UInt8(ascii: "1") { return .zero }
         guard madeira_frame_count() != Self.presentCountAtLaunch else { return .zero }
         let d = MetalHostView.shared.metalLayer.drawableSize
         return (d.width > 0 && d.height > 0) ? d : .zero

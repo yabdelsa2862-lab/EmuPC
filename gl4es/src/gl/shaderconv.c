@@ -233,7 +233,7 @@ static const char* gl4es_normalscaleSource =
 "uniform float gl_NormalScale;\n";
 
 static const char* gl4es_instanceID =
-"#define GL_ARB_draw_instanced 1\n"
+"#define _gl4es_ARB_draw_instanced 1\n"   // GL_ names are reserved in GLSL ES: Apple's compiler rejects the #define (EmuPC #31, LOVE 11 / Balatro)
 "uniform int _gl4es_InstanceID;\n";
 
 static const char* gl4es_frontColorSource =
@@ -1043,6 +1043,7 @@ char* ConvertShader(const char* pEntry, int isVertex, shaderconv_need_t *need)
     headline+=gl4es_countline(gl4es_instanceID);
     Tmp = gl4es_inplace_replace(Tmp, &tmpsize, "gl_InstanceIDARB", "_gl4es_InstanceID");
     Tmp = gl4es_inplace_replace(Tmp, &tmpsize, "gl_InstanceID", "_gl4es_InstanceID");
+    Tmp = gl4es_inplace_replace(Tmp, &tmpsize, "GL_ARB_draw_instanced", "_gl4es_ARB_draw_instanced");
   }
   if(strstr(Tmp, "gl_ClipPlane")) {
     Tmp = gl4es_inplace_insert(gl4es_getline(Tmp, headline), gl4es_clipplanesSource, Tmp, &tmpsize);
