@@ -1023,7 +1023,13 @@ enum OpenGLGames {
     static let line = "env.MADEIRA_GL4ES = 1"
     /// What earlier EmuPC builds wrote for the same thing, before upstream gave
     /// MADEIRA_OPENGL its own meaning (2026-10-29 merge): replaced on sight.
+    /// The value for Mesa on D3D12 is therefore "mesa", which no earlier build wrote.
     static let oldLine = "env.MADEIRA_OPENGL = 1"
+    static let mesaLine = "env.MADEIRA_OPENGL = mesa"
+    /// This build carries Mesa's OpenGL driver (build/mesa-d3d12/build.sh).
+    static let hasMesa = Bundle.main.resourceURL.map {
+        FileManager.default.fileExists(atPath: $0.appendingPathComponent("x86_64-opengl/opengl32.dll").path)
+    } ?? false
     /// Bring-up tracing lines of earlier builds, removed from configs on sight.
     static let oldTraces: Set<String> = [
         "env.WINEDEBUG = err+all,err-virtual,fixme-d3dcompiler,trace+wgl,trace+opengl,warn+win,warn+system,warn+monitor,trace+display",

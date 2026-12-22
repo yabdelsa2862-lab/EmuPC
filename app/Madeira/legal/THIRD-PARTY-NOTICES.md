@@ -139,6 +139,9 @@ not redistribute those copies.
 
 ## Microsoft DXIL validator (`dxil.dll`) — NOT TRACKED
 
+EmuPC does not use or ship this file: `build/mesa-d3d12/build.sh` fetches it only
+with `MESA_DXIL=1`, for debugging Mesa's shaders.
+
 Mesa's D3D12 driver signs the DXIL shaders it compiles with Microsoft's
 validator, `dxil.dll`. It is a Microsoft-authored binary under Microsoft's own
 licence terms (`LICENSE-MS.txt` in the DirectXShaderCompiler release), not under

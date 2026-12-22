@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build Mesa's Windows x64 OpenGL driver on D3D12 (opengl32.dll and
-# libgallium_wgl.dll) from pinned sources, and fetch Microsoft's DXIL
-# validator (dxil.dll), into app/Madeira/x86_64-opengl/.
+# libgallium_wgl.dll) from pinned sources into app/Madeira/x86_64-opengl/.
+# MESA_DXIL=1 also fetches Microsoft's DXIL validator (dxil.dll), for debugging.
 #
 # Desktop OpenGL then runs as OpenGL -> D3D12 (Mesa) -> madeira_d3d12 -> Metal.
 # WineProcessBridge.m links these files over Wine's opengl32 stub for x64
@@ -62,7 +62,7 @@ esac
 
 mkdir -p "$CACHE"
 fetch "$MESA_URL" "$CACHE/mesa-$MESA_VERSION.tar.xz" "$MESA_SHA256"
-fetch "$DXC_URL" "$CACHE/dxc_2026_09_29.zip" "$DXC_SHA256"
+[ "${MESA_DXIL:-0}" != 1 ] || fetch "$DXC_URL" "$CACHE/dxc_2026_09_29.zip" "$DXC_SHA256"
 fetch "$ZLIB_URL" "$CACHE/zlib-1.3.1.tar.gz" "$ZLIB_SHA256"
 fetch "$ZLIB_PATCH_URL" "$CACHE/zlib_1.3.1-1_patch.zip" "$ZLIB_PATCH_SHA256"
 
@@ -127,6 +127,11 @@ mkdir -p "$OUT"
 cp "$WORK/build/src/gallium/targets/libgl-gdi/opengl32.dll" "$OUT/"
 cp "$WORK/build/src/gallium/targets/wgl/libgallium_wgl.dll" "$OUT/"
 
+# Mesa runs without the validator: the shaders stay unsigned, which madeira_d3d12's
+# converter accepts. dxil.dll is Microsoft's and proprietary, so it is only fetched for
+# debugging Mesa's shader output, with MESA_DXIL=1; do not ship it.
+rm -f "$OUT/dxil.dll" "$OUT/LICENSE-dxil.txt"
+if [ "${MESA_DXIL:-0}" = 1 ]; then
 echo "=== dxil.dll (Microsoft DXC v1.9.2609, x64) ==="
 # The archive stores Windows paths with backslashes.
 python3 - "$CACHE/dxc_2026_09_29.zip" "$OUT" <<'PY'
@@ -139,8 +144,9 @@ with zipfile.ZipFile(src) as z:
 PY
 got=$(shasum -a 256 "$OUT/dxil.dll" | cut -d' ' -f1)
 [ "$got" = "$DXIL_SHA256" ] || die "dxil.dll: SHA-256 $got, expected $DXIL_SHA256"
+fi
 
-(cd "$OUT" && shasum -a 256 opengl32.dll libgallium_wgl.dll dxil.dll)
+(cd "$OUT" && shasum -a 256 opengl32.dll libgallium_wgl.dll)
 
 cp "$SRC/docs/license.rst" "$OUT/LICENSE-Mesa.rst"
 cp "$DXH/LICENSE" "$OUT/LICENSE-DirectX-Headers.txt"

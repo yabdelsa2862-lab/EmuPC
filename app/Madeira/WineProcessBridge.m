@@ -1727,7 +1727,10 @@ static void *wine_process_thread(void *arg) {
              * environment) before trying desktop GL; SDL then creates the context
              * through WGL_EXT_create_context_es2_profile, which that backend
              * advertises. overwrite=0: an explicit setting still wins. */
-            if (!strcmp(getenv("MADEIRA_GL_BACKEND"), "gles"))
+            /* Mesa on D3D12 is desktop OpenGL whatever the native backend is. */
+            const char *mesaGL = getenv("MADEIRA_OPENGL");
+            const BOOL mesaOn = mesaGL && (mesaGL[0] == '1' || !strcmp(mesaGL, "mesa"));
+            if (!mesaOn && !strcmp(getenv("MADEIRA_GL_BACKEND"), "gles"))
                 setenv("LOVE_GRAPHICS_USE_OPENGLES", "1", 0);
 
             /* EmuPC #31: gl4es stays silent when a game's shader fails to
@@ -2697,14 +2700,14 @@ static void *wine_process_thread(void *arg) {
              * build/mesa-d3d12/build.sh writes them to x86_64-opengl/; an
              * empty folder changes nothing. Wine's builtin opengl32 here is a
              * native WGL route on OpenGL ES or Zink. The alternative overlay
-             * is selected with env.MADEIRA_OPENGL = 1. The loop above has
+             * is selected with env.MADEIRA_OPENGL = mesa (or 1). The loop above has
              * already restored the builtin opengl32 for this session, so off
              * only has to drop the overlay's other files. A game folder that
              * ships its own opengl32.dll still comes first. */
             if (use_arm64ec) {
                 NSString *glSource = [bundlePath stringByAppendingPathComponent:@"x86_64-opengl"];
                 const char *glSwitch = getenv("MADEIRA_OPENGL");
-                const BOOL glOn = glSwitch && glSwitch[0] == '1';
+                const BOOL glOn = glSwitch && (glSwitch[0] == '1' || !strcmp(glSwitch, "mesa"));
                 int glLinked = 0;
                 for (NSString *dll in [fm contentsOfDirectoryAtPath:glSource error:nil]) {
                     if (![[[dll pathExtension] lowercaseString] isEqualToString:@"dll"]) continue;

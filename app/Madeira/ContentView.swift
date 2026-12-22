@@ -2606,6 +2606,8 @@ struct ContentView: View {
         if let exe = ShortcutRouter.shared.pendingExe {
             ShortcutRouter.shared.pendingExe = nil
             _ = NextSteamApp.take()
+            // A link to one of the graphics tests refreshes them first (this build's copies).
+            if exe.lowercased().hasPrefix("c:\\emupc tests\\") { GraphicsTests.add(to: library) }
             launchShortcut(exe); return
         }
         guard LibraryModel.sessionsThisRun == 0, let appID = NextSteamApp.take() else { return }

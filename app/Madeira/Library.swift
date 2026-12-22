@@ -421,6 +421,9 @@ struct LibraryEntry: Codable, Identifiable {
     /// is served with a real 16 GB part (ntdll's ios_oversize_reserve), passed on
     /// as this game's `oversize-reserve` line; nil = off, such a reservation fails.
     var largeReservations: Bool?
+    /// EmuPC #38, #42: OpenGL 3.3 and later through Mesa on Direct3D 12 (x86_64-opengl)
+    /// instead of gl4es's OpenGL 2.1, for 64-bit games; nil = off.
+    var newerOpenGL: Bool?
 
     /// What MadeiraConfig.applyGame writes for this game: the lines its pickers
     /// stand for, then its own config, which wins where both set a key.
@@ -428,6 +431,7 @@ struct LibraryEntry: Codable, Identifiable {
         var lines: [String] = []
         if let metalFXUpscale { lines.append("metalfx-upscale = \(metalFXUpscale)") }
         if largeReservations == true { lines.append("oversize-reserve = 1") }
+        if newerOpenGL == true { lines.append(OpenGLGames.mesaLine) }
         if let config, !config.isEmpty { lines.append(config) }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -5032,6 +5036,12 @@ struct LibraryDetail: View {
             Toggle(isOn: Binding(get: { entry.largeReservations ?? false }, set: { entry.largeReservations = $0 ? true : nil })) {
                 compatLabel(L("Large memory reservations"), L("For requests of 64 GB or more. Backs up to 16 GB by default."))
             }
+            // Only x64 programs can load it, and only a build that carries Mesa has it.
+            if entry.bits != 32, OpenGLGames.hasMesa {
+                Toggle(isOn: Binding(get: { entry.newerOpenGL ?? false }, set: { entry.newerOpenGL = $0 ? true : nil })) {
+                    compatLabel(L("Newer OpenGL (experimental)"), L("OpenGL 3.3 and later, for games that report an unsupported OpenGL version or stay black"))
+                }
+            }
             // madeira-bcd: AVX, NVIDIA and Wine's C++ runtime are LibraryPrefs, which
             // BCDLaunch exports at every launch (reloadBCD / migrateEntryOptions).
             Toggle(isOn: Binding(get: { bcd.avx }, set: { on in bcd.avx = on; LibraryPrefs.setAVX(on, for: entry.windowsPath) })) {
@@ -7832,20 +7842,24 @@ private struct LaunchFloodShape: Shape {
 /// library games, so they start with Play (JIT included) and log per run. The
 /// programs are copied from the bundle's i386-windows to C:\EmuPC Tests.
 enum GraphicsTests {
-    static let programs = [("gl-x86.exe", "Test: OpenGL"), ("d3d8-cube-x86.exe", "Test: Direct3D 8")]
+    static let programs = [("gl-x86.exe", "Test: OpenGL"), ("d3d8-cube-x86.exe", "Test: Direct3D 8"), ("gl33-x64.exe", "Test: OpenGL 3.3")]
 
     static func add(to model: LibraryModel) {
-        guard let bundle = Bundle.main.resourceURL?.appendingPathComponent("i386-windows") else { return }
+        guard let resources = Bundle.main.resourceURL else { return }
         let folder = LibraryModel.drive.appendingPathComponent("EmuPC Tests", isDirectory: true)
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         for (file, title) in programs {
+            let mesa = file == "gl33-x64.exe"   // tests/x64/build-gl33.sh, beside Mesa's driver
+            let source = resources.appendingPathComponent(mesa ? "x86_64-opengl" : "i386-windows").appendingPathComponent(file)
+            guard fm.fileExists(atPath: source.path) else { continue }
             let target = folder.appendingPathComponent(file)
             try? fm.removeItem(at: target)
             do {
-                try fm.copyItem(at: bundle.appendingPathComponent(file), to: target)
+                try fm.copyItem(at: source, to: target)
                 var entry = try LibraryModel.inspect(target)
                 entry.title = title
+                if mesa { entry.newerOpenGL = true }
                 if let old = model.entries.first(where: { $0.relativePath == entry.relativePath }) { entry.id = old.id }
                 model.save(entry)
                 LogStore.shared.log("[graphics-tests] added \(title)")
