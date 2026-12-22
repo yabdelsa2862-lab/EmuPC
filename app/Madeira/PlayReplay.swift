@@ -88,14 +88,11 @@ final class PlayJournal {
         let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
             .filter { $0.pathExtension == "txt" && !done.contains($0.lastPathComponent) }
         guard !files.isEmpty else { return }
-        let stamp = DateFormatter()
-        stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         var found: [PlaySession] = []
         for file in files {
             done.insert(file.lastPathComponent)
             let name = file.deletingPathExtension().lastPathComponent
-            guard name.count > 20, let named = stamp.date(from: String(name.suffix(19))),
+            guard name.count > 20, let named = Self.stamp(String(name.suffix(19))),
                   let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { continue }
             guard let (watchTime, title) = Self.line(in: data, after: "[doctor] watching ") else { continue }
             let start = Self.date(watchTime, near: named)
@@ -145,6 +142,18 @@ final class PlayJournal {
     }
 
     /// A clock time on the day of `near`, or the next day when that would be before it.
+    /// "yyyy-MM-dd_HH-mm-ss" in local time. Not DateFormatter: making one here, just after a
+    /// game ended, crashed inside ICU (a freed pointer in its locale data).
+    private static func stamp(_ text: String) -> Date? {
+        let parts = text.split(whereSeparator: { $0 == "-" || $0 == "_" }).compactMap { Int32($0) }
+        guard text.utf8.count == 19, parts.count == 6 else { return nil }
+        var tm = tm()
+        tm.tm_year = parts[0] - 1900; tm.tm_mon = parts[1] - 1; tm.tm_mday = parts[2]
+        tm.tm_hour = parts[3]; tm.tm_min = parts[4]; tm.tm_sec = parts[5]; tm.tm_isdst = -1
+        let seconds = mktime(&tm)
+        return seconds == -1 ? nil : Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
+
     private static func date(_ time: DateComponents, near: Date) -> Date {
         let calendar = Calendar.current
         guard let same = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: near) else { return near }

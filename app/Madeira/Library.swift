@@ -6326,10 +6326,20 @@ struct LibraryHUD: View {
     /// safe area, and with the game view in portrait its reported top inset can
     /// be zero while the status bar is showing; the larger of the reported inset
     /// and the visible status bar's height is used.
-    static func topInset(_ geo: GeometryProxy) -> CGFloat {
-        let bar = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?.statusBarManager?.statusBarFrame.height ?? 0
-        return max(geo.safeAreaInsets.top, bar)
+    private func topInset(_ geo: GeometryProxy) -> CGFloat { max(geo.safeAreaInsets.top, statusBarHeight) }
+    /// Read outside view updates only (readStatusBar): statusBarFrame first applies a pending
+    /// status bar change, which lays the library's window out. Inside `body` that is a SwiftUI
+    /// update within an update, and AttributeGraph aborts: games closed the app as they started.
+    @State private var statusBarHeight: CGFloat = 0
+    @MainActor private func readStatusBar() async {
+        // Twice: at once, and when the bar's own change has settled.
+        for delay in [0, 600] {
+            try? await Task.sleep(for: .milliseconds(delay))
+            if Task.isCancelled { return }
+            let bar = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }?.statusBarManager?.statusBarFrame.height ?? 0
+            if bar != statusBarHeight { statusBarHeight = bar }
+        }
     }
     @ObservedObject private var model = LibraryModel.shared
     @ObservedObject private var controls = TouchControlsModel.shared
@@ -6382,8 +6392,8 @@ struct LibraryHUD: View {
                     launchView(entry, geometry: geo).opacity(curtain.hidesStartingScreen ? 0 : 1)
                 }
                 if !model.startingScreen && model.performance { LibraryFloatingItem(isMenu: false, viewport: geo.size, insets: geo.safeAreaInsets) }
-                if model.liveLogs && !model.startingScreen { LibraryLiveLogs().frame(maxWidth: 550, maxHeight: 140).padding(.top, Self.topInset(geo) + 60).padding(.horizontal, 12).allowsHitTesting(false) }
-                if !model.sessionMessage.isEmpty && !model.startingScreen { Text(model.sessionMessage).font(.caption).padding(10).background(.regularMaterial, in: Capsule()).frame(maxWidth: .infinity).padding(.top, Self.topInset(geo) + 12).allowsHitTesting(false) }
+                if model.liveLogs && !model.startingScreen { LibraryLiveLogs().frame(maxWidth: 550, maxHeight: 140).padding(.top, topInset(geo) + 60).padding(.horizontal, 12).allowsHitTesting(false) }
+                if !model.sessionMessage.isEmpty && !model.startingScreen { Text(model.sessionMessage).font(.caption).padding(10).background(.regularMaterial, in: Capsule()).frame(maxWidth: .infinity).padding(.top, topInset(geo) + 12).allowsHitTesting(false) }
                 if !model.startingScreen { LibraryFloatingItem(isMenu: true, viewport: geo.size, insets: geo.safeAreaInsets) }
                 // EmuPC laptop mode: the bottom half of a half-open foldable (LaptopMode.swift).
                 if laptop.active && !model.startingScreen {
@@ -6413,15 +6423,15 @@ struct LibraryHUD: View {
                 if !model.startingScreen {
                     MicIndicator()
                         .frame(maxWidth: .infinity)
-                        .padding(.top, Self.topInset(geo) + 6)
+                        .padding(.top, topInset(geo) + 6)
                 }
                 LowMemoryBanner()
-                    .frame(maxWidth: .infinity).padding(.top, Self.topInset(geo) + 8)
+                    .frame(maxWidth: .infinity).padding(.top, topInset(geo) + 8)
                 HStack {
                     Spacer(minLength: 0)
                     SteamInviteBanner()
                 }
-                .padding(.top, Self.topInset(geo) + 12)
+                .padding(.top, topInset(geo) + 12)
                 .padding(.trailing, geo.safeAreaInsets.trailing + 16)
                 if model.menu && !(LibraryController.shared.connected && !guide.fullMenu) {
                     Color.black.opacity(SessionMenuBackground.blur ? 0.3 : 0.5).ignoresSafeArea().onTapGesture { model.menu = false }.transition(.opacity)
@@ -6436,6 +6446,7 @@ struct LibraryHUD: View {
                 }
             }
             .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: model.menu)
+            .task(id: "\(geo.size) \(model.startingScreen) \(model.menu)") { await readStatusBar() }
             .onAppear {
                 // Under the Play button's flood (LaunchCurtain): once laid out, hand the
                 // cover's frame over and let the flood gather into it. Otherwise the
