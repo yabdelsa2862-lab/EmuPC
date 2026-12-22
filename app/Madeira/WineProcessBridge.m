@@ -1729,7 +1729,7 @@ static void *wine_process_thread(void *arg) {
              * advertises. overwrite=0: an explicit setting still wins. */
             /* Mesa on D3D12 is desktop OpenGL whatever the native backend is. */
             const char *mesaGL = getenv("MADEIRA_OPENGL");
-            const BOOL mesaOn = mesaGL && (mesaGL[0] == '1' || !strcmp(mesaGL, "mesa"));
+            const BOOL mesaOn = mesaGL && !strcmp(mesaGL, "mesa");
             if (!mesaOn && !strcmp(getenv("MADEIRA_GL_BACKEND"), "gles"))
                 setenv("LOVE_GRAPHICS_USE_OPENGLES", "1", 0);
 
@@ -2700,14 +2700,15 @@ static void *wine_process_thread(void *arg) {
              * build/mesa-d3d12/build.sh writes them to x86_64-opengl/; an
              * empty folder changes nothing. Wine's builtin opengl32 here is a
              * native WGL route on OpenGL ES or Zink. The alternative overlay
-             * is selected with env.MADEIRA_OPENGL = mesa (or 1). The loop above has
+             * is selected with env.MADEIRA_OPENGL = mesa; "1" is not
+             * enough, EmuPC 1.x left that line in games' settings files. The loop above has
              * already restored the builtin opengl32 for this session, so off
              * only has to drop the overlay's other files. A game folder that
              * ships its own opengl32.dll still comes first. */
             if (use_arm64ec) {
                 NSString *glSource = [bundlePath stringByAppendingPathComponent:@"x86_64-opengl"];
                 const char *glSwitch = getenv("MADEIRA_OPENGL");
-                const BOOL glOn = glSwitch && (glSwitch[0] == '1' || !strcmp(glSwitch, "mesa"));
+                const BOOL glOn = glSwitch && !strcmp(glSwitch, "mesa");
                 int glLinked = 0;
                 for (NSString *dll in [fm contentsOfDirectoryAtPath:glSource error:nil]) {
                     if (![[[dll pathExtension] lowercaseString] isEqualToString:@"dll"]) continue;
@@ -2722,7 +2723,7 @@ static void *wine_process_thread(void *arg) {
                     }
                 }
                 dprintf(STDERR_FILENO, "[WineProc] OpenGL: %s (%d Mesa DLLs linked over the builtin)\n",
-                        glOn ? "Mesa on D3D12" : "Wine builtin (MADEIRA_OPENGL=0)", glLinked);
+                        glOn ? "Mesa on D3D12" : "Wine builtin", glLinked);
             }
         }
 
