@@ -1098,7 +1098,17 @@ enum OpenGLGames {
         return programs.contains {
             guard $0.pathExtension.lowercased() == "exe" else { return false }
             let names = LibraryModel.importNames($0)
-            return names.contains("opengl32.dll") || names.contains("ddraw.dll")
+            if names.contains("opengl32.dll") || names.contains("ddraw.dll") { return true }
+            // The program may reach OpenGL through a DLL beside it (Solar2D's
+            // CoronaLabs.Corona.Native.dll: Coromon, EmuPC #63). One that imports
+            // Direct3D itself does not count.
+            if names.contains(where: { $0.hasPrefix("d3d") || $0 == "dxgi.dll" }) { return false }
+            return programs.contains { dll in
+                let name = dll.lastPathComponent.lowercased()
+                guard name.hasSuffix(".dll"), name.hasPrefix("coronalabs.") || names.contains(name) else { return false }
+                let imports = LibraryModel.importNames(dll)
+                return imports.contains("opengl32.dll") && !imports.contains { $0.hasPrefix("d3d") || $0 == "dxgi.dll" }
+            }
         }
     }
 
@@ -1118,7 +1128,9 @@ enum OpenGLGames {
         if uses(entry) {
             // EmuPC #35: a line EmuPC put there and the player took out stays out.
             if own?.trimmingCharacters(in: .whitespaces) == line, !added { LibraryPrefs.setGL4ESAdded(true, for: path) }
-            if own == nil && added && !traced { return false }
+            // Ubisoft Connect cannot draw without it, so there it always comes back (EmuPC #36);
+            // "env.MADEIRA_GL4ES = 0" still turns it off.
+            if own == nil && added && !traced && !startsUbisoftConnect(entry) { return false }
             guard own == nil || traced else { return false }
             if own == nil { lines.append(line); LibraryPrefs.setGL4ESAdded(true, for: path) }
         } else {

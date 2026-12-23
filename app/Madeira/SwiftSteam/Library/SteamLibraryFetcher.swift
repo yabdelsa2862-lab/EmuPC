@@ -165,6 +165,19 @@ class SteamLibraryFetcher {
                 guard owners.count <= 64 else { throw SteamFileError.invalid("Too many shared content dependencies.") }
                 owners[id] = try await fetchAppInfo(appID: id)
             }
+            // EmuPC #64: Steam gives no name or folder at all for some owners (1523210, whose
+            // one 80-byte depot BioShock Remastered and other 2K games name). Such an owner can
+            // have no install record, so its depots install and are requested as the game's own.
+            // A redistributable of one is left out (DepotDownloader skips an unknown owner).
+            // (SteamAppInfo.parse gives nil for an app without a name; a failed request throws instead.)
+            if owners[id].map({ $0.name.isEmpty && $0.installDir.isEmpty }) ?? true {
+                var own = 0
+                for index in app.depots.indices where app.depots[index].fromApp == id && !app.depots[index].isSharedInstall {
+                    app.depots[index].fromApp = nil; own += 1
+                }
+                SteamLog.event("[steam-shared] app=\(appID) owner=\(id) has no details at Steam: \(own) depot(s) taken as the game's own")
+                continue
+            }
             guard let owner = owners[id], !owner.installDir.isEmpty else {
                 throw SteamFileError.invalid("Steam did not provide required shared content install metadata. Refresh and retry Repair.")
             }

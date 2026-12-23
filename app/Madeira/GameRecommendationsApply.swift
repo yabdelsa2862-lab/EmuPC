@@ -84,6 +84,9 @@ extension GameRecommendations {
     @discardableResult
     static func reset(_ entry: inout LibraryEntry) -> GameRecommendation? {
         entry.config = nil
+        // The reset takes the OpenGL line out too, not the player: the next start puts it back
+        // (EmuPC #36: after a reset Ubisoft Connect crashed, and the line never returned).
+        LibraryPrefs.setGL4ESAdded(false, for: entry.windowsPath)
         guard let rec = recommendation(for: entry) else { clear(entry.windowsPath, title: entry.title); return nil }
         put(rec, to: entry.windowsPath, .reset, title: entry.title)
         takeEntryFields(rec, &entry)

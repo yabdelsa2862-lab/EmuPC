@@ -1432,6 +1432,10 @@ extension GameRecommendations {
                    programs: ["ubisoftconnect.exe", "upc.exe"], steamPrograms: [], list: ubisoftConnect),
         SteamTitle(appIDs: [220240], folders: ["far cry 3"],
                    programs: [], steamPrograms: ["fc3updatersteam.exe"], list: farCry3),
+        SteamTitle(appIDs: [567640], folders: ["danganronpa v3 killing harmony"],
+                   programs: ["dangan3win.exe"], steamPrograms: [], list: danganronpaV3),
+        SteamTitle(appIDs: [1218210], folders: ["coromon"],
+                   programs: ["coromon.exe"], steamPrograms: [], list: coromon),
         SteamTitle(appIDs: [242550], folders: ["rayman legends"],
                    programs: ["rayman legends.exe"], steamPrograms: [], list: raymanLegends),
         SteamTitle(appIDs: [298110], folders: ["far cry 4"],
@@ -1652,6 +1656,30 @@ extension GameRecommendations {
         env.MADEIRA_CTX_CPU_AREA = 2
         env.MADEIRA_WAIT_CHILDREN = 1
         env.MADEIRA_JIT_DUMP = 0
+        """)
+
+    /// Danganronpa V3: Killing Harmony (Steam App ID 567640, 64-bit; EmuPC #61). It opens an MP4 at start through Media
+    /// Foundation and uses the reader without checking it: with the 64-bit parser refused (the default) that is a read
+    /// at address 0. Not device-tested yet.
+    static let danganronpaV3 = GameRecommendation(
+        id: "danganronpa-v3", title: "Danganronpa V3: Killing Harmony", version: 1,
+        config: """
+        # Madeira's recommended settings for Danganronpa V3: Killing Harmony.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        # Video playback for 64-bit games: it crashes at start without it.
+        env.MADEIRA_WG_64BIT = 1
+        """)
+
+    /// Coromon (Steam App ID 1218210, 32-bit, Solar2D; EmuPC #63). It wants desktop OpenGL 2.1, which the gl4es driver
+    /// reports; on the plain OpenGL ES driver it stops with a message box. Not device-tested yet.
+    static let coromon = GameRecommendation(
+        id: "coromon", title: "Coromon", version: 1,
+        config: """
+        # Madeira's recommended settings for Coromon.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        env.MADEIRA_GL4ES = 1
         """)
 
     /// Rayman Legends (Steam App ID 242550, 32-bit), started through Madeira Dock and Ubisoft Connect, like Far Cry 3
