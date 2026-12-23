@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-21T21:50:36Z",
- "reports": 15,
+ "updated": "2026-12-23T08:07:48Z",
+ "reports": 16,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -175,6 +175,33 @@
     }
    ],
    "notes": []
+  },
+  {
+   "game": "Danganronpa V3: Killing Harmony",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 61,
+     "result": "Doesn't start",
+     "created": "2026-12-23"
+    }
+   ],
+   "notes": [
+    {
+     "number": 61,
+     "text": "MADEIRA HANDOFF Game: Danganronpa V3: Killing Harmony, Steam, App ID 567640 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\Danganronpa V3 Killing Harmony\\Dangan3Win.exe, 64-bit, D3D11 Build: [buil"
+    }
+   ]
   },
   {
    "game": "DAVE THE DIVER",
