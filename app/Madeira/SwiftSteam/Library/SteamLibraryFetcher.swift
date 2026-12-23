@@ -165,7 +165,16 @@ class SteamLibraryFetcher {
                 guard owners.count <= 64 else { throw SteamFileError.invalid("Too many shared content dependencies.") }
                 owners[id] = try await fetchAppInfo(appID: id)
             }
-            guard let owner = owners[id], !owner.installDir.isEmpty else {
+            // Steam gives no details for some owners (1523210, which BioShock
+            // Remastered and other 2K games name for one 80-byte file) and refuses
+            // file list requests made as them. The game publishes the manifest
+            // itself, so the depot is requested and recorded as the game's own.
+            guard let owner = owners[id] else {
+                for index in app.depots.indices where app.depots[index].fromApp == id { app.depots[index].fromApp = nil }
+                SteamLog.event("[steam-shared] app=\(appID) owner=\(id) no-details=1 using=own")
+                continue
+            }
+            guard !owner.installDir.isEmpty else {
                 throw SteamFileError.invalid("Steam did not provide required shared content install metadata. Refresh and retry Repair.")
             }
             app.sharedOwners[id] = .init(name: owner.name, installDir: owner.installDir, buildID: owner.buildID)

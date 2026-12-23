@@ -44,11 +44,18 @@ func expectFailure(line: UInt = #line, _ action: () throws -> Void) {
         game.depots[0].manifests = ["public": 300]
         fetcher.infos[9000] = game
         fetcher.infos[9100] = nil
-        do { _ = try await fetcher.fetchInstallInfo(appID: 9000); fatalError("missing required owner must fail") } catch {}
+        let withheld = try await fetcher.fetchInstallInfo(appID: 9000)
+        assert(withheld?.depots[0].fromApp == nil && withheld?.sharedOwners.isEmpty == true)
+        assert(withheld?.installDepots().map(\.depotID) == [9003], "a depot whose owner Steam gives no details for installs as the game's own")
+        game.depots[0].manifests = [:]
+        fetcher.infos[9000] = game
+        do { _ = try await fetcher.fetchInstallInfo(appID: 9000); fatalError("missing owner without a published manifest must fail") } catch {}
+        game.depots[0].manifests = ["public": 300]
+        fetcher.infos[9000] = game
         dependency.installDir = ""
         fetcher.infos[9100] = dependency
         do { _ = try await fetcher.fetchInstallInfo(appID: 9000); fatalError("missing required folder must fail") } catch {}
-        print("PASS: production shared metadata resolution, published/inherited manifest, missing owner/folder refusal")
+        print("PASS: production shared metadata resolution, published/inherited manifest, owner without details, missing manifest/folder refusal")
 
         let apps = URL(fileURLWithPath: CommandLine.arguments[1])
         let consumer = apps.appendingPathComponent("common/Consumer")
