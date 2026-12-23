@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-23T08:07:48Z",
- "reports": 16,
+ "updated": "2026-12-23T12:20:42Z",
+ "reports": 17,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -227,6 +227,33 @@
     {
      "number": 26,
      "text": "DAVE THE DIVER repeatedly stalls after launch on this device. Stea version EmuPC 2.0. (build 33). Tested at 944x664, MetalFX upscale 2x wit env.MADEIRA_GL4ES = 1. Increased Memory Limit enabled.The ca"
+    }
+   ]
+  },
+  {
+   "game": "DELTARUNE",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 62,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-23"
+    }
+   ],
+   "notes": [
+    {
+     "number": 62,
+     "text": "MADEIRA ISSUE SUMMARY: DELTARUNE (Steam App ID 1671210) Game: DELTARUNE, Steam, 64-bit, D3D11 (DXMT) Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\DELTARUNE\\DELTARUNE.exe Build: v2.1.3 (49) Devic"
     }
    ]
   },
