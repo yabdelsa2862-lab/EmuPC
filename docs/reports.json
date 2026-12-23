@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-23T12:20:42Z",
- "reports": 17,
+ "updated": "2026-12-23T13:16:36Z",
+ "reports": 18,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -175,6 +175,33 @@
     }
    ],
    "notes": []
+  },
+  {
+   "game": "Coromon",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 63,
+     "result": "Doesn't start",
+     "created": "2026-12-23"
+    }
+   ],
+   "notes": [
+    {
+     "number": 63,
+     "text": "MADEIRA HANDOFF Game: Coromon, store Steam, App ID 1218210 Exe: C:\\Program Files (x86)\\Steam\\steamapps\\common\\Coromon\\coromon.exe, 32-bit, API OpenGL (desktop GL 2.1 requested) Build: v2.1.3 (49) Devi"
+    }
+   ]
   },
   {
    "game": "Danganronpa V3: Killing Harmony",
