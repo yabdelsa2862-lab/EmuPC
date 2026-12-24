@@ -1660,7 +1660,7 @@ extension GameRecommendations {
 
     /// Danganronpa V3: Killing Harmony (Steam App ID 567640, 64-bit; EmuPC #61). It opens an MP4 at start through Media
     /// Foundation and uses the reader without checking it: with the 64-bit parser refused (the default) that is a read
-    /// at address 0. Not device-tested yet.
+    /// at address 0. Confirmed by the reporter on an iPhone (iOS 27.3), 2026-12-23.
     static let danganronpaV3 = GameRecommendation(
         id: "danganronpa-v3", title: "Danganronpa V3: Killing Harmony", version: 1,
         config: """
