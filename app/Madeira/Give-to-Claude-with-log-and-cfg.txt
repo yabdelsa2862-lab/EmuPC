@@ -259,6 +259,13 @@ Format: game (Steam App ID, bits): status. What to set.
 - Project Zomboid (108600, 64, Java): works (menu ~2.5 min).
   env._JAVA_OPTIONS = -XX:-UseZGC -XX:+UseG1GC; built-in list v4.
 - The Escapists 2 (641990, 32 Unity): works. env.MADEIRA_WOW_RWX_PLAIN = 1
+- Hades II (1145350, 64): works. Freezes at the first boon ("Too many
+  Binks") without env.MADEIRA_ILONLY_WOW64 = 0 (built-in list).
+- Danganronpa V3 (567640, 64): works. env.MADEIRA_WG_64BIT = 1 (built-in).
+- Coromon (1218210, 32): works. env.MADEIRA_GL4ES = 1 (built-in list).
+- DELTARUNE: the chapter launcher never closes, so the chapter fails with
+  c0000018. Launch arguments: -game chapter1_windows/data.win (change the
+  number for another chapter).
 - Megabonk (Unity IL2CPP): works; Pause threads fully Automatic/On.
 - Fallout: New Vegas (22380, 32, D3D9): works full speed. Older NVIDIA
   card ON. Slow (~15 FPS) or bad gunshot audio = an older build without

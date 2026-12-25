@@ -7693,7 +7693,8 @@ static void ios_guest_log_mirror( int fd, const void *buffer, unsigned int lengt
         else if (e && !strcasecmp( e, "all" )) m = 2;
         else m = 1;
         lim = l ? (unsigned int)strtoul( l, NULL, 10 ) : 0;
-        if (!lim || lim > 4000) lim = m == 2 ? 400 : 64;
+        if (!lim) lim = m == 2 ? 400 : 64;
+        else if (lim > 20000) lim = 20000;   /* a cap, not the default: 5000 used to give 400 (EmuPC #66) */
         __atomic_store_n( &limit, lim, __ATOMIC_RELAXED );
         __atomic_store_n( &mode, m, __ATOMIC_RELAXED );
         if (!__atomic_exchange_n( &announced, 1, __ATOMIC_RELAXED ))

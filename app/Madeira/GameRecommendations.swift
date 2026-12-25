@@ -1434,6 +1434,8 @@ extension GameRecommendations {
                    programs: [], steamPrograms: ["fc3updatersteam.exe"], list: farCry3),
         SteamTitle(appIDs: [567640], folders: ["danganronpa v3 killing harmony"],
                    programs: ["dangan3win.exe"], steamPrograms: [], list: danganronpaV3),
+        SteamTitle(appIDs: [1145350], folders: ["hades ii"],
+                   programs: ["hades2.exe"], steamPrograms: [], list: hades2),
         SteamTitle(appIDs: [1218210], folders: ["coromon"],
                    programs: ["coromon.exe"], steamPrograms: [], list: coromon),
         SteamTitle(appIDs: [242550], folders: ["rayman legends"],
@@ -1671,8 +1673,23 @@ extension GameRecommendations {
         env.MADEIRA_WG_64BIT = 1
         """)
 
+    /// Hades II (Steam App ID 1145350, 64-bit; EmuPC #66). On a failed assert it starts "F10.exe report-assert", an AnyCPU
+    /// .NET program, and waits for it. Run as WoW64 (the default) F10.exe opens its message window and the game stays
+    /// stuck behind it, at the first boon; without that it does not come up and the game goes on. The assert itself
+    /// ("Too many Binks playing simultaneously") is not explained. The line is the reporter's, tested on an iPhone16,2.
+    static let hades2 = GameRecommendation(
+        id: "hades-2", title: "Hades II", version: 1,
+        config: """
+        # Madeira's recommended settings for Hades II.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        # Its error reporter (F10.exe) must not open: the game waits for it and
+        # freezes when you pick up a boon.
+        env.MADEIRA_ILONLY_WOW64 = 0
+        """)
+
     /// Coromon (Steam App ID 1218210, 32-bit, Solar2D; EmuPC #63). It wants desktop OpenGL 2.1, which the gl4es driver
-    /// reports; on the plain OpenGL ES driver it stops with a message box. Not device-tested yet.
+    /// reports; on the plain OpenGL ES driver it stops with a message box. Confirmed by the reporter, 2026-12-25.
     static let coromon = GameRecommendation(
         id: "coromon", title: "Coromon", version: 1,
         config: """
