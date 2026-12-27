@@ -1604,6 +1604,8 @@ final class SteamOwnedLibrary: ObservableObject {
         case SteamError.contentHTTP(let status): return "http-\(status)"
         case SteamError.contentRefused(let status): return "refused-\(status)"
         case let url as URLError: return "url-\(url.code.rawValue)"
+        // EmuPC's own wording, no account data: the type alone did not say which check failed (EmuPC #68).
+        case SteamFileError.invalid(let why): return "steam-file: \(why)"
         default: return String(describing: type(of: error))
         }
     }

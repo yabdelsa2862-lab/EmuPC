@@ -1547,6 +1547,26 @@ struct SteamGameSheet: View {
     }
 }
 
+/// An installed game's update on its Game details page: the progress and the button that
+/// pauses, resumes or retries it. The button was only on the Steam sub-page, so an update
+/// paused by a game session looked stuck here (EmuPC #67).
+struct SteamEntryDownloadSection: View {
+    let appID: Int
+    @ObservedObject private var steam = SteamOwnedLibrary.shared
+
+    var body: some View {
+        if let download = steam.downloads[appID] {
+            Section {
+                SteamDownloadStatus(download: download)
+                switch download.state {
+                case .active, .queued: Button("Pause update") { steam.pause(appID) }
+                case .paused, .failed: Button("Resume update") { steam.install(appID) }
+                }
+            }
+        }
+    }
+}
+
 /// Explicit glyph and title: a Label inside a bordered button in a Form row
 /// renders title-only, so the icon is drawn directly.
 func steamActionLabel(_ title: String, symbol: String) -> some View {

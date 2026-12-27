@@ -5253,10 +5253,8 @@ struct LibraryDetail: View {
                 }
                 // A Play error sits under Play.
                 if let error { Section { Text(error).foregroundStyle(.red) } }
-                // A running update blocks Play: its progress shows here too.
-                if let appID = entry.steamAppID, let download = SteamOwnedLibrary.shared.downloads[appID] {
-                    Section { SteamDownloadStatus(download: download) }
-                }
+                // A running update blocks Play: its progress shows here too, with its controls.
+                if let appID = entry.steamAppID { SteamEntryDownloadSection(appID: appID) }
                 if let appName = entry.epicAppName {
                     EpicEntrySection(entry: $entry) { leaving = true; dismiss() }
                     EpicCloudSection(appName: appName)
