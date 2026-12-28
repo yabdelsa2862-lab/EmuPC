@@ -10,10 +10,12 @@ struct EmuPCApp: App {
         Window("EmuPC", id: "main") {
             RootView()
                 .environment(delegate.model)
-                .frame(minWidth: 820, minHeight: 560)
+                .frame(minWidth: 940, minHeight: 560)
                 .task { if !AppDelegate.testing { delegate.model.start() } }
         }
-        .defaultSize(width: 1240, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
+        .defaultSize(width: 1320, height: 840)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {

@@ -24,3 +24,9 @@ runs its Windows games. Games with a Mac version open through the Mac Steam app 
 - Needs Rosetta.
 - Games that need DirectX 12 are not supported by this DXMT.
 - Games whose anti-cheat refuses Wine cannot run. The game page says so where it is known.
+
+## Drawing and the FPS counter
+
+`Bridge/DisplayBridge.m` is loaded only into games. It gives DXMT the window functions that this Wine build keeps private; without them a DirectX 11 game closes before drawing. It also draws the FPS counter (a game's Options, "FPS counter"), which counts the frames the game shows.
+
+`EmuPC -preview` opens the interface without reading the Keychain and starts nothing; add `-signin` for the signed-out state.

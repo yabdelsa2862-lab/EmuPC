@@ -2,71 +2,256 @@
 
 import SwiftUI
 
-enum Shelf: String, CaseIterable, Identifiable {
-    case all = "All Games", installed = "Installed", favorites = "Favorites", mac = "Made for Mac", windows = "Windows Games"
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .all: "square.grid.2x2"
-        case .installed: "internaldrive"
-        case .favorites: "heart"
-        case .mac: "macwindow"
-        case .windows: "pc"
-        }
-    }
+enum Tab: String, CaseIterable { case home = "Home", library = "Library" }
+
+enum Filter: String, CaseIterable {
+    case all = "All", installed = "Installed", windows = "Windows", mac = "Mac", favorites = "Favorites"
 }
 
 enum Order: String, CaseIterable { case recent = "Recently Played", title = "Title", time = "Most Played" }
 
+/// The whole window is the game's picture. Everything else is glass on top of it.
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @State private var shelf: Shelf? = .all
-    @State private var path: [Game] = []
+    @State private var tab = Tab.home
+    @State private var opened: Game?
+    @State private var spotlight: Game?
     @State private var search = ""
-    @AppStorage("order") private var order = Order.recent
+    @State private var dimmed = false
+    @FocusState private var searching: Bool
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            List(selection: $shelf) {
-                Section("Library") { ForEach([Shelf.all, .installed, .favorites]) { row($0) } }
-                Section("Runs As") { ForEach([Shelf.mac, .windows]) { row($0) } }
+        ZStack {
+            Backdrop(game: opened ?? spotlight ?? model.recent.first, soft: opened == nil && (tab == .library || dimmed))
+            Group {
+                if let opened { GameView(game: opened).id(opened.id) }
+                else if tab == .home { HomeView(spotlight: $spotlight, dimmed: $dimmed, open: open) }
+                else { LibraryView(search: search, open: open) }
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
-        } detail: {
-            NavigationStack(path: $path) {
-                LibraryView(shelf: shelf ?? .all, games: visible, searching: !search.isEmpty)
-                    .navigationTitle(shelf?.rawValue ?? "EmuPC")
-                    .navigationDestination(for: Game.self) { GameView(game: $0) }
-                    .toolbar {
-                        ToolbarItem {
-                            Menu("Sort", systemImage: "arrow.up.arrow.down") {
-                                Picker("Sort by", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline)
-                            }
-                        }
-                        ToolbarItem { Button("Reload", systemImage: "arrow.clockwise") { model.reload() }.help("Read your games from Steam again") }
-                    }
-            }
+            .transition(.opacity)
         }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .searchable(text: $search, placement: .toolbar, prompt: "Search games")
-        // Over the whole window: a page opened in the stack would cover it.
-        .overlay(alignment: .bottom) { ActivityBar().padding(.bottom, 16) }
+        .overlay(alignment: .top) { bar }
+        .overlay(alignment: .bottom) { ActivityBar().padding(.bottom, 20) }
+        .ignoresSafeArea()
+        .preferredColorScheme(.dark)
+        .animation(.smooth(duration: 0.35), value: opened)
+        .animation(.smooth(duration: 0.35), value: tab)
         .sheet(isPresented: $model.showsSignIn) { SignInSheet() }
-        .onChange(of: shelf) { path = [] }
-        .onChange(of: search) { if !search.isEmpty { path = [] } }
+        .onChange(of: search) { if !search.isEmpty { tab = .library; opened = nil } }
         .alert("EmuPC", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK") {}
         } message: { Text(model.error ?? "") }
     }
 
-    private func row(_ shelf: Shelf) -> some View {
-        Label(shelf.rawValue, systemImage: shelf.symbol).badge(games(in: shelf).count).tag(shelf)
+    private func open(_ game: Game) { spotlight = game; opened = game; searching = false }
+
+    private var bar: some View {
+        ZStack {
+            GlassTabs(selection: Binding(get: { tab }, set: { tab = $0; opened = nil; dimmed = false; if $0 == .home { search = "" } }))
+            HStack {
+                if opened != nil {
+                    Button { opened = nil } label: { Image(systemName: "chevron.left").frame(width: 38, height: 38).contentShape(.circle) }
+                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                        .keyboardShortcut(.cancelAction).accessibilityLabel("Back")
+                }
+                Spacer()
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search", text: $search).textFieldStyle(.plain).focused($searching)
+                    if !search.isEmpty {
+                        Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14).frame(width: searching || !search.isEmpty ? 240 : 150, height: 38)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .animation(.snappy, value: searching)
+                Button("Search") { searching = true }.keyboardShortcut("f").hidden().frame(width: 0)
+            }
+            // Clear of the window's own buttons.
+            .padding(.leading, 88).padding(.trailing, 18)
+        }
+        .padding(.top, 14)
+    }
+}
+
+/// Glass tabs whose highlight slides between them.
+struct GlassTabs: View {
+    @Binding var selection: Tab
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Tab.allCases, id: \.self) { tab in
+                Button { withAnimation(.snappy) { selection = tab } } label: {
+                    Text(tab.rawValue).fontWeight(.semibold).padding(.horizontal, 20).frame(height: 32)
+                        .background { if tab == selection { Capsule().fill(.white.opacity(0.2)).matchedGeometryEffect(id: "tab", in: space) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain).foregroundStyle(tab == selection ? .primary : .secondary)
+                .accessibilityAddTraits(tab == selection ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
+    }
+}
+
+/// The game's picture across the window, melting into its own colours.
+struct Backdrop: View {
+    let game: Game?
+    let soft: Bool
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let game {
+                let sources = [game.hero, game.header].compactMap { $0 } + game.webHeaders
+                GeometryReader { space in
+                    ZStack(alignment: .top) {
+                        Art(sources: sources, pixels: 160) { Color.clear }
+                            .frame(width: space.size.width, height: space.size.height).clipped()
+                            .blur(radius: 70, opaque: true).saturation(1.5).overlay(.black.opacity(0.45))
+                        Art(sources: sources, pixels: 2800) { Color.clear }
+                            .frame(width: space.size.width, height: space.size.height * 0.8).clipped()
+                            .overlay { LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .center) }
+                            .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                            .opacity(soft ? 0 : 1)
+                    }
+                }
+                .id(game.id)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.6), value: game?.id)
+        .animation(.easeInOut(duration: 0.4), value: soft)
+        .accessibilityHidden(true)
+    }
+}
+
+struct HomeView: View {
+    @Environment(AppModel.self) private var model
+    @Binding var spotlight: Game?
+    @Binding var dimmed: Bool
+    let open: (Game) -> Void
+    @State private var hovered: Game?
+
+    var body: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 34) {
+                    if let game = spotlight ?? model.recent.first {
+                        VStack(alignment: .leading, spacing: 20) {
+                            GameLogo(game: game, height: 130)
+                            Text(summary(game)).font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.8)).shadow(radius: 6)
+                            HStack(spacing: 12) {
+                                PlayButton(game: game)
+                                Button("More") { open(game) }.buttonStyle(SecondaryButton())
+                            }
+                        }
+                        .id(game.id).transition(.opacity)
+                        .padding(.horizontal, 48)
+                        // Leaves the first row in view below.
+                        .frame(maxWidth: .infinity, minHeight: max(360, space.size.height - 250), alignment: .bottomLeading)
+                    }
+                    if model.setup != .ready { SetupCard().padding(.horizontal, 48) }
+                    row("Jump Back In", Array(model.recent.prefix(12)), wide: true)
+                    row("Installed", model.games.filter { model.state($0).installed })
+                    row("Favorites", model.games.filter { model.choices[$0.id]?.favorite == true })
+                    row("Windows Games", model.games.filter { $0.kind == .windows })
+                    row("Made for Mac", model.games.filter { $0.kind == .mac })
+                }
+                .padding(.bottom, 90)
+                .animation(.easeInOut(duration: 0.4), value: spotlight)
+            }
+            .scrollIndicators(.never)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 160 } action: { dimmed = $1 }
+        }
+        .overlay {
+            if model.games.isEmpty, let problem = model.libraryError {
+                ContentUnavailableView("No games found", systemImage: "gamecontroller", description: Text(problem))
+            }
+        }
+        // The picture follows the pointer once it rests on a game.
+        .task(id: hovered) {
+            guard let hovered, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            spotlight = hovered
+        }
     }
 
-    private func games(in shelf: Shelf) -> [Game] {
-        model.games.filter { game in
-            switch shelf {
+    private func summary(_ game: Game) -> String {
+        var parts = [game.kind == .mac ? "Mac" : "Windows"]
+        if let time = game.playTime { parts.append("\(time) played") }
+        if let date = game.lastPlayed { parts.append(date.formatted(.relative(presentation: .named))) }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    @ViewBuilder private func row(_ title: String, _ games: [Game], wide: Bool = false) -> some View {
+        if !games.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title).font(.title2.bold()).padding(.horizontal, 48)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 18) {
+                        ForEach(games) { game in
+                            GameCard(game: game, wide: wide) { open(game) }
+                                .frame(width: wide ? 270 : 160)
+                                .onHover { if wide { hovered = $0 ? game : nil } }
+                        }
+                    }
+                    .padding(.horizontal, 48).padding(.vertical, 12)
+                }
+                .scrollIndicators(.never).scrollClipDisabled().padding(.vertical, -12)
+            }
+        }
+    }
+}
+
+struct LibraryView: View {
+    @Environment(AppModel.self) private var model
+    let search: String
+    let open: (Game) -> Void
+    @State private var filter = Filter.all
+    @AppStorage("order") private var order = Order.recent
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                HStack(spacing: 10) {
+                    Text(search.isEmpty ? "Library" : "Results").font(.system(size: 38, weight: .bold))
+                    Spacer()
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) { ForEach(Filter.allCases, id: \.self) { chip($0) } }
+                    }
+                    Menu { Picker("Sort by", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline) }
+                        label: { Image(systemName: "arrow.up.arrow.down") }
+                        .menuIndicator(.hidden).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).accessibilityLabel("Sort")
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 210), spacing: 22)], spacing: 22) {
+                    ForEach(visible) { game in GameCard(game: game) { open(game) } }
+                }
+            }
+            .padding(.horizontal, 48).padding(.top, 84).padding(.bottom, 90)
+        }
+        .scrollIndicators(.never)
+        .overlay { if visible.isEmpty { empty } }
+        .animation(.smooth, value: filter)
+    }
+
+    private func chip(_ item: Filter) -> some View {
+        Button { filter = item } label: {
+            Text(item.rawValue).fontWeight(.medium).foregroundStyle(filter == item ? .black : .white)
+                .padding(.horizontal, 16).frame(height: 34).contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .background(.white.opacity(filter == item ? 0.95 : 0), in: .capsule)
+        .glassEffect(filter == item ? .clear.interactive() : .regular.interactive(), in: .capsule)
+        .accessibilityAddTraits(filter == item ? .isSelected : [])
+    }
+
+    private var visible: [Game] {
+        let games = model.games.filter { game in
+            guard search.isEmpty || game.title.localizedStandardContains(search) else { return false }
+            return switch filter {
             case .all: true
             case .installed: model.state(game).installed
             case .favorites: model.choices[game.id]?.favorite == true
@@ -74,90 +259,23 @@ struct RootView: View {
             case .windows: game.kind == .windows
             }
         }
-    }
-
-    private var visible: [Game] {
-        let games = games(in: shelf ?? .all).filter { search.isEmpty || $0.title.localizedStandardContains(search) }
-        switch order {
-        case .title: return games
-        case .recent: return games.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
-        case .time: return games.sorted { $0.minutesPlayed > $1.minutesPlayed }
+        return switch order {
+        case .title: games
+        case .recent: games.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+        case .time: games.sorted { $0.minutesPlayed > $1.minutesPlayed }
         }
-    }
-}
-
-struct LibraryView: View {
-    @Environment(AppModel.self) private var model
-    let shelf: Shelf
-    let games: [Game]
-    let searching: Bool
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if showsBanner, let game = featured { FeaturedGame(game: game) }
-                if shelf == .windows, model.setup != .ready { SetupCard().padding(.horizontal, 24) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 148, maximum: 200), spacing: 20)], spacing: 24) {
-                    ForEach(games) { game in
-                        NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 24)
-            }
-            .padding(.top, showsBanner ? 0 : 16)
-            .padding(.bottom, 72)
-        }
-        .ignoresSafeArea(edges: showsBanner ? .top : [])
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .overlay { if games.isEmpty { empty } }
-    }
-
-    private var showsBanner: Bool { shelf == .all && !searching && featured != nil }
-    private var featured: Game? {
-        model.games.filter { $0.hero != nil && $0.lastPlayed != nil }.max { $0.lastPlayed! < $1.lastPlayed! }
     }
 
     @ViewBuilder private var empty: some View {
         if let problem = model.libraryError {
             ContentUnavailableView("No games found", systemImage: "gamecontroller", description: Text(problem))
-        } else if searching {
-            ContentUnavailableView.search
-        } else if shelf == .installed {
+        } else if !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else if filter == .installed {
             ContentUnavailableView("Nothing installed", systemImage: "internaldrive", description: Text("Open a game and press Install."))
-        } else if shelf == .favorites {
+        } else if filter == .favorites {
             ContentUnavailableView("No favorites", systemImage: "heart", description: Text("Open a game and press the heart to keep it here."))
         }
-    }
-}
-
-struct HeroImage: View {
-    let game: Game
-    let height: CGFloat
-
-    var body: some View {
-        Art(sources: [game.hero, game.header].compactMap { $0 } + game.webHeaders, pixels: 2400) { Rectangle().fill(.quaternary) }
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .clipped()
-            .backgroundExtensionEffect()
-            .accessibilityHidden(true)
-    }
-}
-
-struct FeaturedGame: View {
-    let game: Game
-
-    var body: some View {
-        HeroImage(game: game, height: 340)
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 14) {
-                    GameLogo(game: game, height: 90)
-                    HStack(spacing: 10) {
-                        PlayButton(game: game)
-                        NavigationLink(value: game) { Text("Details").padding(.horizontal, 6) }.buttonStyle(.glass).controlSize(.extraLarge)
-                    }
-                }
-                .padding(24)
-            }
     }
 }
 
@@ -167,52 +285,87 @@ struct GameLogo: View {
 
     var body: some View {
         if let logo = game.logo {
-            Art(sources: [logo], pixels: 900, mode: .fit) { Text(game.title).font(.largeTitle.bold()) }
-                .frame(maxWidth: 340, maxHeight: height, alignment: .bottomLeading)
-                .shadow(color: .black.opacity(0.4), radius: 10)
+            Art(sources: [logo], pixels: 1100, mode: .fit) { title }
+                .frame(maxWidth: 440, maxHeight: height, alignment: .bottomLeading)
+                .shadow(color: .black.opacity(0.5), radius: 14)
                 .accessibilityElement().accessibilityLabel(game.title)
-        } else {
-            Text(game.title).font(.largeTitle.bold()).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 8)
-        }
+        } else { title }
+    }
+
+    private var title: some View {
+        Text(game.title).font(.system(size: 52, weight: .heavy)).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 12)
     }
 }
 
 struct GameCard: View {
     @Environment(AppModel.self) private var model
     let game: Game
+    var wide = false
+    let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Color.clear.aspectRatio(2 / 3, contentMode: .fit)
-                .overlay { cover }
-                .clipShape(.rect(cornerRadius: 14))
+        Button(action: action) {
+            Color.clear.aspectRatio(wide ? 460 / 215 : 2 / 3, contentMode: .fit)
+                .overlay { if wide { banner } else { cover } }
+                .clipShape(.rect(cornerRadius: 18))
+                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(hovering ? 0.7 : 0.12), lineWidth: hovering ? 2 : 1) }
                 .overlay(alignment: .topTrailing) {
-                    if model.state(game).installed {
-                        Image(systemName: "checkmark").font(.caption.bold()).padding(7).glassEffect(.regular, in: .circle).padding(8)
-                            .accessibilityLabel("Installed")
-                    }
+                    if model.state(game).installed { badge("checkmark", "Installed") }
+                    else if game.kind == .windows, game.needsDirectX12 || model.antiCheat[game.id] != nil { badge("exclamationmark.triangle", "This game may not run") }
                 }
-                .shadow(color: .black.opacity(hovering ? 0.35 : 0.15), radius: hovering ? 14 : 5, y: hovering ? 8 : 2)
-                .scaleEffect(hovering ? 1.03 : 1)
-            Text(game.title).font(.callout.weight(.medium)).lineLimit(1)
-            Text(game.kind == .mac ? "Mac" : model.antiCheat[game.id] == nil ? "Windows" : "Windows, anti-cheat")
-                .font(.caption).foregroundStyle(.secondary).padding(.top, -5)
+                .shadow(color: .black.opacity(hovering ? 0.55 : 0.3), radius: hovering ? 24 : 10, y: hovering ? 14 : 5)
+                .scaleEffect(hovering ? 1.05 : 1)
+                .contentShape(.rect(cornerRadius: 18))
         }
-        .contentShape(.rect)
+        .buttonStyle(.plain)
+        .help(game.title)
+        .accessibilityLabel(game.title)
         .onHover { hovering = $0 }
-        .animation(.snappy(duration: 0.2), value: hovering)
+        .zIndex(hovering ? 1 : 0)
+        .animation(.spring(duration: 0.3, bounce: 0.25), value: hovering)
     }
 
+    private func badge(_ symbol: String, _ text: String) -> some View {
+        Image(systemName: symbol).font(.caption.bold()).frame(width: 26, height: 26).glassEffect(.regular, in: .circle).padding(9).accessibilityLabel(text)
+    }
+
+    private var banners: [URL] { [game.header].compactMap { $0 } + game.webHeaders }
+    private var banner: some View {
+        Art(sources: banners, pixels: 700) { ZStack { Rectangle().fill(.white.opacity(0.08)); name } }
+    }
     private var cover: some View {
         Art(sources: [game.cover].compactMap { $0 } + game.webCovers, pixels: 600) {
             // No tall cover anywhere: the wide picture over a blurred copy of itself.
-            let wide = [game.header].compactMap { $0 } + game.webHeaders
             ZStack {
-                Art(sources: wide, pixels: 200) { Rectangle().fill(.quaternary) }.blur(radius: 24).overlay(.black.opacity(0.25))
-                Art(sources: wide, pixels: 600, mode: .fit) { Text(game.title).font(.headline).multilineTextAlignment(.center).padding() }
+                Art(sources: banners, pixels: 200) { Rectangle().fill(.white.opacity(0.08)) }.blur(radius: 24).overlay(.black.opacity(0.25))
+                Art(sources: banners, pixels: 600, mode: .fit) { name }
             }
         }
+    }
+    private var name: some View { Text(game.title).font(.title3.bold()).multilineTextAlignment(.center).padding() }
+}
+
+/// The one thing to press: white glass, the same in every state of the window.
+struct PrimaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.title3.weight(.semibold)).foregroundStyle(.black)
+            .padding(.horizontal, 28).frame(minHeight: 50)
+            // Tinted glass turns grey in a window that is not in front, so the white is its own layer.
+            .background(.white.opacity(0.95), in: .capsule)
+            .glassEffect(.clear.interactive(), in: .capsule)
+            .opacity(enabled ? 1 : 0.5).contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.snappy(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+struct SecondaryButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.title3.weight(.semibold)).padding(.horizontal, 26).frame(minHeight: 50)
+            .glassEffect(.regular.interactive(), in: .capsule).contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -225,7 +378,7 @@ struct PlayButton: View {
         let state = model.state(game)
         Group {
             if model.session?.game.id == game.id {
-                Button { model.stop() } label: { label("Stop", "stop.fill") }.tint(.red)
+                Button { model.stop() } label: { label("Stop", "stop.fill") }
             } else if game.kind == .windows, model.setup != .ready {
                 SetupButton()
             } else if state.installed {
@@ -238,12 +391,11 @@ struct PlayButton: View {
                 Button { model.install(game) } label: { label(model.paused.contains(game.id) ? "Resume Download" : "Install", "arrow.down") }
             }
         }
-        .buttonStyle(.glassProminent)
-        .controlSize(.extraLarge)
+        .buttonStyle(PrimaryButton())
     }
 
     private var occupied: Bool { game.kind == .windows && (model.busy != nil || model.session != nil) }
-    private func label(_ text: String, _ symbol: String) -> some View { Label(text, systemImage: symbol).monospacedDigit().padding(.horizontal, 8) }
+    private func label(_ text: String, _ symbol: String) -> some View { Label(text, systemImage: symbol).monospacedDigit() }
 }
 
 struct SetupButton: View {
@@ -251,10 +403,12 @@ struct SetupButton: View {
 
     var body: some View {
         switch model.setup {
-        case .needed: Button { model.setUpEngine() } label: { Label("Set Up Windows Games", systemImage: "wand.and.sparkles").padding(.horizontal, 8) }
+        case .needed: Button { model.setUpEngine() } label: { Label("Set Up Windows Games", systemImage: "wand.and.sparkles") }
         case .working(let text, _): Button(text) {}.disabled(true)
+        case .locked:
+            Button { Task { await model.checkSignIn() } } label: { Label("Unlock", systemImage: "lock.open") }
         case .signIn:
-            Button { model.showsSignIn = true } label: { Label("Sign In to Steam", systemImage: "person.crop.circle").padding(.horizontal, 8) }
+            Button { model.showsSignIn = true } label: { Label("Sign In to Steam", systemImage: "person.crop.circle") }
         case .ready: EmptyView()
         }
     }
@@ -271,16 +425,17 @@ struct SetupCard: View {
                 if case .working(_, let value) = model.setup { ProgressView(value: value).padding(.top, 6) }
             }
             Spacer(minLength: 0)
-            SetupButton().buttonStyle(.glassProminent).controlSize(.large)
+            SetupButton().buttonStyle(PrimaryButton())
         }
-        .padding(20)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 26).padding(.vertical, 20)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
     }
 
     private var title: String {
         switch model.setup {
         case .needed: "Play your Windows games here"
         case .working: "Setting up"
+        case .locked: "Your Steam sign-in is locked"
         case .signIn, .ready: "One sign-in left"
         }
     }
@@ -288,6 +443,7 @@ struct SetupCard: View {
         switch model.setup {
         case .needed: "EmuPC downloads what it needs, about 320 MB, and sets it up by itself."
         case .working: "This takes a few minutes. You can keep browsing."
+        case .locked: "macOS asks before a new version of EmuPC may use it. Your Mac password unlocks it."
         case .signIn, .ready: "Scan a code with the Steam app, or use your password. EmuPC does the rest."
         }
     }
@@ -325,7 +481,8 @@ struct SignInSheet: View {
         }
         .multilineTextAlignment(.center)
         .padding(28)
-        .frame(width: 360)
+        .frame(width: 380)
+        .preferredColorScheme(.dark)
         .onAppear { steam.signInError = nil; steam.beginQR() }
         .onDisappear { steam.cancelSignIn() }
         .onChange(of: method) {
@@ -389,7 +546,7 @@ struct SignInSheet: View {
                 if steam.signInBusy { ProgressView().controlSize(.small) }
             }.frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent).controlSize(.large).disabled(!ready || steam.signInBusy)
+        .buttonStyle(PrimaryButton()).disabled(!ready || steam.signInBusy)
     }
 
     private func submit() {

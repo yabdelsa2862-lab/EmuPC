@@ -120,7 +120,7 @@ enum Engine {
         ]
         if !arguments.isEmpty { extra["MADEIRA_STEAM_HOST_ARGUMENTS"] = arguments }
         if custom { extra["MADEIRA_STEAM_HOST_CEG"] = "1" }
-        if hud { extra["MTL_HUD_ENABLED"] = "1" }
+        if hud { extra["EMUPC_FPS"] = "1" }
         // Lets DirectX draw into the game's window (mac/Bridge/DisplayBridge.m).
         extra["DYLD_INSERT_LIBRARIES"] = Bundle.main.url(forResource: "DisplayBridge", withExtension: "dylib")?.path
         let process = try process(wine, [#"C:\windows\system32\dockhost.exe"#], folder: Paths.driveC, extra: extra, log: Paths.home.appending(path: "LastGame.log"))

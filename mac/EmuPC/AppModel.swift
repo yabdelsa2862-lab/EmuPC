@@ -9,16 +9,24 @@ struct GameChoices: Codable, Equatable {
     var launch: LaunchChoice?
     var arguments = ""
     var hud = false
+    /// Play in EmuPC, which Steam on this Mac does not know about.
+    var lastPlayed: Date?
+    var minutes: Int?
 
     struct LaunchChoice: Codable, Equatable { var executable: String; var arguments: String }
 }
 
 @MainActor @Observable
 final class AppModel {
-    enum Setup: Equatable { case needed, working(String, Double), signIn, ready }
+    enum Setup: Equatable { case needed, working(String, Double), signIn, locked, ready }
     struct Session { var game: Game; var process: Process; var started: Date }
 
     private(set) var games: [Game] = []
+    /// Games that were played, the latest first; any games when none were.
+    var recent: [Game] {
+        let played = games.filter { $0.lastPlayed != nil }.sorted { $0.lastPlayed! > $1.lastPlayed! }
+        return played.isEmpty ? games : played
+    }
     private(set) var libraryError: String?
     private(set) var macStates: [Int: InstallState] = [:]
     private(set) var windowsStates: [Int: InstallState] = [:]
@@ -59,8 +67,10 @@ final class AppModel {
         guard tasks.isEmpty else { return }
         reload()
         Engine.discardTransfer()
-        updateSetup()
+        // The Keychain may stop to ask the person; the window does not wait for that.
+        setup = Engine.isReady ? .ready : .needed
         tasks = [
+            Task { await checkSignIn() },
             Task { while !Task.isCancelled { await refreshStates(); try? await Task.sleep(for: .seconds(2)) } },
             Task { await loadAntiCheat() },
         ]
@@ -68,10 +78,17 @@ final class AppModel {
 
     // MARK: Library
 
+    private func withOwnPlay(_ game: Game) -> Game {
+        var game = game
+        game.minutesPlayed += choices[game.id]?.minutes ?? 0
+        game.lastPlayed = [game.lastPlayed, choices[game.id]?.lastPlayed].compactMap { $0 }.max()
+        return game
+    }
+
     func reload() {
         Task {
             do {
-                games = try await Task.detached { try SteamLibrary.load() }.value
+                games = try await Task.detached { try SteamLibrary.load() }.value.map(withOwnPlay)
                 libraryError = nil
             } catch { libraryError = error.localizedDescription }
         }
@@ -113,9 +130,25 @@ final class AppModel {
 
     // MARK: Setup and sign-in
 
+    /// `-preview` shows the interface without reading the Keychain; nothing can be started.
+    static let preview = ProcessInfo.processInfo.arguments.contains("-preview")
+    private static let previewSignIn = ProcessInfo.processInfo.arguments.contains("-signin")
+    private var signedIn: Bool { Self.preview ? !Self.previewSignIn : SteamSignIn.isSignedIn }
+
+    /// Reads the saved sign-in without holding up the window. After an update macOS asks
+    /// the person first; when they say no the sign-in is still there, only locked.
+    func checkSignIn() async {
+        guard Engine.isReady, !Self.preview else { return updateSetup() }
+        let locked = await Task.detached {
+            if case .unavailable = StoreKeychain.read(service: "madeira.steam.tokens", account: "steam_tokens") { return true }
+            return false
+        }.value
+        if locked { setup = .locked } else { updateSetup() }
+    }
+
     func updateSetup() {
         if case .working = setup { return }
-        setup = !Engine.isReady ? .needed : SteamSignIn.isSignedIn ? .ready : .signIn
+        setup = !Engine.isReady ? .needed : signedIn ? .ready : .signIn
     }
 
     func signOut() {
@@ -133,7 +166,7 @@ final class AppModel {
                 try await Engine.setUp { text, value in Task { @MainActor in
                     if case .working = self.setup { self.setup = .working(text, value) }
                 } }
-                setup = SteamSignIn.isSignedIn ? .ready : .signIn
+                setup = signedIn ? .ready : .signIn
                 showsSignIn = setup == .signIn
             } catch {
                 setup = .needed
@@ -148,7 +181,7 @@ final class AppModel {
 
     func install(_ game: Game) {
         if game.kind == .mac { return openMacSteam("install", game) }
-        guard setup == .ready, !queue.contains(game) else { return }
+        guard setup == .ready, !queue.contains(game), !Self.preview else { return }
         paused.remove(game.id)
         queue.append(game)
         runQueue()
@@ -197,7 +230,7 @@ final class AppModel {
 
     /// Moves a Windows game's files to the Trash.
     func remove(_ game: Game) {
-        guard game.kind == .windows, work == nil, session == nil, !queue.contains(game) else { return }
+        guard game.kind == .windows, work == nil, session == nil, !Self.preview, !queue.contains(game) else { return }
         busy = (game, "Removing")
         work = Task {
             defer { work = nil; busy = nil; runQueue() }
@@ -213,7 +246,7 @@ final class AppModel {
 
     func play(_ game: Game) {
         if game.kind == .mac { return openMacSteam("rungameid", game) }
-        guard setup == .ready, work == nil, session == nil else { return }
+        guard setup == .ready, work == nil, session == nil, !Self.preview else { return }
         busy = (game, "Starting")
         work = Task {
             defer { work = nil; busy = nil; runQueue() }
@@ -253,6 +286,9 @@ final class AppModel {
         Engine.discardTransfer()
         await Engine.stopEverything()
         self.session = nil
+        choices[game.id, default: GameChoices()].lastPlayed = .now
+        choices[game.id, default: GameChoices()].minutes = (choices[game.id]?.minutes ?? 0) + seconds / 60
+        reload()
         if !stopping { error = Engine.failure(result: status, report: report) }
         stopping = false
         steam.resume()

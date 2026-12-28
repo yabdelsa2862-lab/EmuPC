@@ -17,6 +17,12 @@ struct Game: Identifiable, Hashable, Sendable {
     var controller = false
     var minutesPlayed = 0
     var lastPlayed: Date?
+    /// Games known to have no DirectX 11 mode, which is the newest EmuPC runs.
+    var needsDirectX12: Bool { [3240220].contains(id) } // Grand Theft Auto V Enhanced
+    var playTime: String? {
+        if minutesPlayed == 0 { return nil }
+        return minutesPlayed < 60 ? "\(minutesPlayed) min" : "\((Double(minutesPlayed) / 60).formatted(.number.precision(.fractionLength(0...1)))) hours"
+    }
     var cover: URL?
     var hero: URL?
     var logo: URL?
