@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-27T01:01:03Z",
- "reports": 20,
+ "updated": "2026-12-28T07:09:07Z",
+ "reports": 21,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -369,6 +369,33 @@
     }
    ],
    "notes": []
+  },
+  {
+   "game": "Dota 2",
+   "reports": 1,
+   "results": {
+    "Starts, but isn't playable": 1
+   },
+   "devices": [
+    "iPhone18,1 (iPhone 17 Pro), 12 GB RAM, iOS 27.4"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3 (49)",
+   "issues": [
+    {
+     "number": 71,
+     "result": "Starts, but isn't playable",
+     "created": "2026-12-28"
+    }
+   ],
+   "notes": [
+    {
+     "number": 71,
+     "text": "Dota 2 shows the startup notice and exits back to EmuPC before the main menu. All three launches with a fully allocated JIT pool hit the same guest fault at `server.dll+0x27683b9` (`0xc0000005`, read "
+    }
+   ]
   },
   {
    "game": "High On Life",
