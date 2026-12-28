@@ -1,0 +1,26 @@
+# EmuPC for Mac
+
+A native Mac app (SwiftUI, macOS 26, Apple silicon) that shows your Steam library and
+runs its Windows games. Games with a Mac version open through the Mac Steam app as usual.
+
+## Build
+
+1. Build the Steam host: `build/madeira-dock/build.sh`, then copy `dockhost.exe` and
+   `dock-notices.txt` into `mac/EmuPC/Resources/`. They are not in the repository.
+2. Open `mac/EmuPC.xcodeproj` and run, or:
+   `xcodebuild -project mac/EmuPC.xcodeproj -scheme EmuPC -destination 'platform=macOS,arch=arm64' test`
+
+## How it works
+
+- **Sign-in and downloads** are EmuPC's own, shared with the iPhone app (`app/Madeira/SwiftSteam`).
+  The sign-in is kept in the Keychain.
+- **Setup** downloads Wine 11.23, DXMT 0.81 and Valve's Steam client library. Every file
+  has a pinned SHA-256. All of it lives in `~/Library/Application Support/EmuPC`.
+- **Playing** goes through `madeira-dock`: it loads Valve's client library without a window,
+  and Valve's client checks that the account owns the game and starts it.
+
+## Limits
+
+- Needs Rosetta.
+- Games that need DirectX 12 are not supported by this DXMT.
+- Games whose anti-cheat refuses Wine cannot run. The game page says so where it is known.

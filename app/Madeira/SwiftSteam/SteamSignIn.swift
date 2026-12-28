@@ -8,7 +8,9 @@
 
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The public face of Steam sign-in, for other parts of the app (Madeira Dock
 /// is the first user). The sign-in token lives only in the iOS Keychain
@@ -120,7 +122,7 @@ final class SteamSignInModel: ObservableObject {
     enum SignInMethod: String { case password, qr }
 
     @Published private(set) var accountName: String?
-    @Published private(set) var qrImage: UIImage?
+    @Published private(set) var qrImage: SteamImage?
     @Published private(set) var qrLink: URL?
     @Published private(set) var guardPrompt: SteamGuardPrompt?
     @Published private(set) var signInBusy = false
