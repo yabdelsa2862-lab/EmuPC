@@ -199,6 +199,18 @@ overlay when its DLLs are built. `vulkan = static` selects the optional static
 MoltenVK backend; the app requires that backend to be linked. The dynamic
 MoltenVK and KosmicKrisp choices share the same retained-layer surface adapter.
 
+### Normal and release builds
+
+`tools/emupc-build.sh` runs the normal build and writes `dist/EmuPC.ipa`.
+`tools/emupc-build.sh release` builds an IPA to publish, `dist/EmuPC-release.ipa`:
+the builder's home folder is replaced in compiled file paths, build-machine keys and
+zip owner fields are left out, and file times are the commit's. The build fails if
+the builder's user name, full name, computer name, git identity or signing identity
+is still in the IPA. Put other words to look for in `EMUPC_PRIVATE_WORDS`
+(comma-separated). Licences, credits and the project's GitHub links stay.
+Add `--package-only` to either one to skip the native libraries when they are
+already built. In Claude Code, `/build-emupc` and `/build-emupc release` do the same.
+
 ### Complete IPA runtime checks
 
 `tools/build-ipa.sh` builds Dock, the 64-bit Windows runtime, and the optional

@@ -67,4 +67,4 @@ if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
 fi
 "$ROOT/tools/build/package-ipa.sh"
 
-printf '\n\033[1;32mDone: %s/dist/EmuPC.ipa\033[0m\n' "$ROOT"
+[[ "${EMUPC_ANONYMOUS:-0}" == 1 ]] || printf '\n\033[1;32mDone: %s/dist/EmuPC.ipa\033[0m\n' "$ROOT"

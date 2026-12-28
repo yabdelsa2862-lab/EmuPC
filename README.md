@@ -13,7 +13,7 @@ from **Steam**, **GOG**, **Epic Games**, **EA app**, **itch.io** and **Amazon Ga
 single app, with **DirectX 9, 10, 11 and 12** drawn through Metal and a
 console-style home screen built for a controller.
 
-- **[⬇ Download EmuPC 2.0](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
+- **[⬇ Download EmuPC 2.1.3](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)

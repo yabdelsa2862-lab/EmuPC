@@ -8,6 +8,11 @@ DIST="$ROOT/dist"
 CONFIGURATION="${CONFIGURATION:-Release}"
 # The app ID and version the project carries (io.github.emupc.EmuPC in this repository).
 BUNDLE_ID="${MADEIRA_BUNDLE_IDENTIFIER:-}"
+# 1 = an IPA to publish: nothing in it identifies who built it (tools/emupc-build.sh release).
+ANONYMOUS="${EMUPC_ANONYMOUS:-0}"
+# Version and build number, when they differ from the project's (tools/emupc-build.sh --version/--build).
+VERSION_NAME="${EMUPC_VERSION:-}"
+VERSION_BUILD="${EMUPC_BUILD:-}"
 APP="$DERIVED/Build/Products/$CONFIGURATION-iphoneos/Madeira.app"
 
 required=(
@@ -38,6 +43,8 @@ xcodebuild \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$DERIVED" \
   ${BUNDLE_ID:+MADEIRA_BUNDLE_IDENTIFIER="$BUNDLE_ID"} \
+  ${VERSION_NAME:+MARKETING_VERSION="$VERSION_NAME"} \
+  ${VERSION_BUILD:+CURRENT_PROJECT_VERSION="$VERSION_BUILD"} \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY='' \
@@ -46,6 +53,8 @@ xcodebuild \
 [[ -d "$APP" ]] || { echo "ERROR: xcodebuild succeeded but Madeira.app is missing" >&2; exit 1; }
 
 python3 "$ROOT/tools/build/runtime-components.py" bundle "$APP"
+# Before signing, because it changes files the signatures cover.
+[[ "$ANONYMOUS" != 1 ]] || python3 "$ROOT/tools/build/release-privacy.py" clean "$APP"
 
 # Entitlements with the build's app ID put in: codesign does not expand Xcode's
 # $(MADEIRA_BUNDLE_IDENTIFIER). The app extensions are signed before the app, each with
@@ -95,9 +104,21 @@ ditto "$APP" "$DIST/Payload/EmuPC.app"
 rm -f "$DIST/EmuPC.ipa"
 (
   cd "$DIST"
-  /usr/bin/zip -qry EmuPC.ipa Payload
+  if [[ "$ANONYMOUS" == 1 ]]; then
+    # No owner fields or extended attributes, and the commit's time (UTC) instead of the build's.
+    export TZ=UTC
+    xattr -cr Payload
+    find Payload -exec touch -h -t "$(git -C "$ROOT" log -1 --date=format-local:%Y%m%d%H%M.%S --format=%cd)" {} +
+    /usr/bin/zip -qryX EmuPC.ipa Payload
+  else
+    /usr/bin/zip -qry EmuPC.ipa Payload
+  fi
 )
 rm -rf "$DIST/Payload"
 [[ -s "$DIST/EmuPC.ipa" ]] || { echo "ERROR: failed to create IPA" >&2; exit 1; }
 unzip -tq "$DIST/EmuPC.ipa" >/dev/null
 python3 "$ROOT/tools/build/runtime-components.py" ipa "$DIST/EmuPC.ipa"
+if [[ "$ANONYMOUS" == 1 ]]; then
+  python3 "$ROOT/tools/build/release-privacy.py" check "$DIST/EmuPC.ipa" || { rm -f "$DIST/EmuPC.ipa"; exit 1; }
+  mv -f "$DIST/EmuPC.ipa" "$DIST/EmuPC-release.ipa"
+fi
