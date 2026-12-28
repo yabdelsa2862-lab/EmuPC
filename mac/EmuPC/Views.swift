@@ -47,10 +47,11 @@ struct RootView: View {
                         ToolbarItem { Button("Reload", systemImage: "arrow.clockwise") { model.reload() }.help("Read your games from Steam again") }
                     }
             }
-            .overlay(alignment: .bottom) { ActivityBar().padding(.bottom, 16) }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .searchable(text: $search, placement: .toolbar, prompt: "Search games")
+        // Over the whole window: a page opened in the stack would cover it.
+        .overlay(alignment: .bottom) { ActivityBar().padding(.bottom, 16) }
         .sheet(isPresented: $model.showsSignIn) { SignInSheet() }
         .onChange(of: shelf) { path = [] }
         .onChange(of: search) { if !search.isEmpty { path = [] } }
@@ -253,7 +254,7 @@ struct SetupButton: View {
         case .needed: Button { model.setUpEngine() } label: { Label("Set Up Windows Games", systemImage: "wand.and.sparkles").padding(.horizontal, 8) }
         case .working(let text, _): Button(text) {}.disabled(true)
         case .signIn:
-            Button { model.showsSignIn = true } label: { Label("Sign In to Steam", systemImage: "qrcode").padding(.horizontal, 8) }
+            Button { model.showsSignIn = true } label: { Label("Sign In to Steam", systemImage: "person.crop.circle").padding(.horizontal, 8) }
         case .ready: EmptyView()
         }
     }
@@ -287,45 +288,114 @@ struct SetupCard: View {
         switch model.setup {
         case .needed: "EmuPC downloads what it needs, about 320 MB, and sets it up by itself."
         case .working: "This takes a few minutes. You can keep browsing."
-        case .signIn, .ready: "Scan a code with the Steam app on your phone. EmuPC does the rest."
+        case .signIn, .ready: "Scan a code with the Steam app, or use your password. EmuPC does the rest."
         }
     }
 }
 
-/// Steam's QR sign-in, inside EmuPC. The Steam app on the phone approves it.
+/// Steam sign-in, inside EmuPC: a code to scan with the Steam app, or the account name
+/// and password for people without it. An account without Steam Guard needs nothing more;
+/// one with it gets a code by email, or in the app.
 struct SignInSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var steam = SteamSignInModel.shared
+    @State private var method = SteamSignInModel.SignInMethod.qr
+    @State private var account = ""
+    @State private var password = ""
+    @State private var code = ""
+    @FocusState private var focus: Field?
+    private enum Field { case account, password, code }
 
     var body: some View {
         VStack(spacing: 18) {
             Text("Sign in to Steam").font(.title2.bold())
-            ZStack {
-                RoundedRectangle(cornerRadius: 20).fill(.white)
-                if let code = steam.qrImage {
-                    Image(nsImage: code).interpolation(.none).resizable().scaledToFit().padding(16).accessibilityLabel("Sign-in QR code")
-                } else if steam.signInError == nil { ProgressView().colorScheme(.light) }
-            }
-            .frame(width: 240, height: 240)
-            if let problem = steam.signInError {
-                Text(problem).foregroundStyle(.red)
-                Button("New Code") { steam.beginQR() }.buttonStyle(.glass)
+            if let prompt = steam.guardPrompt {
+                guardForm(prompt)
             } else {
-                Text("On your phone, open the Steam app, tap Steam Guard, then scan this code.").foregroundStyle(.secondary)
+                Picker("Sign-in method", selection: $method) {
+                    Text("Scan a Code").tag(SteamSignInModel.SignInMethod.qr)
+                    Text("Password").tag(SteamSignInModel.SignInMethod.password)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                if method == .qr { scan } else { passwordForm }
             }
+            if let problem = steam.signInError { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         }
         .multilineTextAlignment(.center)
         .padding(28)
         .frame(width: 360)
-        .onAppear { steam.beginQR() }
+        .onAppear { steam.signInError = nil; steam.beginQR() }
         .onDisappear { steam.cancelSignIn() }
+        .onChange(of: method) {
+            steam.cancelSignIn()
+            steam.signInError = nil
+            if method == .qr { steam.beginQR() } else { focus = .account }
+        }
+        .onChange(of: steam.guardPrompt) { code = ""; if steam.guardPrompt?.codeType != nil { focus = .code } }
         .onChange(of: steam.accountName) {
             guard steam.signedIn else { return }
             model.updateSetup()
             dismiss()
         }
+    }
+
+    @ViewBuilder private var scan: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 20).fill(.white)
+            if let code = steam.qrImage {
+                Image(nsImage: code).interpolation(.none).resizable().scaledToFit().padding(16).accessibilityLabel("Sign-in QR code")
+            } else if steam.signInError == nil { ProgressView().colorScheme(.light) }
+        }
+        .frame(width: 240, height: 240)
+        if steam.signInError != nil {
+            Button("New Code") { steam.beginQR() }.buttonStyle(.glass)
+        } else {
+            Text("On your phone, open the Steam app, tap Steam Guard, then scan this code.").foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var passwordForm: some View {
+        VStack(spacing: 10) {
+            TextField("Account name", text: $account).textContentType(.username).focused($focus, equals: .account)
+                .onSubmit { focus = .password }
+            SecureField("Password", text: $password).textContentType(.password).focused($focus, equals: .password).onSubmit(submit)
+        }
+        .textFieldStyle(.roundedBorder).controlSize(.large).multilineTextAlignment(.leading).autocorrectionDisabled()
+        proceed("Sign In", ready: !account.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty, action: submit)
+        Text("Use your Steam account name, not your email. EmuPC sends your password only to Steam and never saves it.")
+            .font(.callout).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private func guardForm(_ prompt: SteamGuardPrompt) -> some View {
+        if let type = prompt.codeType {
+            Text(type == .device ? "Enter the code from the Steam app on your phone."
+                 : "Enter the code Steam sent to your email\(prompt.hint.isEmpty ? "" : " (\(prompt.hint))").")
+            TextField("Code", text: $code).textContentType(.oneTimeCode).font(.title3.monospaced()).textFieldStyle(.roundedBorder)
+                .controlSize(.large).focused($focus, equals: .code).onSubmit { steam.submitGuardCode(code) }
+            proceed("Continue", ready: code.trimmingCharacters(in: .whitespaces).count >= 5) { steam.submitGuardCode(code) }
+        }
+        if prompt.canApprove {
+            Label(prompt.codeType == nil ? "Approve this sign-in in the Steam app or the email from Steam."
+                  : "Or approve this sign-in in the Steam app.", systemImage: "iphone").foregroundStyle(.secondary)
+        }
+    }
+
+    private func proceed(_ title: String, ready: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Text(title).opacity(steam.signInBusy ? 0 : 1)
+                if steam.signInBusy { ProgressView().controlSize(.small) }
+            }.frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent).controlSize(.large).disabled(!ready || steam.signInBusy)
+    }
+
+    private func submit() {
+        guard !account.isEmpty, !password.isEmpty, !steam.signInBusy else { return }
+        steam.signIn(account: account, password: password)
+        password = ""
     }
 }
 
