@@ -311,8 +311,8 @@ struct GameCard: View {
                 .clipShape(.rect(cornerRadius: 18))
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(hovering ? 0.7 : 0.12), lineWidth: hovering ? 2 : 1) }
                 .overlay(alignment: .topTrailing) {
-                    if model.state(game).installed { badge("checkmark", "Installed") }
-                    else if game.kind == .windows, game.needsDirectX12 || model.antiCheat[game.id] != nil { badge("exclamationmark.triangle", "This game may not run") }
+                    if model.state(game).installed { badge("checkmark", "Installed", .white) }
+                    else if game.kind == .windows, game.needsDirectX12 || model.antiCheat[game.id] != nil { badge("exclamationmark.triangle.fill", "This game may not run", .yellow) }
                 }
                 .shadow(color: .black.opacity(hovering ? 0.55 : 0.3), radius: hovering ? 24 : 10, y: hovering ? 14 : 5)
                 .scaleEffect(hovering ? 1.05 : 1)
@@ -326,8 +326,10 @@ struct GameCard: View {
         .animation(.spring(duration: 0.3, bounce: 0.25), value: hovering)
     }
 
-    private func badge(_ symbol: String, _ text: String) -> some View {
-        Image(systemName: symbol).font(.caption.bold()).frame(width: 26, height: 26).glassEffect(.regular, in: .circle).padding(9).accessibilityLabel(text)
+    private func badge(_ symbol: String, _ text: String, _ color: Color) -> some View {
+        // Solid behind the glass: clear glass disappears on a bright cover.
+        Image(systemName: symbol).font(.callout.bold()).foregroundStyle(color).frame(width: 30, height: 30)
+            .background(.black.opacity(0.75), in: .circle).glassEffect(.clear, in: .circle).padding(8).help(text).accessibilityLabel(text)
     }
 
     private var banners: [URL] { [game.header].compactMap { $0 } + game.webHeaders }
