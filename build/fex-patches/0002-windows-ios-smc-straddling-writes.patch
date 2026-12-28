@@ -9,7 +9,7 @@ diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Comm
      return true;
    }
  
-@@ -587,11 +588,31 @@
+@@ -587,11 +588,32 @@
        }
      }
      DetectMonoBackpatcherBlock(Thread, HostPc);
@@ -24,10 +24,11 @@ diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Comm
 +// untrapped, so the store faulted again at the same address, forever: R.E.P.O. (Unity,
 +// Mono) froze loading a level with 2.4 million write faults at one pc on ...3FFF. The
 +// next page is handled as its own fault too (it returns at once when that page is not
-+// tracked). A store is at most 16 bytes here (SIMD q registers; stp is two 8-byte halves).
++// tracked). The longest store is 32 bytes (stp of two q registers): with 16 here, Project
++// Zomboid's memcpy looped forever on a store 24 bytes before the end of a page (EmuPC #28).
 +void InvalidationTracker::HandleStraddlingWrite(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPc,
 +                                                uint64_t FaultAddress, bool* HotPage) {
-+  const uint64_t Next = (FaultAddress + 15) & FEXCore::Utils::FEX_PAGE_MASK;
++  const uint64_t Next = (FaultAddress + 31) & FEXCore::Utils::FEX_PAGE_MASK;
 +  if (Next <= FaultAddress) {
 +    return;
 +  }
