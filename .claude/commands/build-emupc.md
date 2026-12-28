@@ -8,8 +8,9 @@ Build EmuPC with `tools/emupc-build.sh $ARGUMENTS`, in the background because it
 - `release`: the IPA to publish, `dist/EmuPC-release.ipa`. Use this whenever the user says the
   build is for a release, for GitHub or for other people, even if they left the word out.
 - Add `--package-only` only when the native libraries are already built and unchanged.
-- A release needs `--version` and `--build`: one above the latest GitHub release and the highest
-  `buildVersion` in `docs/source.json`. The project file still holds older numbers.
+- The project file holds the version and build number of the last release. A new release raises
+  both there first (`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, every occurrence);
+  `--version=` and `--build=` override them for one build.
 
 If it fails, show the error and fix the cause. If the release privacy check fails, never publish
 that build, skip the check or hand over `dist/EmuPC.ipa` instead. Don't upload anything unless the
