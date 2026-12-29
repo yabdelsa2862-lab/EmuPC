@@ -33,7 +33,7 @@ done
 python3 "$ROOT/tools/build/runtime-components.py" verify all
 
 rm -rf "$DERIVED" "$DIST/Payload"
-mkdir -p "$DIST"
+mkdir -p "$DIST" "$ROOT/app/Madeira/x86_64-vcruntime"
 
 xcodebuild \
   -project "$ROOT/app/Madeira.xcodeproj" \
@@ -53,6 +53,8 @@ xcodebuild \
 [[ -d "$APP" ]] || { echo "ERROR: xcodebuild succeeded but Madeira.app is missing" >&2; exit 1; }
 
 python3 "$ROOT/tools/build/runtime-components.py" bundle "$APP"
+# A release leaves out Microsoft's Visual C++ runtime and Wine Mono; the app gets both on the device.
+[[ "$ANONYMOUS" != 1 ]] || rm -rf "$APP/x86_64-vcruntime" "$APP/wine-mono"
 # Before signing, because it changes files the signatures cover.
 [[ "$ANONYMOUS" != 1 ]] || python3 "$ROOT/tools/build/release-privacy.py" clean "$APP"
 
@@ -89,8 +91,8 @@ bundle_required=(
   "$APP/Madeira"
   "$APP/prefix-template.tar.gz"
   "$APP/arm64ec-windows/xtajit64.dll"
-  "$APP/x86_64-vcruntime/vcruntime140.dll"
 )
+[[ "$ANONYMOUS" == 1 ]] || bundle_required+=("$APP/x86_64-vcruntime/vcruntime140.dll")
 for path in "${bundle_required[@]}"; do
   [[ -e "$path" ]] || { echo "ERROR: required bundle resource missing: $path" >&2; exit 1; }
 done

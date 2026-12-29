@@ -55,7 +55,13 @@ log "Building Wine unix libraries"
 xcodebuild -downloadComponent MetalToolchain >/dev/null 2>&1 || true
 "$ROOT/tools/build/build-shader-headers.sh"
 "$ROOT/tools/build/build-dxmt-ios.sh"
-"$ROOT/tools/build/prepare-vcruntime.sh"
+if [[ "${EMUPC_ANONYMOUS:-0}" == 1 ]]; then
+  # A release carries none of Microsoft's files: the app gets them on the device (VCRedist.swift).
+  # Xcode still copies the folder; package-ipa.sh takes it out again.
+  mkdir -p "$ROOT/app/Madeira/x86_64-vcruntime"
+else
+  "$ROOT/tools/build/prepare-vcruntime.sh"
+fi
 "$ROOT/build/stage-licenses.sh"
 
 log "Building and verifying the bundled runtime components"

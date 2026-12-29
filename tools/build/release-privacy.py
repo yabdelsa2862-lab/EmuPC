@@ -2,7 +2,8 @@
 """Keep the person who builds a release IPA out of it.
 
   clean APP   before signing: replace the home folder in file paths, drop build-machine keys
-  check IPA   after packaging: fail if anything that identifies the builder is left
+  check IPA   after packaging: fail if anything that identifies the builder is left, or
+              Microsoft's Visual C++ runtime or Wine Mono is inside
 
 Copyright notices, licences, credits and the project's own GitHub links are not touched.
 Findings name the kind of detail and the file, never the detail itself.
@@ -135,6 +136,8 @@ def check(ipa):
             problems.add('zip entries carry owner or time fields')
         for entry in archive.infolist():
             name = entry.filename
+            if '/x86_64-vcruntime/' in name or '/wine-mono/' in name:
+                problems.add(f'not allowed in a release: {name.split("/")[2]}')
             if name.endswith('embedded.mobileprovision'):
                 problems.add(f'provisioning profile: {name}')
             for kind, pattern in patterns:
@@ -160,7 +163,7 @@ def check(ipa):
     for kind in sorted({kind for kind, _ in skipped}):
         print(f'NOTE: {kind} is too short to search for reliably; not checked')
     if problems:
-        raise SystemExit('ERROR: this IPA can be traced to you:\n  ' + '\n  '.join(sorted(problems)))
+        raise SystemExit('ERROR: this IPA must not be published:\n  ' + '\n  '.join(sorted(problems)))
     print(f'Release privacy: nothing identifying found ({len(checks)} details checked)')
 
 

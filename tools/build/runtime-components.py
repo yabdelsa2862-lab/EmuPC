@@ -270,8 +270,10 @@ def validate_ipa(ipa, sdk):
             raise ValueError('IPA is missing runtime components')
         for name in CONTRACT:
             validate_manifest(name, manifest['components'][name], lambda p: archive.read(prefix + p), sdk)
-        for path in ['Madeira', 'prefix-template.tar.gz',
-                     'x86_64-vcruntime/vcruntime140.dll', 'i386-windows/ntdll.dll']:
+        resources = ['Madeira', 'prefix-template.tar.gz', 'i386-windows/ntdll.dll']
+        if os.environ.get('EMUPC_ANONYMOUS') != '1':  # a release has none of Microsoft's files
+            resources.append('x86_64-vcruntime/vcruntime140.dll')
+        for path in resources:
             if not archive.read(prefix + path):
                 raise ValueError(f'empty app resource: {path}')
         # A Debug build splits the program into Madeira.debug.dylib (ENABLE_DEBUG_DYLIB).
