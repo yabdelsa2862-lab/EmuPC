@@ -66,6 +66,7 @@ static size_t low_size;
 int ios_jit_low_contains(uintptr_t addr) { return low_start && addr >= low_start && addr - low_start < low_size; }
 void ios_jit_anon_alias_note_write(unsigned long long addr) { (void)addr; }
 int ios_jit_pool_pc_is_fex(uintptr_t pc);
+int ios_virtual_service_write_watch(const void *addr) { (void)addr; return 0; }
 static int logical_prot = PROT_READ | PROT_WRITE | PROT_EXEC;
 int ios_page_expected_prot(const void *addr)
 {
