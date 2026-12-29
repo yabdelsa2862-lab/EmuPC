@@ -30,7 +30,13 @@ for path in "${required[@]}"; do
   [[ -f "$path" ]] || { echo "ERROR: required build artifact missing: $path" >&2; exit 1; }
 done
 
-python3 "$ROOT/tools/build/runtime-components.py" verify all
+# The IPA of the last release: its Windows files go into this one, except those in EMUPC_REBUILT.
+BASE_IPA="${EMUPC_BASE_IPA:-}"
+if [[ -n "$BASE_IPA" ]]; then
+  python3 "$ROOT/tools/build/runtime-from-release.py" stage "$BASE_IPA"
+else
+  python3 "$ROOT/tools/build/runtime-components.py" verify all
+fi
 
 rm -rf "$DERIVED" "$DIST/Payload"
 mkdir -p "$DIST" "$ROOT/app/Madeira/x86_64-vcruntime"
@@ -52,7 +58,7 @@ xcodebuild \
 
 [[ -d "$APP" ]] || { echo "ERROR: xcodebuild succeeded but Madeira.app is missing" >&2; exit 1; }
 
-python3 "$ROOT/tools/build/runtime-components.py" bundle "$APP"
+[[ -n "$BASE_IPA" ]] || python3 "$ROOT/tools/build/runtime-components.py" bundle "$APP"
 # A release leaves out Microsoft's Visual C++ runtime and Wine Mono; the app gets both on the device.
 [[ "$ANONYMOUS" != 1 ]] || rm -rf "$APP/x86_64-vcruntime" "$APP/wine-mono"
 # Before signing, because it changes files the signatures cover.
@@ -119,7 +125,11 @@ rm -f "$DIST/EmuPC.ipa"
 rm -rf "$DIST/Payload"
 [[ -s "$DIST/EmuPC.ipa" ]] || { echo "ERROR: failed to create IPA" >&2; exit 1; }
 unzip -tq "$DIST/EmuPC.ipa" >/dev/null
-python3 "$ROOT/tools/build/runtime-components.py" ipa "$DIST/EmuPC.ipa"
+if [[ -n "$BASE_IPA" ]]; then
+  python3 "$ROOT/tools/build/runtime-from-release.py" check "$BASE_IPA" "$DIST/EmuPC.ipa" || { rm -f "$DIST/EmuPC.ipa"; exit 1; }
+else
+  python3 "$ROOT/tools/build/runtime-components.py" ipa "$DIST/EmuPC.ipa"
+fi
 if [[ "$ANONYMOUS" == 1 ]]; then
   python3 "$ROOT/tools/build/release-privacy.py" check "$DIST/EmuPC.ipa" || { rm -f "$DIST/EmuPC.ipa"; exit 1; }
   mv -f "$DIST/EmuPC.ipa" "$DIST/EmuPC-release.ipa"
