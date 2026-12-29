@@ -2616,12 +2616,15 @@ extension GameRecommendations {
     /// Stardew Valley (Steam App ID 413150). Ported on 2026-10-26 from the tested list for it in thebcd69's BCD (its version
     /// 1); not device-tested here.
     static let stardewValley = GameRecommendation(
-        id: "stardew-valley", title: "Stardew Valley", version: 3,
+        id: "stardew-valley", title: "Stardew Valley", version: 4,
         config: """
         # Madeira's recommended settings for Stardew Valley.
         # Reset to Recommended, at the bottom of the game's settings, brings them back.
         env.MADEIRA_EC_HOOK_TRACE = 0
         env.MADEIRA_ANON_CAS_FLUSH = 1
+        # .NET rewrites its write barrier in place: let the emulator see that write, so it does not go on
+        # running the old one (52 such writes in the logs of EmuPC #25).
+        env.MADEIRA_SMC_REOPEN_STRICT = 1
         # .NET flips single 4K code pages to read/execute inside writable 16K pages: with plain
         # read/write code memory it faults and hangs at startup (EmuPC #25).
         env.MADEIRA_X64_RWX_PLAIN = 0

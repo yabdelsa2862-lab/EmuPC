@@ -5305,7 +5305,9 @@ void ios_mono_bridge_capture( uint64_t teb, uint64_t frame, uint64_t host_pc, ui
 
 int ios_jit_anon_alias_add(void *user_va, size_t size, void *jit_rw_alias)
 {
-    int idx = -1, i;
+    /* Pages of an old entry above the new range. Live entries never overlap each other, so at most one has any. */
+    struct ios_jit_anon_alias tails[1];
+    int idx = -1, i, tail_count = 0, tail;
 
     /* Task #25: reuse slots cleared by pool reclamation (user_va==0) — FEX
      * children each add aliases and the 32-slot table used to only grow.
@@ -5325,23 +5327,53 @@ int ios_jit_anon_alias_add(void *user_va, size_t size, void *jit_rw_alias)
      * RtlVirtualUnwind2 read unwind version 0 and looped ~15.8M times until the
      * 8MB guest stack was gone.
      *
-     * Replace the slot in place so the table can never describe two backings for
-     * one VA. (The real fix is upstream -- the remap is now idempotent -- but this
-     * keeps the invariant true even if some other path ever re-registers.) */
+     * The new range replaces what it covers, so the table can never describe two
+     * backings for one VA. (The real fix is upstream -- the remap is now idempotent
+     * -- but this keeps the invariant true even if some other path ever re-registers.)
+     *
+     * Only what it covers: the pages of an old entry outside the new range are still
+     * mapped on the old pool slot, which stays charged to the process. Dropping the
+     * whole entry left them with no alias, and a guest patching a stub there was taken
+     * for a stripped page: the page was made writable, FEX was never told the code
+     * changed, and CoreCLR ran its old prestub forever (Stardew Valley loading a save,
+     * EmuPC #25: old 0x7193310000..0x7193318000, new 0x7193314000+0x20000, then a
+     * write at 0x7193310000). Every overlapping entry is trimmed, not just the first:
+     * a second one left behind would answer lookups with its dead backing. */
     for (i = 0; i < ios_jit_anon_alias_count; i++)
     {
-        if (!ios_jit_anon_aliases[i].user_va) continue;
-        if ((uintptr_t)user_va < ios_jit_anon_aliases[i].user_va_end &&
-            ios_jit_anon_aliases[i].user_va < (uintptr_t)user_va + size)
+        const uintptr_t new_lo = (uintptr_t)user_va, new_hi = new_lo + size;
+        const uintptr_t old_lo = ios_jit_anon_aliases[i].user_va, old_hi = ios_jit_anon_aliases[i].user_va_end;
+        const uintptr_t old_rw = ios_jit_anon_aliases[i].jit_rw_alias, old_rx = ios_jit_anon_aliases[i].jit_rx_alias;
+
+        if (!old_lo || new_lo >= old_hi || old_lo >= new_hi) continue;
+        dprintf(2, "[jit-alias] ml625 REPLACE overlapping entry %d: old %p..%p rw=%p -> new %p+0x%lx rw=%p%s%s\n",
+                i, (void *)old_lo, (void *)old_hi, (void *)old_rw,
+                user_va, (unsigned long)size, jit_rw_alias,
+                old_lo < new_lo ? " (kept below)" : "", old_hi > new_hi ? " (kept above)" : "");
+        if (old_hi > new_hi)
         {
-            dprintf(2, "[jit-alias] ml625 REPLACE overlapping entry %d: old %p..%p rw=%p -> new %p+0x%lx rw=%p\n",
-                    i, (void *)ios_jit_anon_aliases[i].user_va,
-                    (void *)ios_jit_anon_aliases[i].user_va_end,
-                    (void *)ios_jit_anon_aliases[i].jit_rw_alias,
-                    user_va, (unsigned long)size, jit_rw_alias);
-            idx = i;
-            break;
+            if (tail_count < (int)(sizeof(tails) / sizeof(tails[0])))
+            {
+                tails[tail_count].user_va      = new_hi;
+                tails[tail_count].user_va_end  = old_hi;
+                tails[tail_count].jit_rw_alias = old_rw + (new_hi - old_lo);
+                tails[tail_count].jit_rx_alias = old_rx ? old_rx + (new_hi - old_lo) : 0;
+                tail_count++;
+            }
         }
+        if (old_lo < new_lo)
+        {
+            ios_jit_anon_aliases[i].user_va_end = new_lo;     /* readers check the end: the range only shrinks */
+            __sync_synchronize();
+            ios_mono_alias_publish( old_lo, old_rw, new_lo - old_lo );
+            continue;
+        }
+        ios_jit_anon_aliases[i].user_va_end = 0;              /* close the range first, then drop the key */
+        __sync_synchronize();
+        ios_mono_alias_retire( old_lo );
+        ios_jit_anon_aliases[i].user_va = 0;
+        ios_jit_anon_alias_live--;
+        if (idx < 0) idx = i;
     }
 
     if (idx < 0)
@@ -5364,16 +5396,32 @@ int ios_jit_anon_alias_add(void *user_va, size_t size, void *jit_rw_alias)
     ios_jit_anon_aliases[idx].jit_rw_alias = (uintptr_t)jit_rw_alias;
     ios_jit_anon_aliases[idx].jit_rx_alias = 0;  /* set via _set_rx */
     __sync_synchronize();
-    /* ml648: retire the slot's previous occupant before it is overwritten, or a
-     * stale guest_rx would keep resolving to an RW alias that no longer backs it. */
-    if (ios_jit_anon_aliases[idx].user_va && ios_jit_anon_aliases[idx].user_va != (uintptr_t)user_va)
-        ios_mono_alias_retire( ios_jit_anon_aliases[idx].user_va );
     ios_jit_anon_aliases[idx].user_va = (uintptr_t)user_va;
     ios_mono_alias_publish( (uintptr_t)user_va, (uintptr_t)jit_rw_alias, size );
     if (idx == ios_jit_anon_alias_count) ios_jit_anon_alias_count = idx + 1;
     else ios_jit_anon_alias_tombstones++;   /* reclaimed a retired slot */
     if (++ios_jit_anon_alias_live > ios_jit_anon_alias_hiwater)
         ios_jit_anon_alias_hiwater = ios_jit_anon_alias_live;
+    for (tail = 0; tail < tail_count; tail++)
+    {
+        for (i = 0; i < ios_jit_anon_alias_count; i++) if (!ios_jit_anon_aliases[i].user_va) break;
+        if (i >= IOS_JIT_MAX_ANON_ALIASES)
+        {
+            dprintf(2, "[jit-alias] anon alias table FULL: writes to %p..%p will NOT route\n",
+                    (void *)tails[tail].user_va, (void *)tails[tail].user_va_end);
+            break;
+        }
+        ios_jit_anon_aliases[i].user_va_end  = tails[tail].user_va_end;
+        ios_jit_anon_aliases[i].jit_rw_alias = tails[tail].jit_rw_alias;
+        ios_jit_anon_aliases[i].jit_rx_alias = tails[tail].jit_rx_alias;
+        __sync_synchronize();
+        ios_jit_anon_aliases[i].user_va = tails[tail].user_va;     /* the match key, last */
+        ios_mono_alias_publish( tails[tail].user_va, tails[tail].jit_rw_alias,
+                                tails[tail].user_va_end - tails[tail].user_va );
+        if (i == ios_jit_anon_alias_count) ios_jit_anon_alias_count = i + 1;
+        if (++ios_jit_anon_alias_live > ios_jit_anon_alias_hiwater)
+            ios_jit_anon_alias_hiwater = ios_jit_anon_alias_live;
+    }
     {
         /* Periodic census so the ceiling is never a surprise again. */
         static int census_n;
