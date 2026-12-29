@@ -409,7 +409,8 @@ static CAMetalLayer *layer_for(struct winios_gl_surface *s)
 // right before the frame it draws.
 static void pace(void)
 {
-    static uint64_t next;
+    static __thread uint64_t next;
+    static __thread uint64_t last_interval;
     static mach_timebase_info_data_t tb;
     int mode = madeira_get_vsync_locked ? madeira_get_vsync_locked() : 1;
     double hz;
@@ -427,7 +428,10 @@ static void pace(void)
     // restarted the schedule at "now" and then slept a whole interval, so an 18 ms
     // frame at 60 FPS took 35 ms: the cap halved or thirded the frame rate of any
     // game near it (The Binding of Isaac ran at 15-30 FPS; Max was fine).
-    if (!next) next = now;
+    if (!next || interval != last_interval) {
+        last_interval = interval;
+        next = now;
+    }
     next += interval;
     if (next > now) mach_wait_until(next);
     else if (now - next > interval) next = now;       // late by more than a frame: drop the debt

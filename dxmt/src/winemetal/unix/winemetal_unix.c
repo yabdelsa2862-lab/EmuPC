@@ -3591,36 +3591,32 @@ int madeira_get_vsync_locked(void) { return g_madeira_vsync_mode; }
 
 /* ml1050: THE PRESENT LIMITER, AND WHY IT IS NOT A SLEEP LADDER.
  *
- * Until now the 60 and 30 caps were expressed ONLY as
- * presentDrawable:afterMinimumDuration:, which is a constraint on when the
- * DISPLAY may show the frame -- it never holds the producer, and it snaps to
- * the panel's vblank grid. That is the right primitive for a cap and the
- * wrong one for pacing, and it is why the 60 cap quantises a 17-25 ms frame
- * to 33.3 ms on a 60 Hz grid (see FPSOverlay.swift's ProMotionIntent).
+ * Expressing the 60, 40 and 30 FPS caps only as
+ * presentDrawable:afterMinimumDuration: constrains when the DISPLAY may show
+ * the frame without holding the producer, so a fast game fills the 3-drawable
+ * pool (two frames of input lag) while the minimum-duration timestamp snaps to
+ * the panel's vblank grid -- turning sub-millisecond vblank jitter or a
+ * 16.8 ms frame into 33.3 ms (30 FPS) when ProMotionIntent parks a 120 Hz
+ * panel at 60 Hz for the 60 FPS cap.
  *
- * MADEIRA_PRESENT_LIMITER=1 adds the other half, opt-in, for A/B against the
- * min-duration behaviour: hold the PRODUCER to an exact deadline with
- * mach_wait_until and present with no minimum duration at all. mach_wait_until
- * sleeps to an absolute deadline on the same timebase the scheduler uses, so
- * it does not accumulate the per-iteration error a relative nanosleep ladder
- * does and it does not quantise to a timer tick -- the failure mode the brief
- * calls out, where a limiter sleeping in 16.6 ms quanta turns 45 fps into 30.
- * The deadline is advanced from the PREVIOUS deadline rather than from "now",
- * so a frame that ran long is not paid for twice, and it is re-based whenever
- * it falls more than one period behind so a stall cannot bank credit.
- *
- * Default OFF: the min-duration path is what every previous measurement was
- * taken against, and the [frame] line has to show the limiter's own sleep
- * (`limiter=`) before it becomes the default. */
+ * Default ON (MADEIRA_PRESENT_LIMITER=0 reverts to afterMinimumDuration): hold
+ * the PRODUCER to an exact deadline with mach_wait_until and present with no
+ * minimum duration at all. mach_wait_until sleeps to an absolute deadline on
+ * the same timebase the scheduler uses, so it does not accumulate the
+ * per-iteration error a relative nanosleep ladder does and it does not
+ * quantise to a timer tick. The deadline is per presenting thread (multiple
+ * Wine pseudo-processes in a Dock session share this address space), advanced
+ * from the PREVIOUS deadline rather than from "now" so a frame that ran long
+ * is not paid for twice, and re-based whenever the cap changes or falls more
+ * than one period behind so a stall cannot bank credit. */
 static int madeira_present_limiter_enabled(void) {
   static int on = -1;
   if (on < 0) {
     const char *e = getenv("MADEIRA_PRESENT_LIMITER");
-    on = (e && *e && *e != '0') ? 1 : 0;
-    if (on)
-      dprintf(STDERR_FILENO, "[iOS DXMT] ml1050 present limiter ON "
-              "(MADEIRA_PRESENT_LIMITER=1 paces the producer with mach_wait_until "
-              "instead of afterMinimumDuration)\n");
+    on = !(e && e[0] == '0');
+    dprintf(STDERR_FILENO, "[iOS DXMT] ml1050 present limiter %s "
+            "(MADEIRA_PRESENT_LIMITER=0 reverts to afterMinimumDuration)\n",
+            on ? "ON" : "OFF");
   }
   return on;
 }
@@ -3628,15 +3624,17 @@ static int madeira_present_limiter_enabled(void) {
 /* Returns the nanoseconds actually slept. */
 static unsigned long long madeira_present_limit_to(double period_s) {
   static mach_timebase_info_data_t tb;
-  static uint64_t deadline_abs;      /* encode thread only -- one writer */
+  static _Thread_local uint64_t deadline_abs;
+  static _Thread_local uint64_t last_period_abs;
   uint64_t now_abs, period_abs, slept_abs;
 
   if (!tb.denom) mach_timebase_info(&tb);
   period_abs = (uint64_t)(period_s * 1e9 * (double)tb.denom / (double)tb.numer);
   now_abs = mach_absolute_time();
-  if (!deadline_abs || now_abs > deadline_abs + period_abs) {
-    /* First frame, or we fell more than a whole period behind: re-base rather
-     * than fire a burst of catch-up presents. */
+  if (!deadline_abs || period_abs != last_period_abs || now_abs > deadline_abs + period_abs) {
+    /* First frame, cap changed, or we fell more than a whole period behind:
+     * re-base rather than fire a burst of catch-up presents. */
+    last_period_abs = period_abs;
     deadline_abs = now_abs + period_abs;
     return 0;
   }
@@ -4013,11 +4011,20 @@ _MTLCommandBuffer_presentDrawable(void *obj) {
     return STATUS_SUCCESS;
   }
   int mode = g_madeira_vsync_mode;
+  int use_limiter = (mode == 1 || mode == 3 || mode == 4) &&
+                    !(madeira_fg_enabled() && !g_fg.dead) &&
+                    madeira_present_limiter_enabled();
   {   /* madeira-bcd fps-gov (tools/patch-winemetal-fps-cap.py): the governor's frame cap, opt-in */
     extern unsigned long long ios_fps_cap_dxmt_pace(void);
     unsigned long long fps_cap_ns = ios_fps_cap_dxmt_pace();
     if (fps_cap_ns)
       ios_frame_limiter(fps_cap_ns);
+  }
+  if (use_limiter) {
+    /* Precise pacing: hold the producer to the deadline before marking the
+     * frame and ask for the next vblank with no minimum duration, so the
+     * 3-drawable pool stays empty and only the panel's own quantisation applies. */
+    ios_frame_limiter(madeira_present_limit_to(mode == 3 ? (1.0 / 30.0) : mode == 4 ? (1.0 / 40.0) : (1.0 / 60.0)));
   }
   /* ml1050: this call IS the frame boundary on the encode thread. */
   if (madeira_frame_hooks_on())
@@ -4029,11 +4036,7 @@ _MTLCommandBuffer_presentDrawable(void *obj) {
     madeira_log_present_cadence("presentFramegen", 0.0);
     return STATUS_SUCCESS;
   }
-  if ((mode == 1 || mode == 3 || mode == 4) && madeira_present_limiter_enabled()) {
-    /* Opt-in precise pacing: hold the producer to the deadline and then ask
-     * for the next vblank with no minimum duration, so the cap is the
-     * limiter's and the only quantisation left is the panel's own. */
-    ios_frame_limiter(madeira_present_limit_to(mode == 3 ? (1.0 / 30.0) : mode == 4 ? (1.0 / 40.0) : (1.0 / 60.0)));
+  if (use_limiter) {
     madeira_log_present_cadence(mode == 3 ? "presentLimited30" : mode == 4 ? "presentLimited40" : "presentLimited60", 0.0);
     [(id<MTLCommandBuffer>)params->handle presentDrawable:(id<MTLDrawable>)params->arg];
   } else if (mode == 1) {
