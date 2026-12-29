@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-28T07:09:07Z",
- "reports": 21,
+ "updated": "2026-12-29T23:03:30Z",
+ "reports": 22,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -421,6 +421,33 @@
     {
      "number": 44,
      "text": "Runs at the very lowest of graphics in EmuPC and set in game too. Not a pleasant experience overall."
+    }
+   ]
+  },
+  {
+   "game": "In Sound Mind",
+   "reports": 1,
+   "results": {
+    "Plays well": 1
+   },
+   "devices": [
+    "iPhone18,3, 7 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 72,
+     "result": "Plays well",
+     "created": "2026-12-29"
+    }
+   ],
+   "notes": [
+    {
+     "number": 72,
+     "text": "iPhone 17. Runs at 19-30 fps, playable"
     }
    ]
   },
