@@ -101,6 +101,19 @@ enum Engine {
 
     static func discardTransfer() { try? FileManager.default.removeItem(at: transfer) }
 
+    /// Wine points a Windows user's Documents, Desktop and so on at the person's own folders.
+    /// Games get their own instead. Only the links go; nothing in the real folders is touched.
+    static func separateFolders(drive: URL = Paths.driveC) throws {
+        let fm = FileManager.default
+        for user in (try? fm.contentsOfDirectory(at: drive.appending(path: "users"), includingPropertiesForKeys: nil)) ?? [] {
+            for folder in (try? fm.contentsOfDirectory(at: user, includingPropertiesForKeys: [.isSymbolicLinkKey])) ?? []
+            where try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                try fm.removeItem(at: folder)
+                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+            }
+        }
+    }
+
     static func play(_ game: Game, option: LaunchOption, custom: Bool, arguments: String, hud: Bool, account: String, token: String) throws -> Process {
         let fm = FileManager.default
         guard fm.fileExists(atPath: try gameFolder(game).path) else { throw EmuError("\(game.title)'s files are missing. Remove the game and install it again.") }

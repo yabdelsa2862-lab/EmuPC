@@ -6,7 +6,8 @@ import Foundation
 
 final class LogStore: Sendable {
     static let shared = LogStore()
-    func log(_ message: String) { Log.write(message) }
+    enum Level { case info, success, error }
+    func log(_ message: String, level: Level = .info) { Log.write(message) }
 }
 
 /// The Mac app has no madeira.cfg: every setting has its default.
@@ -17,7 +18,14 @@ enum MadeiraConfig {
 
 enum ExternalStoragePath {
     static func components(_ path: String) throws -> [String] { path.split(separator: "/").map(String.init) }
+    static func native(_ relative: String, root: URL) throws -> URL { throw ExternalStorageError.unavailable }
 }
+/// Games on external drives are an iPhone feature; SteamCloud.swift only asks when one is set.
+enum ExternalStorageError: Error { case unsafePath, unavailable }
+enum ExternalStorageIdentity {
+    static func verify(_ id: String, root: URL) throws { throw ExternalStorageError.unavailable }
+}
+enum MadeiraDock { static var prefix: URL { Paths.bottle } }
 
 // SteamRuntimeInstaller asks these of the iPhone's in-process Wine. Engine.setUp stops
 // the engine before it calls the installer, and has already made the Windows folder.

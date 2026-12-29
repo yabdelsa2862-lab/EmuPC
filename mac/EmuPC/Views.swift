@@ -42,6 +42,7 @@ struct RootView: View {
         .alert("EmuPC", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK") {}
         } message: { Text(model.error ?? "") }
+        .modifier(SaveQuestionAlert())
     }
 
     private func open(_ game: Game) { spotlight = game; opened = game; searching = false }
@@ -72,6 +73,44 @@ struct RootView: View {
             .padding(.leading, 88).padding(.trailing, 18)
         }
         .padding(.top, 14)
+    }
+}
+
+/// Asks before a game starts when its saves cannot be synced by themselves.
+struct SaveQuestionAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        // Every button answers; closing the alert another way counts as Cancel.
+        content.alert(title, isPresented: Binding(get: { model.saveQuestion != nil }, set: { if !$0 { model.answer(.cancel) } })) {
+            switch model.saveQuestion?.kind {
+            case .differ:
+                Button("Use Steam Cloud") { model.answer(.cloud) }
+                Button("Use This Mac") { model.answer(.mac) }
+            default:
+                Button("Play Anyway") { model.answer(.play) }
+            }
+            Button("Cancel", role: .cancel) { model.answer(.cancel) }
+        } message: { Text(message) }
+    }
+
+    private var title: String {
+        guard let question = model.saveQuestion else { return "" }
+        if case .differ = question.kind { return "Which \(question.game.title) saves do you want?" }
+        return "Your \(question.game.title) saves could not be checked"
+    }
+
+    private var message: String {
+        switch model.saveQuestion?.kind {
+        case .differ(let entries):
+            func newest(_ times: [UInt64]) -> String {
+                guard let time = times.max(), time > 0 else { return "none" }
+                return Date(timeIntervalSince1970: Double(time)).formatted(date: .abbreviated, time: .shortened)
+            }
+            return "Steam Cloud and this Mac have different saves.\n\nSteam Cloud: \(newest(entries.map(\.cloudTime)))\nThis Mac: \(newest(entries.map(\.localTime)))\n\nEmuPC keeps a backup of the ones you replace."
+        case .unreachable(let reason): return "\(reason) You can play now, and EmuPC syncs next time."
+        case nil: return ""
+        }
     }
 }
 

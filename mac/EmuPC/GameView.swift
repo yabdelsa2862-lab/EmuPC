@@ -99,6 +99,14 @@ struct GameView: View {
                     TextField("Start arguments", text: choices.arguments, prompt: Text("None")).labelsHidden().frame(maxWidth: 320)
                 }
                 GridRow {
+                    Text("Steam Cloud saves")
+                    HStack(spacing: 12) {
+                        Toggle("Steam Cloud saves", isOn: Binding(get: { choices.wrappedValue.cloudOff != true }, set: { choices.wrappedValue.cloudOff = $0 ? nil : true }))
+                            .labelsHidden().toggleStyle(.switch)
+                        if model.usesCloud(game), let note = model.cloudNotes[game.id] { Text(note).foregroundStyle(.secondary) }
+                    }
+                }
+                GridRow {
                     Text("FPS counter")
                     Toggle("FPS counter", isOn: choices.hud).labelsHidden().toggleStyle(.switch)
                 }

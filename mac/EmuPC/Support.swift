@@ -16,6 +16,8 @@ enum Paths {
     static let bottle = home.appending(path: "Bottle", directoryHint: .isDirectory)
     static let driveC = bottle.appending(path: "drive_c", directoryHint: .isDirectory)
     static let windowsSteam = driveC.appending(path: "Program Files (x86)/Steam", directoryHint: .isDirectory)
+    /// Saves that a sync replaced, by game and time.
+    static let saveBackups = home.appending(path: "Save Backups", directoryHint: .isDirectory)
     static let log = home.appending(path: "EmuPC.log")
     static let macSteam = URL.applicationSupportDirectory.appending(path: "Steam", directoryHint: .isDirectory)
 }

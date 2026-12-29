@@ -107,6 +107,38 @@ import Testing
         }
     }
 
+    @Test func gamesGetTheirOwnFolders() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let real = root.appending(path: "Real"), user = root.appending(path: "drive_c/users/someone")
+        try fm.createDirectory(at: real, withIntermediateDirectories: true)
+        try fm.createDirectory(at: user, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: real.appending(path: "letter.txt"))
+        try fm.createSymbolicLink(at: user.appending(path: "Documents"), withDestinationURL: real)
+        try Engine.separateFolders(drive: root.appending(path: "drive_c"))
+        #expect(fm.fileExists(atPath: real.appending(path: "letter.txt").path))
+        #expect(try fm.contentsOfDirectory(atPath: user.appending(path: "Documents").path).isEmpty)
+    }
+
+    @Test func cloudPlanNeverGuesses() {
+        func entry(_ kind: SteamCloudEntry.Kind, cloud: UInt8 = 1, local: UInt8 = 2) -> SteamCloudEntry {
+            SteamCloudEntry(path: "%WinAppDataLocalLow%a/save", kind: kind, cloudSHA: kind == .localOnly ? Data() : Data([cloud]),
+                            localSHA: kind == .cloudOnly ? Data() : Data([local]))
+        }
+        func plan(_ entry: SteamCloudEntry, _ known: String?) -> SteamCloudPlan {
+            var audit = SteamCloudAudit(); audit.entries = [entry]
+            return .make(audit: audit, baseline: known.map { [entry.key: $0] } ?? [:])
+        }
+        #expect(plan(entry(.differ), nil).conflicts.count == 1)
+        #expect(plan(entry(.differ), "01").upload.count == 1)
+        #expect(plan(entry(.differ), "02").download.count == 1)
+        #expect(plan(entry(.differ), "03").conflicts.count == 1)
+        #expect(plan(entry(.cloudOnly), nil).download.count == 1)
+        #expect(plan(entry(.cloudOnly), "01").conflicts.count == 1)
+        #expect(plan(entry(.localOnly), nil).upload.count == 1)
+    }
+
     @Test func antiCheatList() {
         let json = #"[{"anticheats":["VAC"],"storeIds":{"steam":"730"}},{"anticheats":["BattlEye"],"storeIds":{"steam":"5"}},{"anticheats":["X"],"storeIds":[]}]"#
         #expect(AppModel.antiCheat(Data(json.utf8)) == [5: ["BattlEye"]])

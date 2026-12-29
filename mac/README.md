@@ -41,4 +41,11 @@ makes the zip for other people and stops if anything in it identifies you.
 | R.E.P.O. | Reaches its menu and keeps running, 144 FPS |
 | PEAK (DirectX 11 option) | Reaches the Airport, joins an online room, about 50 FPS |
 
-Saves stay on this Mac: EmuPC does not sync Steam Cloud yet.
+## Steam Cloud saves
+
+Saves sync before a game starts and after it closes (`EmuPC/CloudSaves.swift`), with the comparison and transfers
+of the iPhone app (`docs/STEAM_CLOUD.md`). When both sides changed, or there is no record of an earlier sync,
+EmuPC asks and copies nothing until the answer. Replaced files go to `~/Library/Application Support/EmuPC/Save Backups`.
+Each game can turn it off. `EmuPC -cloud-check` writes how the installed games compare to the log and copies nothing.
+
+Games have their own Documents, Desktop and so on inside EmuPC's folder, not the Mac's.

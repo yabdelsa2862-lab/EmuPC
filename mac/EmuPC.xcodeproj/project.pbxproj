@@ -8,7 +8,7 @@ E00000000000000000000005 = {isa = PBXFileSystemSynchronizedRootGroup; path = Emu
 E00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EmuPC.app; sourceTree = BUILT_PRODUCTS_DIR; };
 E00000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EmuPCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 E00000000000000000000010 = {isa = PBXNativeTarget; name = EmuPC; productName = EmuPC; productReference = E00000000000000000000006; productType = "com.apple.product-type.application"; buildConfigurationList = E00000000000000000000031; buildPhases = (E00000000000000000000011, E00000000000000000000012, E00000000000000000000013, E00000000000000000000080); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (E00000000000000000000004, E00000000000000000000050); };
-E00000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E00000000000000000000070, E00000000000000000000071, E00000000000000000000072, E00000000000000000000073); runOnlyForDeploymentPostprocessing = 0; };
+E00000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E00000000000000000000070, E00000000000000000000074, E00000000000000000000071, E00000000000000000000072, E00000000000000000000073); runOnlyForDeploymentPostprocessing = 0; };
 E00000000000000000000012 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 E00000000000000000000013 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 E00000000000000000000020 = {isa = PBXNativeTarget; name = EmuPCTests; productName = EmuPCTests; productReference = E00000000000000000000007; productType = "com.apple.product-type.bundle.unit-test"; buildConfigurationList = E00000000000000000000032; buildPhases = (E00000000000000000000021, E00000000000000000000022); buildRules = (); dependencies = (E00000000000000000000023); fileSystemSynchronizedGroups = (E00000000000000000000005); };
@@ -27,7 +27,9 @@ E00000000000000000000031 = {isa = XCConfigurationList; buildConfigurations = (E0
 E00000000000000000000032 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000044, E00000000000000000000045); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 E00000000000000000000060 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SteamInstall.swift; path = ../app/Madeira/SteamInstall.swift; sourceTree = "<group>"; };
 E00000000000000000000070 = {isa = PBXBuildFile; fileRef = E00000000000000000000060; };
+E00000000000000000000064 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SteamCloud.swift; path = ../app/Madeira/SteamCloud.swift; sourceTree = "<group>"; };
 E00000000000000000000061 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SteamKeyValues.swift; path = ../app/Madeira/SteamKeyValues.swift; sourceTree = "<group>"; };
+E00000000000000000000074 = {isa = PBXBuildFile; fileRef = E00000000000000000000064; };
 E00000000000000000000071 = {isa = PBXBuildFile; fileRef = E00000000000000000000061; };
 E00000000000000000000062 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SteamRuntime.swift; path = ../app/Madeira/SteamRuntime.swift; sourceTree = "<group>"; };
 E00000000000000000000072 = {isa = PBXBuildFile; fileRef = E00000000000000000000062; };
@@ -35,6 +37,6 @@ E00000000000000000000063 = {isa = PBXFileReference; lastKnownFileType = sourceco
 E00000000000000000000073 = {isa = PBXBuildFile; fileRef = E00000000000000000000063; };
 E00000000000000000000050 = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (E00000000000000000000051); name = SwiftSteam; path = ../app/Madeira/SwiftSteam; sourceTree = "<group>"; };
 E00000000000000000000051 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (SteamSignInView.swift); target = E00000000000000000000010; };
-E00000000000000000000052 = {isa = PBXGroup; name = "Shared with iPhone"; children = (E00000000000000000000050, E00000000000000000000060, E00000000000000000000061, E00000000000000000000062, E00000000000000000000063); sourceTree = "<group>"; };
+E00000000000000000000052 = {isa = PBXGroup; name = "Shared with iPhone"; children = (E00000000000000000000050, E00000000000000000000060, E00000000000000000000061, E00000000000000000000062, E00000000000000000000063, E00000000000000000000064); sourceTree = "<group>"; };
 E00000000000000000000080 = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = "Build the graphics bridge for Windows games"; inputPaths = ("$(SRCROOT)/Bridge/DisplayBridge.m"); outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DisplayBridge.dylib"); shellPath = /bin/sh; shellScript = "xcrun clang -arch x86_64 -mmacosx-version-min=26.0 -isysroot \"$SDKROOT\" -dynamiclib -O2 -Wall -Wextra -Werror -fvisibility=hidden -framework Foundation -framework CoreGraphics -install_name @rpath/DisplayBridge.dylib -o \"$SCRIPT_OUTPUT_FILE_0\" \"$SCRIPT_INPUT_FILE_0\"\ncodesign -f -s - \"$SCRIPT_OUTPUT_FILE_0\"\n"; };
 }; rootObject = E00000000000000000000001; }

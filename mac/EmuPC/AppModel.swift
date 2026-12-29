@@ -12,6 +12,8 @@ struct GameChoices: Codable, Equatable {
     /// Play in EmuPC, which Steam on this Mac does not know about.
     var lastPlayed: Date?
     var minutes: Int?
+    /// Steam Cloud saves are on unless turned off for the game.
+    var cloudOff: Bool?
 
     struct LaunchChoice: Codable, Equatable { var executable: String; var arguments: String }
 }
@@ -41,6 +43,17 @@ final class AppModel {
     private(set) var progress = SteamDownloadProgress()
     private(set) var paused: Set<Int> = []
     var error: String?
+    /// A question about saves that Play waits for.
+    var saveQuestion: SaveQuestion?
+    private(set) var cloudNotes: [Int: String] = [:]
+
+    struct SaveQuestion {
+        enum Kind { case differ([SteamCloudEntry]), unreachable(String) }
+        enum Answer { case cloud, mac, play, cancel }
+        var game: Game
+        var kind: Kind
+        var answer: CheckedContinuation<Answer, Never>
+    }
     var choices: [Int: GameChoices] = [:] { didSet { save() } }
 
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -49,12 +62,15 @@ final class AppModel {
     @ObservationIgnored private let steam: SteamSession
     @ObservationIgnored private let fetcher: SteamLibraryFetcher
     @ObservationIgnored private let downloader: DepotDownloader
+    @ObservationIgnored private let cloud: CloudSaves
+    @ObservationIgnored private var saving: Task<Void, Never>?
     private static let choicesKey = "gameChoices"
 
     init() {
         steam = SteamSession()
         fetcher = SteamLibraryFetcher(session: steam)
         downloader = DepotDownloader(session: steam)
+        cloud = CloudSaves(steam: steam, fetcher: fetcher)
         if let data = UserDefaults.standard.data(forKey: Self.choicesKey),
            let saved = try? JSONDecoder().decode([Int: GameChoices].self, from: data) { choices = saved }
     }
@@ -73,6 +89,11 @@ final class AppModel {
             Task { await checkSignIn() },
             Task { while !Task.isCancelled { await refreshStates(); try? await Task.sleep(for: .seconds(2)) } },
             Task { await loadAntiCheat() },
+            Task {
+                guard ProcessInfo.processInfo.arguments.contains("-cloud-check") else { return }
+                try? await Task.sleep(for: .seconds(4))
+                await checkCloudOnly()
+            },
         ]
     }
 
@@ -246,7 +267,7 @@ final class AppModel {
 
     func play(_ game: Game) {
         if game.kind == .mac { return openMacSteam("rungameid", game) }
-        guard setup == .ready, work == nil, session == nil, !Self.preview else { return }
+        guard setup == .ready, work == nil, session == nil, busy == nil, !Self.preview else { return }
         busy = (game, "Starting")
         work = Task {
             defer { work = nil; busy = nil; runQueue() }
@@ -255,6 +276,9 @@ final class AppModel {
                 // The account can only be signed in once: EmuPC's connection makes room.
                 download?.cancel()
                 await download?.value
+                try Engine.separateFolders()
+                guard await savesReady(game) else { return steam.resume() }
+                busy = (game, "Starting")
                 await steam.suspend()
                 guard let account = SteamSignIn.credentialsForDock() else { updateSetup(); throw EmuError("Sign in to Steam first.") }
                 let own = choices[game.id] ?? GameChoices()
@@ -292,7 +316,77 @@ final class AppModel {
         if !stopping { error = Engine.failure(result: status, report: report) }
         stopping = false
         steam.resume()
+        if usesCloud(game) {
+            busy = (game, "Saving to Steam Cloud")
+            let task = Task { await saveToCloud(game) }
+            saving = task
+            await task.value
+            saving = nil
+            busy = nil
+        }
         runQueue()
+    }
+
+    // MARK: Steam Cloud
+
+    func usesCloud(_ game: Game) -> Bool { game.kind == .windows && choices[game.id]?.cloudOff != true }
+
+    /// Brings the saves up to date before a game. False when the person cancels.
+    private func savesReady(_ game: Game) async -> Bool {
+        guard usesCloud(game) else { return true }
+        busy = (game, "Checking saves")
+        do {
+            let result = try await cloud.sync(game)
+            guard !result.conflicts.isEmpty else { note(game, result); return true }
+            note(game, result)
+            let answer = await ask(game, .differ(result.conflicts))
+            guard answer == .cloud || answer == .mac else { return false }
+            busy = (game, "Syncing saves")
+            note(game, try await cloud.resolve(game, result.conflicts, useCloud: answer == .cloud))
+            return true
+        } catch {
+            Log.write("[cloud] app=\(game.id) failed before play reason=\(SteamSignIn.reason(error))")
+            cloudNotes[game.id] = "Not synced"
+            return await ask(game, .unreachable(SteamSignIn.message(error))) == .play
+        }
+    }
+
+    private func saveToCloud(_ game: Game) async {
+        do {
+            let result = try await cloud.sync(game)
+            note(game, result)
+        } catch {
+            Log.write("[cloud] app=\(game.id) failed after play reason=\(SteamSignIn.reason(error))")
+            cloudNotes[game.id] = "Not synced"
+            if self.error == nil {
+                self.error = "Your \(game.title) saves are on this Mac but did not reach Steam Cloud. EmuPC tries again the next time you play. \(SteamSignIn.message(error))"
+            }
+        }
+    }
+
+    private func note(_ game: Game, _ result: CloudSaves.Result) {
+        cloudNotes[game.id] = !result.conflicts.isEmpty ? "Needs your choice" : result.files == 0 ? "No saves yet" : "In sync"
+    }
+
+    private func ask(_ game: Game, _ kind: SaveQuestion.Kind) async -> SaveQuestion.Answer {
+        await withCheckedContinuation { saveQuestion = SaveQuestion(game: game, kind: kind, answer: $0) }
+    }
+
+    func answer(_ answer: SaveQuestion.Answer) {
+        let question = saveQuestion
+        saveQuestion = nil
+        question?.answer.resume(returning: answer)
+    }
+
+    /// `-cloud-check`: writes how the installed games' saves compare to the log. Copies nothing.
+    private func checkCloudOnly() async {
+        for game in games where game.kind == .windows && state(game).installed {
+            do {
+                let (audit, plan) = try await cloud.look(game)
+                Log.write("[cloud-check] app=\(game.id) \(audit.summary) | would download=\(plan.download.count) upload=\(plan.upload.count) ask=\(plan.conflicts.count)")
+            } catch { Log.write("[cloud-check] app=\(game.id) failed reason=\(SteamSignIn.reason(error))") }
+        }
+        Log.write("[cloud-check] done")
     }
 
     @ObservationIgnored private var stopping = false
@@ -316,6 +410,11 @@ final class AppModel {
 
     func shutDown() async {
         download?.cancel()
+        // Saves on their way to Steam Cloud get a moment to arrive.
+        if saving != nil {
+            let end = Date.now.addingTimeInterval(20)
+            while saving != nil, .now < end { try? await Task.sleep(for: .milliseconds(200)) }
+        }
         await steam.suspend()
         if session != nil { stopping = true }
         Engine.discardTransfer()
