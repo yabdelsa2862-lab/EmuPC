@@ -30,3 +30,12 @@ runs its Windows games. Games with a Mac version open through the Mac Steam app 
 `Bridge/DisplayBridge.m` is loaded only into games. It gives DXMT the window functions that this Wine build keeps private; without them a DirectX 11 game closes before drawing. It also draws the FPS counter (a game's Options, "FPS counter"), which counts the frames the game shows.
 
 `EmuPC -preview` opens the interface without reading the Keychain and starts nothing; add `-signin` for the signed-out state.
+
+## Games tried
+
+| Game | Result |
+|---|---|
+| R.E.P.O. | Reaches its menu and keeps running, 144 FPS |
+| PEAK (DirectX 11 option) | Reaches the Airport, joins an online room, about 50 FPS |
+
+Saves stay on this Mac: EmuPC does not sync Steam Cloud yet.
