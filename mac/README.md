@@ -10,6 +10,9 @@ runs its Windows games. Games with a Mac version open through the Mac Steam app 
 2. Open `mac/EmuPC.xcodeproj` and run, or:
    `xcodebuild -project mac/EmuPC.xcodeproj -scheme EmuPC -destination 'platform=macOS,arch=arm64' test`
 
+`mac/build-signed.sh <folder>` builds it for your own Mac with your certificate; `mac/build-public.sh <folder>`
+makes the zip for other people and stops if anything in it identifies you.
+
 ## How it works
 
 - **Sign-in and downloads** are EmuPC's own, shared with the iPhone app (`app/Madeira/SwiftSteam`).
@@ -21,7 +24,7 @@ runs its Windows games. Games with a Mac version open through the Mac Steam app 
 
 ## Limits
 
-- Needs Rosetta.
+- Needs Rosetta, and the Mac Steam app signed in once: the library list comes from its files.
 - Games that need DirectX 12 are not supported by this DXMT.
 - Games whose anti-cheat refuses Wine cannot run. The game page says so where it is known.
 
