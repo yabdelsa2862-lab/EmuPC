@@ -177,12 +177,22 @@
   ],
   "news": [
     {
+      "title": "EmuPC 2.1.4 beta: help test",
+      "identifier": "release-v2.1.4",
+      "caption": "Beta, install the IPA from GitHub over your current EmuPC. EmuPC closing about a second after you press Play · BioShock Remastered, Civilization VI and other 2K games · Hades II",
+      "date": "2026-12-29",
+      "tintColor": "#FF9F0A",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home-touch.jpg?v=7",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1.4",
+      "notify": false
+    },
+    {
       "title": "EmuPC 2.1.3 is out",
       "identifier": "release-v2.1.3",
       "caption": "Message your Steam friends from EmuPC · Notifications · Chat while playing",
       "date": "2026-12-21",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/home-touch.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store-touch.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1.3",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -193,7 +203,7 @@
       "caption": "A Plague Tale: Innocence · Marvel's Spider-Man Remastered, Miles Morales and Spider-Man 2",
       "date": "2026-12-20",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/store-touch.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-sheet.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1.2",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -204,7 +214,7 @@
       "caption": "Your year in play · Vortex and other Electron apps · Rayman Legends and other Ubisoft Connect games",
       "date": "2026-12-19",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/game-sheet.jpg?v=7",
+      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/auto-controller.jpg?v=7",
       "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1.1",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
@@ -215,19 +225,8 @@
       "caption": "Ubisoft Connect games no longer stop with a Visual C++ \"Runtime Error!\" · Rayman Legends · Persona 3 Reload",
       "date": "2026-12-15",
       "tintColor": "#AF52DE",
-      "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/auto-controller.jpg?v=7",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1",
-      "notify": false,
-      "appID": "io.github.emupc.EmuPC"
-    },
-    {
-      "title": "EmuPC 2.0.19 is out",
-      "identifier": "release-v2.0.19",
-      "caption": "On-screen controller for controller games · On-screen controls follow your real controller · Microphone pill",
-      "date": "2026-12-14",
-      "tintColor": "#AF52DE",
       "imageURL": "https://yabdelsa2862-lab.github.io/EmuPC/screenshots/ets2-drive.jpg?v=7",
-      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.0.19",
+      "url": "https://github.com/yabdelsa2862-lab/EmuPC/releases/tag/v2.1",
       "notify": false,
       "appID": "io.github.emupc.EmuPC"
     },
