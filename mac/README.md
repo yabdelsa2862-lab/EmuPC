@@ -1,5 +1,8 @@
 # EmuPC for Mac
 
+**This app is now [EmuSilicon](https://github.com/yabdelsa2862-lab/EmuSilicon), in its own repository.** New versions
+are made there; the copy here is the 0.1 beta.
+
 A native Mac app (SwiftUI, macOS 26, Apple silicon) that shows your Steam library and
 runs its Windows games. Games with a Mac version open through the Mac Steam app as usual.
 

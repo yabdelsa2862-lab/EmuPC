@@ -16,7 +16,7 @@ console-style home screen built for a controller.
 - **[⬇ Download EmuPC 2.1.4](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
-- **On a Mac?** Get [**EmuPC for Mac**](https://github.com/yabdelsa2862-lab/EmuPC-Mac), a separate app for Macs with Apple silicon (beta)
+- **On a Mac?** Get [**EmuSilicon**](https://github.com/yabdelsa2862-lab/EmuSilicon), a separate app for Macs with Apple silicon (beta)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
 - **Which games run:** [tested games and player reports](https://yabdelsa2862-lab.github.io/EmuPC/games.html)
 - **How-to guide:** [docs/GUIDE.md](docs/GUIDE.md) (also [on the website](https://yabdelsa2862-lab.github.io/EmuPC/guide.html)):
@@ -258,7 +258,7 @@ GOG or Epic download straight into the app. Older and lighter games run best;
 heavy new games may not start or may be slow.
 
 **Is there a Mac version?**
-Yes, as a separate beta: [EmuPC for Mac](https://github.com/yabdelsa2862-lab/EmuPC-Mac) runs Windows games from your Steam
+Yes, as a separate beta: [EmuSilicon](https://github.com/yabdelsa2862-lab/EmuSilicon) runs Windows games from your Steam
 library on Macs with Apple silicon.
 
 **Does it need a jailbreak?**
