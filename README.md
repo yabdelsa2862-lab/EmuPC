@@ -13,9 +13,10 @@ from **Steam**, **GOG**, **Epic Games**, **EA app**, **itch.io** and **Amazon Ga
 single app, with **DirectX 9, 10, 11 and 12** drawn through Metal and a
 console-style home screen built for a controller.
 
-- **[⬇ Download EmuPC 2.1.3](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
+- **[⬇ Download EmuPC 2.1.4](https://github.com/yabdelsa2862-lab/EmuPC/releases/latest)** (IPA)
 - **AltStore / SideStore source:** `https://yabdelsa2862-lab.github.io/EmuPC/source.json`
   (add it once and EmuPC updates itself)
+- **On a Mac?** Get [**EmuPC for Mac**](https://github.com/yabdelsa2862-lab/EmuPC-Mac), a separate app for Macs with Apple silicon (beta)
 - **Website and setup guide:** [yabdelsa2862-lab.github.io/EmuPC](https://yabdelsa2862-lab.github.io/EmuPC/)
 - **Which games run:** [tested games and player reports](https://yabdelsa2862-lab.github.io/EmuPC/games.html)
 - **How-to guide:** [docs/GUIDE.md](docs/GUIDE.md) (also [on the website](https://yabdelsa2862-lab.github.io/EmuPC/guide.html)):
@@ -90,6 +91,13 @@ other people find it.
 | **Guide** | The Xbox button opens it from anywhere: profile, store, settings, restart. |
 | **Store page** | Download progress, download versus installed size, and whether it will run. |
 
+## New in 2.1.4
+
+- **Games closing about a second after you press Play** is fixed (confirmed in Persona 3 Reload).
+- **Balatro** no longer stops on a blue screen (confirmed).
+- **BioShock Remastered, Civilization VI and other 2K games** should now download from Steam.
+- **Newer OpenGL (experimental)**: OpenGL 3.3 and later for 64-bit games. Turn it on for a game in Game details › Compatibility.
+
 ## Release history
 
 What changed in every version is in the [release history](CHANGELOG.md), and downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
@@ -143,9 +151,20 @@ What changed in every version is in the [release history](CHANGELOG.md), and dow
 - **Fully controller-driven**: move through invites and friends with the D-pad,
   A to join, Y to invite, X to refresh, B to close.
 
+- **Steam chat**: message your friends, with typing dots, unread counts and notifications
+  while EmuPC is running. Chat during a game is off until you turn it on.
+
+### Mods
+- **Mods tab**: finds mods for your games on Thunderstore, the Hollow Knight community's
+  list and Steam Workshop, and adds what each one needs, such as BepInEx.
+- **Your own mod files**: add a .zip, .7z, .dll or folder to any game.
+- Turn mods on and off or remove them, and the game's own files come back.
+
 ### Stores
 - **Steam**, **GOG**, **Epic Games**, **EA app**, **itch.io** and **Amazon Games** games in one
   place, with filters (all, per store, ready to play, offline only, downloading).
+- **Steam Cloud saves** sync before and after you play.
+- **Ubisoft Connect** games bought on Steam start, including Far Cry 3 and Far Cry 4.
 - **Steam extras**: achievements (a list per game and a banner when one
   unlocks), owned **DLC** downloads with a switch per DLC, **Steam Workshop**
   items, **beta branches** (with beta codes), and downloads from a PC on the
@@ -174,7 +193,8 @@ What changed in every version is in the [release history](CHANGELOG.md), and dow
 - **OpenGL games**: games that draw with OpenGL (Geometry Dash, Quake II's
   OpenGL renderer and other older or indie titles) run through
   [gl4es](https://github.com/ptitSeb/gl4es) on iOS's OpenGL ES, shown with Metal.
-  EmuPC turns it on by itself for those games. Geometry Dash plays at 60 FPS on
+  EmuPC turns it on by itself for those games. Games that need OpenGL 3.3 or later
+  can try **Newer OpenGL (experimental)**. Geometry Dash plays at 60 FPS on
   an iPhone 16 Pro Max and runs on an iPad Air 4 (4 GB).
 - **Current Steam client**: EmuPC installs Valve's current 64-bit Steam client
   components and updates older installs automatically, so games built with
@@ -236,6 +256,10 @@ emulation are labelled as such.
 Yes. EmuPC runs Windows PC games on iPhone and iPad. Games you own on Steam,
 GOG or Epic download straight into the app. Older and lighter games run best;
 heavy new games may not start or may be slow.
+
+**Is there a Mac version?**
+Yes, as a separate beta: [EmuPC for Mac](https://github.com/yabdelsa2862-lab/EmuPC-Mac) runs Windows games from your Steam
+library on Macs with Apple silicon.
 
 **Does it need a jailbreak?**
 No. You sideload the IPA with SideStore, AltStore, Sideloadly or your own Apple
