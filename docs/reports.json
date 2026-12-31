@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-31T06:27:41Z",
- "reports": 24,
+ "updated": "2026-12-31T17:34:11Z",
+ "reports": 25,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -421,6 +421,33 @@
     {
      "number": 73,
      "text": "Only shows logo, and then crashes"
+    }
+   ]
+  },
+  {
+   "game": "Factorio",
+   "reports": 1,
+   "results": {
+    "Plays, with problems": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.4",
+   "issues": [
+    {
+     "number": 75,
+     "result": "Plays, with problems",
+     "created": "2026-12-31"
+    }
+   ],
+   "notes": [
+    {
+     "number": 75,
+     "text": "Game starts and runs without issue, but many ground textures are missing/black"
     }
    ]
   },
