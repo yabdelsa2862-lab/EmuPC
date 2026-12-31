@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31T22:51:07Z",
+ "updated": "2026-12-31T22:59:38Z",
  "reports": 26,
  "games": [
   {
@@ -474,7 +474,7 @@
    "notes": [
     {
      "number": 78,
-     "text": "Launch provides false claim that it may not have enough memory, which is false when inspecting the logs. Logs show that FTL’s audio library, BASS.dll, fails to initialize and crashes upon load."
+     "text": "Madeira Dock starts FTLGame.exe, then \"BASS.dll\" failed to initialize, aborting with status c0000005. Just before that, there are access violations at host pc 0x150ff8354 (address 0) and 0x1501a5bc8 ("
     }
    ]
   },
