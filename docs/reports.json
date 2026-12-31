@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-28T07:09:07Z",
- "reports": 21,
+ "updated": "2026-12-31T17:34:11Z",
+ "reports": 25,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -398,6 +398,60 @@
    ]
   },
   {
+   "game": "Dying Light",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone18,2, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Added by hand"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 73,
+     "result": "Doesn't start",
+     "created": "2026-12-29"
+    }
+   ],
+   "notes": [
+    {
+     "number": 73,
+     "text": "Only shows logo, and then crashes"
+    }
+   ]
+  },
+  {
+   "game": "Factorio",
+   "reports": 1,
+   "results": {
+    "Plays, with problems": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.4",
+   "issues": [
+    {
+     "number": 75,
+     "result": "Plays, with problems",
+     "created": "2026-12-31"
+    }
+   ],
+   "notes": [
+    {
+     "number": 75,
+     "text": "Game starts and runs without issue, but many ground textures are missing/black"
+    }
+   ]
+  },
+  {
    "game": "High On Life",
    "reports": 1,
    "results": {
@@ -421,6 +475,60 @@
     {
      "number": 44,
      "text": "Runs at the very lowest of graphics in EmuPC and set in game too. Not a pleasant experience overall."
+    }
+   ]
+  },
+  {
+   "game": "In Sound Mind",
+   "reports": 1,
+   "results": {
+    "Plays well": 1
+   },
+   "devices": [
+    "iPhone18,3, 7 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 72,
+     "result": "Plays well",
+     "created": "2026-12-29"
+    }
+   ],
+   "notes": [
+    {
+     "number": 72,
+     "text": "iPhone 17. Runs at 19-30 fps, playable"
+    }
+   ]
+  },
+  {
+   "game": "Persona 5 Royal",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.4",
+   "issues": [
+    {
+     "number": 74,
+     "result": "Doesn't start",
+     "created": "2026-12-31"
+    }
+   ],
+   "notes": [
+    {
+     "number": 74,
+     "text": "For some reason persona 5 won’t stare [](url) [madeira-last-game-log.txt](https://github.com/user-attachments/files/37042204/madeira-last-game-log.txt)"
     }
    ]
   },

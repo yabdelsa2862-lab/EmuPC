@@ -2,6 +2,26 @@
 
 What changed in each EmuPC release, newest first. Downloads are on the [Releases page](https://github.com/yabdelsa2862-lab/EmuPC/releases).
 
+## EmuPC 2.1.4
+
+Fixes for games that closed, froze or wouldn't download, and a first try at newer OpenGL games.
+
+#### Fixes
+- **EmuPC closing about a second after you press Play** when the status bar changes. Confirmed fixed in Persona 3 Reload (#69).
+- **Balatro**: the blue screen is gone, confirmed by the person who reported it (#31).
+- **BioShock Remastered, Civilization VI and other 2K games** that stopped with "required shared content install metadata" should now download (#64).
+- **Hades II** should no longer get stuck behind an error window at the first boon. EmuPC now adds the line that fixes it by itself (#66).
+- **Project Zomboid** gets past its black screen with Newer OpenGL turned on, but it still crashes after the terms of service window (#28).
+- **Stardew Valley** uses Windows language tables, which should fix its start. It can still hang while loading a save; the fix for that comes in a later version (#25).
+- **A paused Steam update** now has its Resume button on the first page of Game details (#67).
+- Replay's log import no longer crashes, and a guest log limit above 4000 lines now works.
+
+#### New, off by default
+- **Newer OpenGL (experimental)**: Game details › Compatibility. OpenGL 3.3 and later for 64-bit games (#38, #42). It is slow in some games and doesn't fix Teardown yet.
+- **`avail-phys-min-mb`**: tells a game more memory is free, for games that refuse to start because of it (#60).
+
+Please report what you find on the [Issues page](https://github.com/yabdelsa2862-lab/EmuPC/issues).
+
 ## EmuPC 2.1.3
 
 Steam chat comes to EmuPC, plus fixes for games that wouldn't start after switching phones and for controllers in Persona 3 Reload.
