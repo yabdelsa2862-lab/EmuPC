@@ -259,6 +259,10 @@ Format: game (Steam App ID, bits): status. What to set.
 - Project Zomboid (108600, 64, Java): works (menu ~2.5 min).
   env._JAVA_OPTIONS = -XX:-UseZGC -XX:+UseG1GC; built-in list v4.
 - The Escapists 2 (641990, 32 Unity): works. env.MADEIRA_WOW_RWX_PLAIN = 1
+- Factorio (427520, 64, D3D11): runs. Black ground: its built-in list has
+  dxmt = d3d11.mipClampAuto=0 since 2.1.5 (full-size textures).
+- Dying Light (239140, 64): closes after the logo; the reporter got it to work
+  with Newer OpenGL on (Game details > Compatibility).
 - Hades II (1145350, 64): works. Freezes at the first boon ("Too many
   Binks") without env.MADEIRA_ILONLY_WOW64 = 0 (built-in list).
 - Danganronpa V3 (567640, 64): works. env.MADEIRA_WG_64BIT = 1 (built-in).

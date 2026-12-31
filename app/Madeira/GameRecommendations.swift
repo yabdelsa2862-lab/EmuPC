@@ -1436,6 +1436,8 @@ extension GameRecommendations {
                    programs: ["dangan3win.exe"], steamPrograms: [], list: danganronpaV3),
         SteamTitle(appIDs: [1145350], folders: ["hades ii"],
                    programs: ["hades2.exe"], steamPrograms: [], list: hades2),
+        SteamTitle(appIDs: [427520], folders: ["factorio"],
+                   programs: ["factorio.exe"], steamPrograms: [], list: factorio),
         SteamTitle(appIDs: [1218210], folders: ["coromon"],
                    programs: ["coromon.exe"], steamPrograms: [], list: coromon),
         SteamTitle(appIDs: [242550], folders: ["rayman legends"],
@@ -1686,6 +1688,20 @@ extension GameRecommendations {
         # Its error reporter (F10.exe) must not open: the game waits for it and
         # freezes when you pick up a boon.
         env.MADEIRA_ILONLY_WOW64 = 0
+        """)
+
+    /// Factorio (Steam App ID 427520, 64-bit, Direct3D 11; EmuPC #75). It packs its sprites into 4096x4096 atlases by
+    /// copying them in on the GPU. The automatic texture clamp makes those atlases smaller to save memory and drops
+    /// the copies that no longer fit, which left the ground black (45267 copies dropped in the reporter's log). Not
+    /// device-tested yet.
+    static let factorio = GameRecommendation(
+        id: "factorio", title: "Factorio", version: 1,
+        config: """
+        # Madeira's recommended settings for Factorio.
+        # Reset to Recommended, at the bottom of the game's settings, brings them back.
+        env.MADEIRA_EC_HOOK_TRACE = 0
+        # Full-size textures: the ground is black when they are made smaller.
+        dxmt = d3d11.mipClampAuto=0
         """)
 
     /// Coromon (Steam App ID 1218210, 32-bit, Solar2D; EmuPC #63). It wants desktop OpenGL 2.1, which the gl4es driver
