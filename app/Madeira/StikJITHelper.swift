@@ -306,6 +306,8 @@ enum StikJITHelper {
     /// Read once by the next allocatePool, then cleared, so it never carries over
     /// to another game.
     static var exeWindowAutoMB = 0
+    /// MADEIRA_X64_IMAGE_NOCOPY was set here for a large fixed-base exe, not by a setting.
+    private static var autoImageNoCopy = false
 
     /// madeira-bcd: the largest executable window (MB, 16MB steps) that an exe
     /// under `folder` needs: one whose relocations are stripped (or that has no
@@ -657,6 +659,10 @@ enum StikJITHelper {
         // just released, so the run directly above it is free; take the extension
         // before the census and the pool request see it. Fails visibly, never fatally:
         // the window then stays 128MB, as without the setting.
+        if autoImageNoCopy {
+            unsetenv("MADEIRA_X64_IMAGE_NOCOPY")
+            autoImageNoCopy = false
+        }
         if exeWinWantedMB > 0 && windowHeld {
             let wanted = vm_address_t(exeWinWantedMB) << 20
             var ext = exeWinBase + exeWinSize
@@ -669,6 +675,17 @@ enum StikJITHelper {
                 LogStore.shared.log(String(format: "[exe-window] widened to [0x%lx,0x%lx) %luMB for a large fixed-base image "
                     + "(exe-window-mb); the pool is placed above it", Int(exeWinBase), Int(exeWinBase + exeWinSize),
                     Int(exeWinSize >> 20)), level: .success)
+                // EmuPC #74: an exe this large also takes its own size out of the pool, which
+                // the window has just made smaller (Persona 5 Royal: a 385 MB copy in 608 MB,
+                // then no room for its DLLs). FEX never runs the copy, so leave it out unless
+                // a setting says otherwise.
+                let noCopyKey = "env.MADEIRA_X64_IMAGE_NOCOPY"
+                if MadeiraConfig.gameValue(noCopyKey) == nil && MadeiraConfig.get(noCopyKey) == nil {
+                    setenv("MADEIRA_X64_IMAGE_NOCOPY", "1", 1)
+                    autoImageNoCopy = true
+                    LogStore.shared.log("[exe-window] pure-x64 images get no JIT-pool copy this session: the exe is too large for one "
+                        + "(\(noCopyKey) = 0 in the game's config keeps the copies)")
+                }
             } else {
                 if kr == KERN_SUCCESS { vm_deallocate(mach_task_self_, ext, vm_size_t(extSize)) }
                 LogStore.shared.log(String(format: "[exe-window] could NOT widen the window to %dMB (kr=%d): something already "

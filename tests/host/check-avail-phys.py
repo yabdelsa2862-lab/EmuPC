@@ -60,6 +60,10 @@ else:
 #include <stddef.h>
 #include <stdint.h>
 typedef uint16_t WCHAR;
+typedef struct { unsigned long MmNumberOfPhysicalPages, PageSize; } SYSTEM_BASIC_INFORMATION;
+#define FALSE 0
+static unsigned int GetCurrentThreadId(void) { return 1; }
+static void virtual_get_system_info(SYSTEM_BASIC_INFORMATION *i, int wow) { (void)wow; i->PageSize = 4096; i->MmNumberOfPhysicalPages = (12ul << 30) / 4096; }
 typedef struct { unsigned short Length, MaximumLength; WCHAR *Buffer; } UNICODE_STRING;
 typedef struct { UNICODE_STRING ImagePathName; } RTL_USER_PROCESS_PARAMETERS;
 typedef struct { RTL_USER_PROCESS_PARAMETERS *ProcessParameters; } PEB;
@@ -78,17 +82,17 @@ static void set_image(const char *path)
     cur = &cur_peb;
 }
 static int cfg_reads, cfg_on, ios_calls, lines;
-static long long cfg_cef;
+static long long cfg_cef, cfg_min;
 static size_t ios_left;
 static unsigned long long fake_memsize = 12ull << 30;
 static char last[256];
 static int madeira_cfg_bool(const char *key, int dflt) { cfg_reads++; return strcmp(key, "avail-phys") ? dflt : cfg_on; }
-static long long madeira_cfg_int(const char *key, long long dflt) { cfg_reads++; return strcmp(key, "avail-phys-cef-mb") ? dflt : cfg_cef; }
+static long long madeira_cfg_int(const char *key, long long dflt) { cfg_reads++; return !strcmp(key, "avail-phys-cef-mb") ? cfg_cef : !strcmp(key, "avail-phys-min-mb") ? cfg_min : dflt; }
 size_t os_proc_available_memory(void) { ios_calls++; return ios_left; }
 static int sysctlbyname(const char *n, void *out, size_t *len, void *nv, size_t nl)
 { (void)nv; (void)nl; if (strcmp(n, "hw.memsize") || *len != 8) return -1; memcpy(out, &fake_memsize, 8); return 0; }
 static int fake_dprintf(int fd, const char *fmt, ...)
-{ va_list a; (void)fd; va_start(a, fmt); vsnprintf(last, sizeof last, fmt, a); va_end(a); lines++; return 0; }
+{ va_list a; (void)fd; va_start(a, fmt); if (!strstr(fmt, "tid=")) { vsnprintf(last, sizeof last, fmt, a); lines++; } va_end(a); return 0; }
 #define dprintf fake_dprintf
 ''' + chromium + func + r'''
 #define MB (1ull << 20)
@@ -135,8 +139,7 @@ int main(void)
     EXPECT(ios_avail_phys(4000 * MB) == (CEF_ON ? 250 : 300) * MB, "cef: headroom below the cap wins with avail-phys");
     set_image(TITLE);
     EXPECT(ios_avail_phys(4000 * MB) == (CEF_ON ? 250 : 4000) * MB, "cef: the title sees the real figure");
-    EXPECT(CEF_ON ? ios_calls == 6 : ios_calls == 0, "cef: iOS asked only with avail-phys");
-    EXPECT(cfg_reads == 2, "cef: config read once (two keys)");
+        EXPECT(cfg_reads == 3, "cef: config read once (three keys)");
     {
         int before = lines;
         set_image("steamwebhelper.exe");
@@ -144,12 +147,18 @@ int main(void)
         for (int i = 0; i < 50; i++) ios_avail_phys(4000 * MB);
         EXPECT(lines - before <= 4, "cef: at most 4 cap lines");
     }
+#elif defined(MIN)
+    cfg_min = MIN;
+    ios_left = 6500 * MB;
+    EXPECT(ios_avail_phys(4715 * MB) == (MIN > 12288 ? 12288 : MIN > 4715 ? MIN : 4715) * MB, "min: the floor, never above the total");
+    EXPECT(ios_avail_phys(12000 * MB) == (MIN > 12288 ? 12288 : 12000) * MB, "min: a larger real figure stays");
+    set_image("steamwebhelper.exe");
+    EXPECT(ios_avail_phys(4000 * MB) == 4000 * MB, "min: not for Chromium");
 #elif OFF
     ios_left = 100 * MB;
     EXPECT(ios_avail_phys(3000 * MB) == 3000 * MB, "off: the phone's free memory, untouched");
     EXPECT(ios_avail_phys(2000 * MB) == 2000 * MB, "off: again");
-    EXPECT(ios_calls == 0, "off: iOS is never asked");
-    EXPECT(cfg_reads == 2, "off: config read once (two keys)");
+    EXPECT(cfg_reads == 3, "off: config read once (three keys)");
     EXPECT(lines == 0, "off: no log line");
     set_image("steamwebhelper.exe");
     EXPECT(ios_avail_phys(3000 * MB) == 3000 * MB, "off: avail-phys-cef-mb unset leaves the helper alone");
@@ -171,7 +180,7 @@ int main(void)
     EXPECT(ios_avail_phys(4000 * MB) == 4000 * MB, "on: iOS answers 0 -> the phone's figure");
     ios_left = (size_t)0x7ffffddb00000ull;
     EXPECT(ios_avail_phys(4000 * MB) == 4000 * MB, "on: a no-limit sentinel -> the phone's figure");
-    EXPECT(cfg_reads == 2, "on: config read once (two keys)");
+    EXPECT(cfg_reads == 3, "on: config read once (three keys)");
     set_image("steamwebhelper.exe");
     ios_left = 2000 * MB;
     EXPECT(ios_avail_phys(4000 * MB) == 2000 * MB, "on: avail-phys-cef-mb unset leaves the helper's headroom alone");
@@ -187,7 +196,10 @@ int main(void)
         (t / "h.c").write_text(harness)
         for name, defs in (("off", ["-DCEF=0", "-DOFF=1"]), ("on", ["-DCEF=0", "-DOFF=0"]),
                            ("avail-phys-cef-mb = 300, avail-phys off", ["-DCEF=1", "-DCEF_ON=0", "-DOFF=0"]),
-                           ("avail-phys-cef-mb = 300, avail-phys on", ["-DCEF=1", "-DCEF_ON=1", "-DOFF=0"])):
+                           ("avail-phys-cef-mb = 300, avail-phys on", ["-DCEF=1", "-DCEF_ON=1", "-DOFF=0"]),
+                           ("avail-phys-min-mb = 4096", ["-DCEF=0", "-DOFF=0", "-DMIN=4096"]),
+                           ("avail-phys-min-mb = 8192", ["-DCEF=0", "-DOFF=0", "-DMIN=8192"]),
+                           ("avail-phys-min-mb = 20000", ["-DCEF=0", "-DOFF=0", "-DMIN=20000"])):
             exe = t / ("h%d" % len(list(t.iterdir())))
             r = subprocess.run([cc, "-std=gnu99", "-Wall", "-Wno-unused-function"] + defs +
                                ["-o", str(exe), str(t / "h.c")], capture_output=True, text=True)

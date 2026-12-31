@@ -1003,6 +1003,11 @@ CPUBackend::CompiledCode Arm64JITCore::CompileCode(uint64_t Entry, uint64_t Size
 
   CodeData.EntryPoints.clear();
 
+  // A restarted attempt lays the code out again (longer branches), so the first attempt's entries must go too:
+  // left in front, they send RestoreRIPFromHostPC to the instruction after the one that faulted.
+  DebugData->GuestOpcodes.clear();
+  DebugData->Subblocks.clear();
+
   // Fairly excessive buffer range to make sure we don't overflow
   // One page baseline, plus SSANodeMultipler bytes, plus another page for guard page.
   const uint32_t DesiredBufferRange = AlignUp(FEXCore::Utils::FEX_PAGE_SIZE * 2 + SSACount * SSANodeMultiplier, FEXCore::Utils::FEX_PAGE_SIZE);

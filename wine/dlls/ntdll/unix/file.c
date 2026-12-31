@@ -8912,6 +8912,20 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
                 info->SectorsPerAllocationUnit = full_info.SectorsPerAllocationUnit;
                 info->BytesPerSector = full_info.BytesPerSector;
                 io->Information = sizeof(*info);
+#ifdef __APPLE__
+                {
+                    /* EmuPC #60: what a game's free-space check was told. */
+                    static int told;
+                    if (told < 8)
+                    {
+                        ULONGLONG unit = (ULONGLONG)full_info.SectorsPerAllocationUnit * full_info.BytesPerSector;
+                        told++;
+                        dprintf( 2, "[disk-free] tid=%04x told %llu MB free of %llu MB\n", (unsigned int)GetCurrentThreadId(),
+                                 (unsigned long long)((full_info.CallerAvailableAllocationUnits.QuadPart * unit) >> 20),
+                                 (unsigned long long)((full_info.TotalAllocationUnits.QuadPart * unit) >> 20) );
+                    }
+                }
+#endif
             }
         }
         break;
