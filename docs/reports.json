@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-31T17:34:11Z",
- "reports": 25,
+ "updated": "2026-12-31T22:51:07Z",
+ "reports": 26,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -448,6 +448,33 @@
     {
      "number": 75,
      "text": "Game starts and runs without issue, but many ground textures are missing/black"
+    }
+   ]
+  },
+  {
+   "game": "FTL: Faster Than Light",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.3.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.3",
+   "issues": [
+    {
+     "number": 78,
+     "result": "Doesn't start",
+     "created": "2026-12-31"
+    }
+   ],
+   "notes": [
+    {
+     "number": 78,
+     "text": "Launch provides false claim that it may not have enough memory, which is false when inspecting the logs. Logs show that FTL’s audio library, BASS.dll, fails to initialize and crashes upon load."
     }
    ]
   },
