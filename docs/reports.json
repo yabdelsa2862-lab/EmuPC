@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-29T23:17:58Z",
- "reports": 23,
+ "updated": "2026-12-31T06:27:41Z",
+ "reports": 24,
  "games": [
   {
    "game": "Persona 3 Reload",
@@ -475,6 +475,33 @@
     {
      "number": 72,
      "text": "iPhone 17. Runs at 19-30 fps, playable"
+    }
+   ]
+  },
+  {
+   "game": "Persona 5 Royal",
+   "reports": 1,
+   "results": {
+    "Doesn't start": 1
+   },
+   "devices": [
+    "iPhone19,4, 11 GB RAM, iOS 27.2.1"
+   ],
+   "stores": [
+    "Steam"
+   ],
+   "latestVersion": "2.1.4",
+   "issues": [
+    {
+     "number": 74,
+     "result": "Doesn't start",
+     "created": "2026-12-31"
+    }
+   ],
+   "notes": [
+    {
+     "number": 74,
+     "text": "For some reason persona 5 won’t stare [](url) [madeira-last-game-log.txt](https://github.com/user-attachments/files/37042204/madeira-last-game-log.txt)"
     }
    ]
   },
