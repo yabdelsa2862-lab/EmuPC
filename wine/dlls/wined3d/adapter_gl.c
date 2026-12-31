@@ -3398,6 +3398,14 @@ static BOOL wined3d_adapter_init_gl_caps(struct wined3d_adapter_gl *adapter_gl,
         ERR("Received a NULL GL_VERSION.\n");
         return FALSE;
     }
+    /* EmuPC #73: iOS only has OpenGL ES, whose version string parses as 0.0 and
+     * which lacks functions called without a check below. Refuse it, so that
+     * ddraw falls back to an object without 3D instead of crashing. */
+    if (!strncmp(gl_version_str, "OpenGL ES", 9))
+    {
+        WARN("OpenGL ES context (%s) is not supported.\n", debugstr_a(gl_version_str));
+        return FALSE;
+    }
     gl_version = wined3d_parse_gl_version(gl_version_str);
 
     load_gl_funcs(gl_info);
