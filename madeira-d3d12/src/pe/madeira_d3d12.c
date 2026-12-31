@@ -1918,7 +1918,8 @@ struct mad_cmd {
         struct { struct mad_resource *tex, *buf; UINT64 off; UINT row, rows; UINT w, h, d; UINT level, slice; UINT x, y, z; UINT plane; } bt;
         struct { struct mad_resource *dst, *src; UINT dlevel, dslice, slevel, sslice; UINT w, h, d; UINT dx, dy, dz, sx, sy, sz; UINT dplane, splane; } tt;
         struct { UINT x, y, z; } dispatch;
-        struct { struct mad_resource *args; UINT64 off; UINT count; UINT stride; struct mad_resource *cnt; UINT64 cnt_off; } ind;
+        struct { struct mad_resource *args; UINT64 off; UINT count; UINT stride; struct mad_resource *cnt; UINT64 cnt_off;
+                 UINT nsig, sig; } ind;   /* nsig: 0 = one argument per record; else indirect-multi: that many argument descriptions, at sig in cdata */
         struct { struct mad_resource *res; UINT64 off, len; UINT8 byte; obj_handle_t pattern; } fill;   /* ml1151: pattern = exact 32-bit source */
         struct { struct mad_resource *res; UINT level, sl0, nsl, bpp; obj_handle_t pattern; } filltex;   /* MC_FILL_TEX: mip, slices, texel size */
         struct { float rgba[4]; } blend;
@@ -2061,6 +2062,7 @@ struct mad_queue {
     const IID *iid;
     const char *name;
     D3D12_COMMAND_LIST_TYPE type;
+    obj_handle_t xi_buf; unsigned char *xi_cpu; UINT64 xi_cap;   /* indirect-multi: argument records read back from the GPU */
     int wbi_flush;   /* write-buffer-immediate: a replayed list wrote a WriteBufferImmediate value; mad_ecl_run commits the batch */
     UINT64 executed;
     UINT64 rejected;
@@ -2162,6 +2164,7 @@ static ULONG STDMETHODCALLTYPE queue_Release(ID3D12CommandQueue *This) {
             DeleteCriticalSection(&q->sub_lock);
         }
         mad_queue_flush(q);                          /* ml884: never free a queue holding an open batch */
+        if (q->xi_buf) NSObject_release(q->xi_buf);   /* indirect-multi */
         for (i = 0; i < q->npending; i++) NSObject_release(q->pending[i]);
         q->npending = 0;
         if (d) {
@@ -2178,6 +2181,7 @@ static ULONG STDMETHODCALLTYPE queue_Release(ID3D12CommandQueue *This) {
 }
 /* ---- execution: replaying a list into Metal encoders -------------------- */
 struct mad_exec {
+    struct mad_xi_slot { unsigned cmd; UINT64 at, cnt_at; UINT64 len; int has_cnt; } xi[32]; unsigned nxi;   /* indirect-multi: records already read back for commands of this list */
     int fence_needed;
     obj_handle_t tind_buf; UINT64 tind_off;   /* madeira-bcd: this indirect tessellation draw's mesh dispatch arguments */
     struct mad_resource *wr[64]; unsigned nwr; int wr_all;   /* ml1116: written since the last fence wait (mode 3) */   /* ml1111: fence-chain = 2: a barrier (or list start) was seen since the last wait */
@@ -10229,6 +10233,248 @@ static void exec_indirect_rest(struct mad_exec *e, const struct mad_cmd *c) {
                   (long)g_ifast_calls, (long)g_ifast_records);
 }
 
+/* indirect-multi: ExecuteIndirect whose records also change root arguments,
+ * vertex buffers or the index buffer before their draw. Teardown draws its
+ * whole world like this (a root CBV, a vertex buffer, an index buffer and an
+ * indexed draw per 64-byte record); the call was refused, so a level showed
+ * sky, water and cables and nothing solid (issue 42).
+ * Metal's indirect draws take only the draw's own arguments from a buffer, so
+ * the records are read here and each becomes an ordinary draw. Where they are
+ * read from, best first:
+ *   1. the argument buffer itself, when the game writes it from the CPU;
+ *   2. the CPU-written source of a CopyBufferRegion earlier in this list;
+ *   3. the GPU: the batch so far is committed and waited for, and the records
+ *      are copied back. Always correct, but it costs a wait; the commands that
+ *      follow without a possible writer in between share that one wait.
+ * D3D12 leaves the arguments a signature sets undefined after the call; here
+ * they return to what they were. */
+#define MAD_CMDSIG_ARGS_MAX 16
+static void mad_queue_revive(struct mad_device *d);
+static int mad_indirect_multi_on(void) {
+    static int on = -1;
+    if (on < 0) on = mad_cfg_int_pe("indirect-multi", 1) ? 1 : 0;   /* 1 (the default): ExecuteIndirect records that also set root arguments, vertex or index buffers are drawn; 0: they are skipped, as before */
+    return on;
+}
+/* Bytes of one packed record; 0 = an argument this build does not know, or no
+ * draw or dispatch at the end. */
+static UINT mad_xi_record_bytes(const D3D12_INDIRECT_ARGUMENT_DESC *a, UINT n) {
+    UINT i, b = 0;
+    for (i = 0; i < n; i++) {
+        UINT s;
+        switch (a[i].Type) {
+        case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW: s = 16; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED: s = 20; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH: s = 12; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW:
+            if (a[i].VertexBuffer.Slot >= 16) return 0;
+            s = 16; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW: s = 16; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT:
+            if (a[i].Constant.RootParameterIndex >= MAD_ROOT_PARAM_MAX || a[i].Constant.DestOffsetIn32BitValues > 64 ||
+                a[i].Constant.Num32BitValuesToSet > 64 - a[i].Constant.DestOffsetIn32BitValues) return 0;
+            s = 4 * a[i].Constant.Num32BitValuesToSet; break;
+        case D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW: case D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW:
+        case D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW:
+            if (a[i].ConstantBufferView.RootParameterIndex >= MAD_ROOT_PARAM_MAX) return 0;   /* the same field in all three */
+            s = 8; break;
+        default: return 0;
+        }
+        if ((s == 16 || s == 20 || s == 12) && a[i].Type <= D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH) { if (i != n - 1) return 0; }
+        else if (i == n - 1) return 0;
+        b += s;
+    }
+    return b;
+}
+static volatile LONG g_xi_n[3];   /* reads from: the buffer, a copy's source, the GPU */
+/* Bytes [off, off+len) of r as the CPU wrote them, or NULL when only the GPU knows. */
+static const unsigned char *mad_xi_cpu(const struct mad_exec *e, const struct mad_resource *r, UINT64 off, UINT64 len, int *how) {
+    unsigned j;
+    if (r->cpu && r->heap != D3D12_HEAP_TYPE_READBACK && !(r->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)) {
+        *how = 0; return (const unsigned char *)r->cpu + off;
+    }
+    for (j = e->cur; j-- > 0; ) {   /* the newest command of this list that wrote it */
+        const struct mad_cmd *c = &e->l->cmds[j]; unsigned k;
+        if (c->kind == MC_BARRIER) {
+            for (k = 0; k < c->u.barrier.n; k++) if (c->u.barrier.res[k] == r && c->u.barrier.cls[k] == BC_RAW_UAV) return NULL;
+            /* before UNORDERED_ACCESS -> something, or a wait for everything: a shader may have written it */
+            if (c->u.barrier.all && (r->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)) return NULL;
+        } else if (c->kind == MC_COPY_BB && c->u.bb.dst == r && c->u.bb.doff < off + len && off < c->u.bb.doff + c->u.bb.len) {
+            const struct mad_resource *s = c->u.bb.src;
+            if (c->u.bb.doff > off || c->u.bb.doff + c->u.bb.len < off + len) return NULL;   /* only part of it */
+            if (!s->cpu || s->heap == D3D12_HEAP_TYPE_READBACK || (s->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)) return NULL;
+            *how = 1; return (const unsigned char *)s->cpu + c->u.bb.soff + (off - c->u.bb.doff);
+        } else if ((c->kind == MC_FILL_BB && c->u.fill.res == r) || (c->kind == MC_WBI && c->u.wbi.res == r) ||
+                   (c->kind == MC_COPY_T2B && c->u.bt.buf == r)) return NULL;
+        else if ((c->kind == MC_DISPATCH || c->kind == MC_DISPATCH_INDIRECT) && (r->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)) return NULL;
+    }
+    return NULL;
+}
+/* What command c reads: how many whole records fit its buffer, and their bytes. */
+static UINT mad_xi_extent(const struct mad_cmd *c, UINT rec, UINT64 *len) {
+    UINT64 size = c->u.ind.args->size, off = c->u.ind.off, n;
+    *len = 0;
+    if ((off & 3) || (c->u.ind.stride & 3) || c->u.ind.stride < rec || off + rec > size) return 0;
+    n = (size - off - rec) / c->u.ind.stride + 1;
+    if (n > c->u.ind.count) n = c->u.ind.count;
+    *len = (n - 1) * c->u.ind.stride + rec;
+    return (UINT)n;
+}
+/* Copy the records of this command, and of those after it that no command in
+ * between could still change, back from the GPU. */
+static int exec_xi_readback(struct mad_exec *e) {
+    struct mad_queue *q = e->q; struct mad_list *l = e->l;
+    struct { unsigned cmd; UINT64 len; int cnt; } w[32];
+    unsigned j, n = 0; UINT64 total = 0, at = 0;
+    for (j = e->cur; j < l->ncmds && n < 32; j++) {
+        const struct mad_cmd *c = &l->cmds[j]; UINT64 len; unsigned k; int stop = 0, how;
+        if (j != e->cur) switch (c->kind) {
+        case MC_DISPATCH: case MC_COPY_BB: case MC_COPY_T2B: case MC_FILL_BB: case MC_WBI: case MC_QUERY_RESOLVE: stop = 1; break;
+        case MC_BARRIER:
+            stop = c->u.barrier.all;
+            for (k = 0; k < c->u.barrier.n; k++) if (c->u.barrier.cls[k] == BC_RAW_UAV) stop = 1;
+            break;
+        case MC_DISPATCH_INDIRECT: stop = 1; break;
+        default: break;
+        }
+        if (stop) break;
+        if ((c->kind != MC_DRAW_INDIRECT && c->kind != MC_DRAW_INDEXED_INDIRECT && c->kind != MC_DISPATCH_INDIRECT) || !c->u.ind.nsig) continue;
+        if (!c->u.ind.args || !c->u.ind.args->buffer) continue;
+        if (!mad_xi_extent(c, mad_xi_record_bytes((const D3D12_INDIRECT_ARGUMENT_DESC *)&l->cdata[c->u.ind.sig], c->u.ind.nsig), &len)) continue;
+        if (j != e->cur && c->u.ind.args->cpu && mad_xi_cpu(e, c->u.ind.args, c->u.ind.off, len, &how)) continue;   /* read directly when its turn comes */
+        w[n].cmd = j; w[n].len = len;
+        w[n].cnt = c->u.ind.cnt && c->u.ind.cnt->buffer && !(c->u.ind.cnt_off & 3) && c->u.ind.cnt_off + 4 <= c->u.ind.cnt->size;
+        total += ((len + 15) & ~(UINT64)15) + 16; n++;
+    }
+    if (!n) return 0;
+    if (q->xi_cap < total) {
+        struct WMTBufferInfo bi;
+        if (q->xi_buf) NSObject_release(q->xi_buf);   /* every earlier use of it was waited for */
+        memset(&bi, 0, sizeof bi);
+        bi.length = (total + 0xffff) & ~(UINT64)0xffff; bi.options = WMTResourceStorageModeShared;
+        q->xi_cap = 0; q->xi_cpu = NULL;
+        q->xi_buf = MTLDevice_newBuffer(q->device->mtl_device, &bi);
+        if (!q->xi_buf || !bi.memory.ptr) { if (q->xi_buf) NSObject_release(q->xi_buf); q->xi_buf = 0; return 0; }
+        q->xi_cpu = bi.memory.ptr; q->xi_cap = bi.length;
+    }
+    if (!exec_begin_blit(e)) return 0;
+    for (j = 0; j < n; j++) {
+        const struct mad_cmd *c = &l->cmds[w[j].cmd];
+        struct wmtcmd_blit_copy_from_buffer_to_buffer k[2];
+        memset(k, 0, sizeof k);
+        k[0].type = k[1].type = WMTBlitCommandCopyFromBufferToBuffer;
+        k[0].src = c->u.ind.args->buffer; k[0].src_offset = c->u.ind.off;
+        k[0].dst = q->xi_buf; k[0].dst_offset = at; k[0].copy_length = w[j].len;
+        e->xi[j].cmd = w[j].cmd; e->xi[j].at = at; e->xi[j].len = w[j].len; e->xi[j].has_cnt = w[j].cnt;
+        at += (w[j].len + 15) & ~(UINT64)15;
+        if (w[j].cnt) {
+            k[1].src = c->u.ind.cnt->buffer; k[1].src_offset = c->u.ind.cnt_off;
+            k[1].dst = q->xi_buf; k[1].dst_offset = at; k[1].copy_length = 4;
+            k[0].next.ptr = &k[1];
+        }
+        e->xi[j].cnt_at = at; at += 16;
+        MTLBlitCommandEncoder_encodeCommands(e->benc, (const struct wmtcmd_base *)&k[0]);
+    }
+    exec_end(e);
+    mad_queue_flush(q);   /* submit_lock is held by the replay (recursive) */
+    if (q->npending) MTLCommandBuffer_waitUntilCompleted(q->pending[q->npending - 1]);   /* its reference stays with the fence path */
+    mad_queue_revive(q->device);
+    q->open_cb = mad_batch_cb(q->device->mtl_queue);
+    if (!q->open_cb) return -1;
+    NSObject_retain(q->open_cb);
+    if (g_sd_state > 0) {   /* as mad_ecl_run opens a batch */
+        if (g_fence_strict) mad_strict_cb_wait(q->device, q->open_cb);
+        if (g_upload_guard || g_desc_guard || g_ic_frames) q->open_ticket = mad_ticket_new();
+    }
+    e->cb = q->open_cb;
+    l->ring_batch = q->batches + 1;   /* the list's argument chunks now belong to the new batch */
+    e->fence_needed = 1; e->f6_sync_needed = 1; e->f6_list_start = 1; e->f7_reason = 2;
+    e->nxi = n;
+    return 1;
+}
+static void exec_indirect_multi(struct mad_exec *e, const struct mad_cmd *c) {
+    const UINT nsig = c->u.ind.nsig;
+    D3D12_INDIRECT_ARGUMENT_DESC a[MAD_CMDSIG_ARGS_MAX];
+    UINT64 *root = c->kind == MC_DISPATCH_INDIRECT ? e->croot : e->root, root_was[MAD_CMDSIG_ARGS_MAX] = {0}, len;
+    UINT32 (*consts)[64] = c->kind == MC_DISPATCH_INDIRECT ? e->cconsts : e->consts, const_was[MAD_CMDSIG_ARGS_MAX][64];
+    struct mad_resource *ib_was = e->ib; UINT64 ib_off_was = e->ib_off; enum WMTIndexType ib_type_was = e->ib_type;
+    unsigned nroot_was = e->nroot, k, i; UINT rec, n;
+    const unsigned char *p = NULL, *cp = NULL; int how = 0, chow = 0;
+    char vb_was[16 * sizeof e->vb[0]];
+    memcpy(a, &e->l->cdata[c->u.ind.sig], nsig * sizeof a[0]);
+    rec = mad_xi_record_bytes(a, nsig);
+    if (!rec || !(n = mad_xi_extent(c, rec, &len))) { MAD_SKIP(e); return; }
+    for (k = 0; k < e->nxi && e->xi[k].cmd != e->cur; k++) ;
+    if (k == e->nxi) {
+        p = mad_xi_cpu(e, c->u.ind.args, c->u.ind.off, len, &how);
+        if (p && c->u.ind.cnt) {
+            cp = !(c->u.ind.cnt_off & 3) && c->u.ind.cnt_off + 4 <= c->u.ind.cnt->size ? mad_xi_cpu(e, c->u.ind.cnt, c->u.ind.cnt_off, 4, &chow) : NULL;
+            if (!cp) p = NULL;
+        }
+        if (!p) {
+            static LONG said;
+            int r = exec_xi_readback(e);
+            if (r <= 0) { if (InterlockedIncrement(&said) <= 4) d3d12_log("[madeira-d3d12] indirect-multi: the records could not be read back; skipped\n"); MAD_SKIP(e); return; }
+            k = 0;
+        }
+    }
+    if (!p) { how = 2; p = e->q->xi_cpu + e->xi[k].at; if (e->xi[k].has_cnt) cp = e->q->xi_cpu + e->xi[k].cnt_at; }
+    if (cp) { UINT m; memcpy(&m, cp, 4); if (m < n) n = m; }
+    if (InterlockedIncrement(&g_xi_n[how]) == 1)
+        d3d12_log("[madeira-d3d12] indirect-multi: %u-argument records drawn one by one (stride %u, up to %u), read from %s\n", nsig, c->u.ind.stride, c->u.ind.count,
+                  how == 0 ? "the argument buffer" : how == 1 ? "the source of a copy in the same list" : "the GPU, with a wait");
+    if (how == 2 && (g_xi_n[2] % 5000) == 0)
+        d3d12_log("[madeira-d3d12] indirect-multi: calls read from the buffer %ld, from a copy %ld, from the GPU %ld\n", (long)g_xi_n[0], (long)g_xi_n[1], (long)g_xi_n[2]);
+    memcpy(vb_was, e->vb, sizeof vb_was);
+    for (i = 0; i < nsig; i++) {
+        if (a[i].Type == D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT) memcpy(const_was[i], consts[a[i].Constant.RootParameterIndex], sizeof const_was[i]);
+        else if (a[i].Type >= D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW && a[i].Type <= D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW)
+            root_was[i] = root[a[i].ConstantBufferView.RootParameterIndex];
+    }
+    for (k = 0; k < n; k++) {
+        UINT32 w[(MAD_CMDSIG_ARGS_MAX * 256) / 4]; const UINT32 *v = w; struct mad_cmd t;
+        memcpy(w, p + (UINT64)k * c->u.ind.stride, rec);
+        {   /* nothing to draw: do not resolve what the record leaves unset */
+            const UINT32 *d = &w[rec / 4]; UINT ty = a[nsig - 1].Type;
+            if (ty == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW ? !d[-4] || !d[-3] : ty == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED ? !d[-5] || !d[-4] : !d[-3] || !d[-2] || !d[-1]) continue;
+        }
+        memset(&t, 0, sizeof t);
+        for (i = 0; i < nsig; i++) {
+            UINT64 va = 0, off = 0; struct mad_resource *r = NULL;
+            if (a[i].Type >= D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW && a[i].Type != D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT) {
+                memcpy(&va, v, 8);
+                if (a[i].Type <= D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW || !e->q->device->resset) r = mad_resolve_address(e->q->device, va, &off);
+                if (r && !e->q->device->resset) mad_list_note_used(e->l, r);
+            }
+            switch (a[i].Type) {
+            case D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW:
+                e->vb[a[i].VertexBuffer.Slot].res = r; e->vb[a[i].VertexBuffer.Slot].off = off; e->vb[a[i].VertexBuffer.Slot].stride = v[3]; v += 4; break;
+            case D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW:
+                e->ib = r; e->ib_off = off; e->ib_type = v[3] == DXGI_FORMAT_R32_UINT ? WMTIndexTypeUInt32 : WMTIndexTypeUInt16; v += 4; break;
+            case D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT:
+                memcpy(&consts[a[i].Constant.RootParameterIndex][a[i].Constant.DestOffsetIn32BitValues], v, 4 * a[i].Constant.Num32BitValuesToSet);
+                v += a[i].Constant.Num32BitValuesToSet; break;
+            case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW:
+                t.kind = MC_DRAW; t.u.draw.vcount = v[0]; t.u.draw.icount = v[1]; t.u.draw.vstart = v[2]; t.u.draw.istart = v[3]; exec_draw(e, &t); break;
+            case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED:
+                t.kind = MC_DRAW_INDEXED; t.u.drawi.icount = v[0]; t.u.drawi.inst = v[1]; t.u.drawi.start = v[2]; t.u.drawi.base = (INT)v[3]; t.u.drawi.istart = v[4];
+                exec_draw(e, &t); break;
+            case D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH:
+                t.kind = MC_DISPATCH; t.u.dispatch.x = v[0]; t.u.dispatch.y = v[1]; t.u.dispatch.z = v[2]; exec_dispatch(e, &t); break;
+            default:   /* a root CBV, SRV or UAV */
+                root[a[i].ConstantBufferView.RootParameterIndex] = va; v += 2;
+                if (root == e->root && a[i].ConstantBufferView.RootParameterIndex + 1 > e->nroot) e->nroot = a[i].ConstantBufferView.RootParameterIndex + 1;
+                break;
+            }
+        }
+    }
+    memcpy(e->vb, vb_was, sizeof vb_was); e->ib = ib_was; e->ib_off = ib_off_was; e->ib_type = ib_type_was; e->nroot = nroot_was;
+    for (i = nsig; i-- > 0; ) {
+        if (a[i].Type == D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT) memcpy(consts[a[i].Constant.RootParameterIndex], const_was[i], sizeof const_was[i]);
+        else if (a[i].Type >= D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW && a[i].Type <= D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW)
+            root[a[i].ConstantBufferView.RootParameterIndex] = root_was[i];
+    }
+}
+
 /* madeira-bcd: the first three replays of every refusal reason, with what
  * decided it (the pipeline, its converter and emulation, the encoders, and
  * how many draws record 0 encoded). */
@@ -10395,6 +10641,7 @@ static void mad_exec_list(struct mad_queue *q, struct mad_list *l, obj_handle_t 
             struct mad_cmd t = *c; UINT k; UINT64 toff = 0;
             int tess = 0;
             if (!c->u.ind.args || !c->u.ind.args->buffer) { e.skipped++; break; }
+            if (c->u.ind.nsig) { exec_indirect_multi(&e, c); break; }   /* indirect-multi */
             exec_indirect_probe(&e, c);   /* madeira-bcd: diagnostics, every 3 s per pipeline */
             if (c->kind != MC_DISPATCH_INDIRECT && e.pso && e.pso->gs_emu == 2)   /* madeira-bcd */
                 tess = exec_tess_indirect_prep(&e, c, &toff);
@@ -12181,7 +12428,6 @@ static UINT STDMETHODCALLTYPE device_GetNodeCount(ID3D12Device *This) { (void)Th
  * remember the description faithfully; the interpretation happens when
  * ExecuteIndirect is implemented. UE5 creates these during RHI init, before
  * any draw, so a refusal here ends the run before rendering starts. */
-#define MAD_CMDSIG_ARGS_MAX 16
 struct mad_cmdsig {
     ID3D12CommandSignatureVtbl *vtbl;
     LONG refs;
@@ -20333,20 +20579,21 @@ static void STDMETHODCALLTYPE list_ResourceBarrier(ID3D12GraphicsCommandList *Th
  * DISPATCH_ARGUMENTS == MTLDispatchThreadgroupsIndirectArguments), so a
  * single-argument signature is one indirect draw/dispatch per record. Metal
  * has no count buffer: MaxCommandCount records are issued, and a record the
- * GPU zeroed draws nothing. Signatures with root-constant/VBV/IBV changes per
- * record are refused by name. */
+ * GPU zeroed draws nothing. Signatures that also change root arguments, vertex
+ * or index buffers per record are expanded at replay (exec_indirect_multi). */
 static void STDMETHODCALLTYPE list_ExecuteIndirect(ID3D12GraphicsCommandList *This, ID3D12CommandSignature *sig,
         UINT max_count, ID3D12Resource *args, UINT64 args_off, ID3D12Resource *count_buf, UINT64 count_off) {
     struct mad_cmdsig *cs = (struct mad_cmdsig *)sig;
     struct mad_cmd *c;
     enum mad_ck kind;
+    struct mad_list *l; UINT nw = 0, sig_at = 0;
     static unsigned said_multi, said_count, said_big;
     if (!cs || !args || !max_count) return;
-    if (cs->desc.NumArgumentDescs != 1) {
+    if (cs->desc.NumArgumentDescs != 1 && !(mad_indirect_multi_on() && mad_xi_record_bytes(cs->args, cs->desc.NumArgumentDescs))) {
         if (said_multi++ < 4) d3d12_log("[madeira-d3d12] ExecuteIndirect: signature with %u argument descs is not implemented; skipped\n", cs->desc.NumArgumentDescs);
         return;
     }
-    switch (cs->args[0].Type) {
+    switch (cs->args[cs->desc.NumArgumentDescs - 1].Type) {   /* the draw or dispatch is always the last argument */
     case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW: kind = MC_DRAW_INDIRECT; break;
     case D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED: kind = MC_DRAW_INDEXED_INDIRECT; break;
     case D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH: kind = MC_DISPATCH_INDIRECT; break;
@@ -20354,14 +20601,22 @@ static void STDMETHODCALLTYPE list_ExecuteIndirect(ID3D12GraphicsCommandList *Th
         if (said_multi++ < 4) d3d12_log("[madeira-d3d12] ExecuteIndirect: argument type %u is not implemented; skipped\n", (unsigned)cs->args[0].Type);
         return;
     }
-    if (count_buf && said_count++ < 1)
+    if (count_buf && cs->desc.NumArgumentDescs == 1 && said_count++ < 1)
         d3d12_log("[madeira-d3d12] ExecuteIndirect: count buffers are not honoured yet; issuing all %u records\n", max_count);
     if (max_count > 8192) { if (said_big++ < 4) d3d12_log("[madeira-d3d12] ExecuteIndirect: %u records capped at 8192\n", max_count); max_count = 8192; }
     if (g_scbv_on > 0) mad_scbv_latch((struct mad_list *)This, kind == MC_DISPATCH_INDIRECT ? 1 : 0);   /* madeira-bcd static-cbv */
+    if (cs->desc.NumArgumentDescs > 1) {   /* indirect-multi: the descriptions travel with the list; the game may release the signature */
+        l = (struct mad_list *)This; nw = (UINT)(cs->desc.NumArgumentDescs * sizeof cs->args[0] / 4);
+        if (l->closed || !mad_grow((void **)&l->cdata, &l->cdcap, l->ncdata + nw, sizeof *l->cdata)) return;
+        memcpy(&l->cdata[l->ncdata], cs->args, nw * 4);
+        sig_at = l->ncdata; l->ncdata += nw;
+    }
     c = mad_list_push((struct mad_list *)This, kind);
     if (!c) return;
+    if (nw) { c->u.ind.nsig = cs->desc.NumArgumentDescs; c->u.ind.sig = sig_at; }
     c->u.ind.args = (struct mad_resource *)args; c->u.ind.off = args_off; c->u.ind.count = max_count;
-    c->u.ind.stride = cs->desc.ByteStride ? cs->desc.ByteStride : (kind == MC_DRAW_INDIRECT ? 16 : kind == MC_DRAW_INDEXED_INDIRECT ? 20 : 12);
+    c->u.ind.stride = cs->desc.ByteStride ? cs->desc.ByteStride : nw ? mad_xi_record_bytes(cs->args, cs->desc.NumArgumentDescs) :
+                      (kind == MC_DRAW_INDIRECT ? 16 : kind == MC_DRAW_INDEXED_INDIRECT ? 20 : 12);
     c->u.ind.cnt = (struct mad_resource *)count_buf; c->u.ind.cnt_off = count_off;
 }
 static void STDMETHODCALLTYPE list_CopyBufferRegion(ID3D12GraphicsCommandList *This,

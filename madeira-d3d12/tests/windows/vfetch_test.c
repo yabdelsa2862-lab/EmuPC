@@ -563,6 +563,104 @@ int main(void) {
           CHECK(n == RT_W * RT_H && m == 0, "case9b: SV_InstanceID excludes StartInstanceLocation (%u right, %u include-start)", n, m); }
     } else CHECK(0, "case9b: instance-id pipeline");
 
+    /* ---- case 10 (issue 42, Teardown): ExecuteIndirect whose 64-byte records set a
+     * root CBV, vertex buffer 0 and the index buffer before an indexed draw. Record
+     * 0 paints the lower-left triangle A, record 1 the upper-right one B, record 2
+     * has zero instances and addresses that lead nowhere, record 3 would paint the
+     * whole target C and is cut off by the count. An ordinary full-target draw G
+     * goes first, and in 10d last. The records come from an upload buffer, from a
+     * copy in the same list, and from a copy in an earlier list. ---- */
+    {
+        struct rec { UINT64 cbv; D3D12_VERTEX_BUFFER_VIEW vb; D3D12_INDEX_BUFFER_VIEW ib; UINT d[5]; UINT pad; } r[4];
+        static const float ta[9] = { -1, -1, 0.5f,  1, -1, 0.5f,  -1, 1, 0.5f }, tb[9] = { 1, 1, 0.5f,  -1, 1, 0.5f,  1, -1, 0.5f }, tc[9] = { -1, -1, 0.5f,  3, -1, 0.5f,  -1, 3, 0.5f };
+        static const float col[4][3] = { { 0, 0.25f, 1 }, { 1, 1, 0 }, { 0, 1, 1 }, { 0, 1, 0 } };   /* A B C G */
+        ID3D12Resource *cb = make_buffer(D3D12_HEAP_TYPE_UPLOAD, 2048, D3D12_RESOURCE_STATE_GENERIC_READ, 0);
+        ID3D12Resource *up = make_buffer(D3D12_HEAP_TYPE_UPLOAD, 1024, D3D12_RESOURCE_STATE_GENERIC_READ, 0);
+        ID3D12Resource *gp = make_buffer(D3D12_HEAP_TYPE_DEFAULT, 1024, D3D12_RESOURCE_STATE_COPY_DEST, 0);
+        D3D12_INDIRECT_ARGUMENT_DESC ia[4]; D3D12_COMMAND_SIGNATURE_DESC csd; ID3D12CommandSignature *ms = NULL, *cs = NULL;
+        const UINT ALL = RT_W * RT_H; int i, v;
+        C_ASSERT(sizeof(struct rec) == 64);
+        ZeroMemory(ia, sizeof ia); ZeroMemory(&csd, sizeof csd);
+        ia[0].Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW; ia[0].ConstantBufferView.RootParameterIndex = 1;
+        ia[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW; ia[1].VertexBuffer.Slot = 0;
+        ia[2].Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW; ia[3].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+        csd.ByteStride = 64; csd.NumArgumentDescs = 4; csd.pArgumentDescs = ia;
+        ID3D12Device_CreateCommandSignature(dev, &csd, rs, &IID_ID3D12CommandSignature, (void **)&ms);
+        ia[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH; csd.ByteStride = 20; csd.NumArgumentDescs = 2;
+        ID3D12Device_CreateCommandSignature(dev, &csd, rs, &IID_ID3D12CommandSignature, (void **)&cs);
+        CHECK(cb && up && gp && ms && cs, "case10: buffers and signatures");
+        if (cb && up && gp && ms && cs) {
+            upload(vbuf, 128, ta, sizeof ta); upload(vbuf, 256, tb, sizeof tb); upload(vbuf, 384, tc, sizeof tc);
+            for (i = 0; i < 4; i++) { struct params q; memset(&q, 0, sizeof q); memcpy(q.xform, IDENT, sizeof q.xform); memcpy(q.colour, col[i], 12); q.colour[3] = 1; upload(cb, 256 * i, &q, sizeof q); }
+            memset(r, 0, sizeof r);
+            for (i = 0; i < 4; i++) {
+                static const int vo[4] = { 128, 256, 0, 384 };
+                r[i].cbv = ID3D12Resource_GetGPUVirtualAddress(cb) + 256 * (i == 3 ? 2 : i);
+                r[i].vb.BufferLocation = ID3D12Resource_GetGPUVirtualAddress(vbuf) + vo[i]; r[i].vb.SizeInBytes = 36; r[i].vb.StrideInBytes = 12;
+                r[i].ib.BufferLocation = ID3D12Resource_GetGPUVirtualAddress(ibuf) + 8; r[i].ib.SizeInBytes = 1000; r[i].ib.Format = DXGI_FORMAT_R16_UINT;
+                r[i].d[0] = 3; r[i].d[1] = 1; r[i].d[2] = 4;
+            }
+            r[2].d[1] = 0; r[2].cbv = r[2].vb.BufferLocation = r[2].ib.BufferLocation = 0xdead0000;
+            upload(up, 64, r, sizeof r);
+            { UINT n[2] = { 3, 1 }; upload(up, 512, n, sizeof n); }
+            { UINT64 c0 = ID3D12Resource_GetGPUVirtualAddress(cb); UINT d[3] = { 1, 1, 1 }; upload(up, 600, &c0, 8); upload(up, 608, d, 12); }
+            ID3D12GraphicsCommandList_CopyBufferRegion(list, gp, 0, zero, 0, 256); submit_and_wait();
+#define FIRST_G() do { begin_frame(pso_stream, 0); bind_streams(4, 0); { D3D12_VERTEX_BUFFER_VIEW vb; vb.BufferLocation = ID3D12Resource_GetGPUVirtualAddress(vbuf) + 384; vb.SizeInBytes = 36; vb.StrideInBytes = 12; \
+                ID3D12GraphicsCommandList_IASetVertexBuffers(list, 0, 1, &vb); } \
+                ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(list, 1, ID3D12Resource_GetGPUVirtualAddress(cb) + 768); ID3D12GraphicsCommandList_DrawInstanced(list, 3, 1, 0, 0); } while (0)
+            for (v = 0; v < 3; v++) {
+                static const char *const nm[3] = { "10a upload buffer", "10b copied in this list", "10c copied in an earlier list" };
+                ID3D12Resource *src = v ? gp : up; unsigned a, b, g;
+                if (v) ID3D12GraphicsCommandList_CopyBufferRegion(list, gp, 0, up, 0, 1024);
+                if (v == 2) submit_and_wait();
+                FIRST_G();
+                ID3D12GraphicsCommandList_ExecuteIndirect(list, ms, 4, src, 64, src, 512);
+                copy_rt_to_readback(); submit_and_wait();
+                a = count_colour(nm[v], 0, 64, 255); b = count_colour(nm[v], 255, 255, 0); g = count_colour(nm[v], 0, 255, 0);
+                CHECK(a > ALL * 2 / 5 && b > ALL * 2 / 5 && a + b == ALL && !g, "case%s: both records drawn with their own CBV and buffers, the count honoured (A=%u B=%u G=%u)", nm[v], a, b, g);
+                /* one record only: what was drawn before it must still be there */
+                FIRST_G();
+                ID3D12GraphicsCommandList_ExecuteIndirect(list, ms, 4, src, 64, src, 516);
+                copy_rt_to_readback(); submit_and_wait();
+                a = count_colour(nm[v], 0, 64, 255); g = count_colour(nm[v], 0, 255, 0);
+                CHECK(a > ALL * 2 / 5 && g > ALL * 2 / 5 && a + g == ALL, "case%s: the earlier draw in the pass survives (A=%u G=%u)", nm[v], a, g);
+                if (v == 2) {   /* two calls share one wait */
+                    FIRST_G();
+                    ID3D12GraphicsCommandList_ExecuteIndirect(list, ms, 1, src, 64, NULL, 0);
+                    ID3D12GraphicsCommandList_ExecuteIndirect(list, ms, 1, src, 128, NULL, 0);
+                    copy_rt_to_readback(); submit_and_wait();
+                    a = count_colour(nm[v], 0, 64, 255); b = count_colour(nm[v], 255, 255, 0);
+                    CHECK(a + b == ALL && a > ALL * 2 / 5 && b > ALL * 2 / 5, "case%s: two calls in one pass (A=%u B=%u)", nm[v], a, b);
+                }
+            }
+            /* 10d: an ordinary draw afterwards still has its own CBV and vertex buffer */
+            FIRST_G(); ID3D12GraphicsCommandList_ExecuteIndirect(list, ms, 2, up, 64, NULL, 0);
+            ID3D12GraphicsCommandList_SetPipelineState(list, pso_stream); ID3D12GraphicsCommandList_DrawInstanced(list, 3, 1, 0, 0);
+            copy_rt_to_readback(); submit_and_wait();
+            { unsigned g = count_colour("10d ordinary draw after", 0, 255, 0); CHECK(g == ALL, "case10d: bindings are back after the call (%u/%u)", g, ALL); }
+            /* 10e: a root CBV and a dispatch */
+            if (pso_root) {
+                D3D12_GPU_DESCRIPTOR_HANDLE gh; UINT64 base; float *f = NULL;
+                set_params(HALF, 0.5f, 0.5f, 0.5f, 0);
+                ID3D12GraphicsCommandList_CopyBufferRegion(list, probe, 0, zero, 0, 256);
+                ID3D12GraphicsCommandList_SetComputeRootSignature(list, rs); ID3D12GraphicsCommandList_SetPipelineState(list, pso_root);
+                ID3D12GraphicsCommandList_SetDescriptorHeaps(list, 1, &cbvh);
+                ID3D12GraphicsCommandList_SetComputeRoot32BitConstant(list, 0, 0xDEADBEEF, 0);
+                ID3D12GraphicsCommandList_SetComputeRootConstantBufferView(list, 1, ID3D12Resource_GetGPUVirtualAddress(cbuf) + 256);
+                cbvh->lpVtbl->GetGPUDescriptorHandleForHeapStart(cbvh, &gh); base = gh.ptr;
+                gh.ptr = base + (UINT64)5 * cbv_inc; ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(list, 2, gh);
+                gh.ptr = base + (UINT64)9 * cbv_inc; ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(list, 3, gh);
+                ID3D12GraphicsCommandList_SetComputeRootUnorderedAccessView(list, 4, ID3D12Resource_GetGPUVirtualAddress(probe));
+                ID3D12GraphicsCommandList_ExecuteIndirect(list, cs, 1, up, 600, NULL, 0);
+                ID3D12GraphicsCommandList_CopyBufferRegion(list, proberb, 0, probe, 0, 64); submit_and_wait();
+                ID3D12Resource_Map(proberb, 0, NULL, (void **)&f);
+                CHECK(f && f[0] == 0 && f[1] == 0.25f && f[2] == 1 && f[8] == 1, "case10e: the dispatch ran with the record's CBV (%g %g %g)", f ? f[0] : -1, f ? f[1] : -1, f ? f[2] : -1);
+                if (f) ID3D12Resource_Unmap(proberb, 0, NULL);
+            }
+#undef FIRST_G
+        }
+    }
+
     say("vfetch: %d checks, %d failed", checks, fails);
     return fails;
 }

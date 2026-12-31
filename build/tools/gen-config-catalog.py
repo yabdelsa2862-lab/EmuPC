@@ -246,6 +246,11 @@ OVERLAY = {
                         "hundred passes a frame). Metal ignores a slot without a texture, so the pass is the same. "
                         "Also used by Direct3D 9/10/11 games through DXMT. 0: all eight slots, as before. Read once "
                         "per game start."},
+    "indirect-multi": {"category": "Direct3D 12", "title": "Draw ExecuteIndirect records that change buffers",
+                "kind": "bool", "default": "1",
+                "note": "Default on. ExecuteIndirect records that also set root arguments, vertex buffers or the index "
+                        "buffer are drawn one by one (Teardown draws its world this way). 0: they are skipped, as in "
+                        "2.1.4 and earlier. Read once per session."},
     "indirect-fast": {"category": "Direct3D 12", "title": "Encode ExecuteIndirect records without per-record setup",
                 "kind": "bool", "default": "0",
                 "note": "Default off. 1: after the first record of an ExecuteIndirect, the other records (which share "
